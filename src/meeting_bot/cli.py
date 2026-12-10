@@ -52,6 +52,29 @@ def follow_live():
     print(f"Capture terminée. Transcript provisoire : {path}")
 
 
+def replay_meeting(meeting_dir, setting_name):
+    from .assistant import replay, settings
+
+    if not (meeting_dir / "transcript.md").is_file():
+        raise SystemExit(f"Pas de transcript.md dans {meeting_dir}.")
+    setting = settings.load(setting_name)
+    run = replay.replay(meeting_dir, setting)
+    print(f"Rapport : {replay.write_report(meeting_dir, setting, run)}")
+
+
+def compare_settings(meeting_dir, name_a, name_b):
+    from .assistant import replay, settings
+
+    a, b = settings.load(name_a), settings.load(name_b)
+    runs = [replay.replay(meeting_dir, setting) for setting in (a, b)]
+    for setting, run in zip((a, b), runs):
+        replay.write_report(meeting_dir, setting, run)
+    text = replay.comparison(meeting_dir, a, b, runs[0].snapshot(), runs[1].snapshot())
+    path = meeting_dir / "replays" / f"comparaison-{a.name}-{b.name}.md"
+    path.write_text(text)
+    print(f"{text}\nComparaison : {path}")
+
+
 def watch():
     """Started by `meeting start`: one notification if nothing has reached the others' track after two minutes."""
     state = capture.current()
@@ -71,6 +94,13 @@ def main():
     redo = commands.add_parser("notes", help="rédige à nouveau le compte rendu d'une réunion déjà transcrite")
     redo.add_argument("dir", type=Path, help="dossier de la réunion")
     commands.add_parser("live", help="affiche la transcription de la capture en cours, au fil de l'eau")
+    replay = commands.add_parser("replay", help="rejoue une réunion transcrite dans le graphe de décision")
+    replay.add_argument("dir", type=Path, help="dossier de la réunion")
+    replay.add_argument("--setting", default="base", help="réglage du graphe (graph/settings/<nom>.json)")
+    compare = commands.add_parser("compare", help="rejoue une réunion avec deux réglages et montre ce qui diffère")
+    compare.add_argument("dir", type=Path, help="dossier de la réunion")
+    compare.add_argument("a", help="premier réglage")
+    compare.add_argument("b", help="second réglage")
     commands.add_parser("watch", help=argparse.SUPPRESS)
     commands.add_parser("status", help="indique si une capture est en cours")
     args = parser.parse_args()
@@ -91,6 +121,10 @@ def main():
         if not (meeting_dir / "transcript.md").is_file():
             raise SystemExit(f"Pas de transcript.md dans {meeting_dir}.")
         write_notes(meeting_dir, meeting_dir.name)
+    elif args.command == "replay":
+        replay_meeting(args.dir.expanduser().resolve(), args.setting)
+    elif args.command == "compare":
+        compare_settings(args.dir.expanduser().resolve(), args.a, args.b)
     elif args.command == "watch":
         watch()
     elif args.command == "live":

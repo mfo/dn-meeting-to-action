@@ -4,6 +4,8 @@ version = "0.1.0"
 description = "Local meeting assistant: two-track capture, on-device transcription, meeting notes."
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "langgraph>=1.3.2",
+    "langgraph-checkpoint-sqlite>=3.2.0",
     "mlx-audio>=0.6.10",
     "numpy",
     "soundfile",
