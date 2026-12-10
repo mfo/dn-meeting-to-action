@@ -1,5 +1,7 @@
 """Transcribe both tracks and merge them into one timestamped transcript."""
+import os
 from dataclasses import dataclass
+from pathlib import Path
 
 from . import audio, config
 
@@ -48,9 +50,18 @@ def render(turns, name, started_at):
     return f"{header}\n{body}\n"
 
 
+def model_is_cached():
+    hub = Path(os.environ.get("HF_HOME", "~/.cache/huggingface")).expanduser() / "hub"
+    return (hub / f"models--{config.ASR_MODEL.replace('/', '--')}" / "snapshots").is_dir()
+
+
 def transcribe_meeting(meeting_dir, name, started_at):
     """Write transcript.md and return the number of turns."""
-    from mlx_audio.stt.utils import load_model  # slow import, only needed here
+    # Hugging Face is only contacted to download the model the first time; both must be set before the import.
+    os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
+    if model_is_cached():
+        os.environ.setdefault("HF_HUB_OFFLINE", "1")
+    from mlx_audio.stt.utils import load_model
 
     tracks = {speaker: audio.load_track(meeting_dir / "audio" / track) for speaker, track in config.TRACKS.items()}
     lines = []
