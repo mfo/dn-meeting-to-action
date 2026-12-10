@@ -1,0 +1,110 @@
+# meeting-bot
+
+Un assistant de réunion qui tourne entièrement sur ce Mac : il enregistre la réunion, la transcrit,
+puis rédige le compte rendu et la liste des actions. Aucun son ni aucun texte ne quitte la machine.
+
+> **Prévenez les participants.** Enregistrer et transcrire une réunion suppose que tout le monde le
+> sache. Dites-le en début de réunion, et ne lancez pas la capture si quelqu'un s'y oppose.
+
+## Ce qu'il produit
+
+Un dossier par réunion dans `~/meetings/<date>-<nom>/` :
+
+- `transcript.md` : les tours de parole horodatés, attribués à « moi » (le micro) ou « les autres »
+  (le son de la visio) ;
+- `notes.md` : résumé, décisions, actions avec porteur, questions ouvertes ;
+- `actions.md` : les actions seules, en cases à cocher, les vôtres en premier.
+
+L'audio est supprimé dès que le transcript est écrit.
+
+## Prérequis
+
+- macOS sur Apple Silicon, [`uv`](https://docs.astral.sh/uv/), `ffmpeg` ;
+- [BlackHole 2ch](https://existential.audio/blackhole/) et un « Périphérique à sortie multiple »
+  (Configuration audio et MIDI) qui envoie le son vers vos écouteurs **et** vers BlackHole ;
+- [Ollama](https://ollama.com) avec le modèle `qwen4:35b-a3b`, et [pi](https://pi.dev) ;
+- l'accès au micro autorisé pour votre terminal.
+
+## Installation
+
+```sh
+uv sync
+uv tool install --editable .   # installe la commande `meeting`
+```
+
+Le modèle de transcription (Cohere Transcribe 2.0, environ 4 Go) est téléchargé depuis Hugging Face
+à la première transcription. C'est le seul accès réseau ; ensuite tout fonctionne hors ligne.
+
+## Usage
+
+Avant la réunion, choisissez le « Périphérique à sortie multiple » comme sortie son du Mac, et
+portez des écouteurs : sur haut-parleurs, votre micro capte aussi les autres participants.
+
+```sh
+meeting start "Point hebdo"   # démarre la capture
+meeting status                # une capture est-elle en cours ?
+meeting stop                  # arrête, transcrit, rédige ; une notification signale la fin
+meeting stop --keep-audio     # idem, en gardant l'audio
+meeting notes ~/meetings/2026-12-10-point-hebdo   # refait le compte rendu d'une réunion transcrite
+```
+
+Réglages par variables d'environnement, avec leurs valeurs par défaut :
+
+| Variable | Défaut |
+|---|---|
+| `MEETING_HOME` | `~/meetings` |
+| `MEETING_OTHERS_DEVICE` | `BlackHole 2ch` |
+| `MEETING_ME_DEVICE` | `Micro MacBook Pro` |
+| `MEETING_ASR_MODEL` | `mlx-community/cohere-transcribe-2.0-bf16` |
+| `MEETING_LLM_MODEL` | `qwen4:35b-a3b` |
+
+Les noms de périphériques sont ceux de `ffmpeg -f avfoundation -list_devices true -i ""`.
+
+## Comment ça marche
+
+1. `ffmpeg` enregistre les deux périphériques en segments wav de 30 s, une piste par côté.
+2. Chaque piste est découpée sur ses silences, et chaque prise de parole est transcrite par
+   [mlx-audio](https://github.com/Blaizzy/mlx-audio). Les deux pistes sont ensuite fusionnées par
+   ordre chronologique.
+3. `pi` pilote le modèle Ollama avec le skill `pi/skills/compte-rendu`. L'extension
+   `pi/extensions/confine.ts` limite l'agent à lire le dossier de la réunion et à écrire `notes.md`
+   et `actions.md`. La commande vérifie d'abord que le transcript tient dans le contexte servi par
+   Ollama, qui tronque sans prévenir.
+
+## Limites connues
+
+- Tous les autres participants partagent une piste : le transcript ne les distingue pas entre eux.
+- Les deux pistes peuvent être décalées de quelques dixièmes de seconde l'une par rapport à l'autre.
+- Si aucune parole n'est captée, l'audio est conservé pour diagnostic et aucun compte rendu n'est écrit.
+
+## Tests
+
+```sh
+uv run pytest                    # découpage sur les silences et fusion des pistes
+uv run python tests/e2e/run.py   # bout en bout, environ trois minutes
+```
+
+Le test de bout en bout fait dire une réunion de `tests/e2e/dialogue.txt` par les voix françaises de
+macOS, la joue dans BlackHole (les autres) et dans le périphérique « Microsoft Teams Audio » (qui
+remplace le micro, pour un test silencieux), puis vérifie le transcript, le compte rendu et la
+suppression de l'audio. Sans Teams, indiquez un autre périphérique de bouclage avec `E2E_ME_DEVICE`.
+
+## Comparer un modèle de transcription
+
+```sh
+uv run --group bench python bench/fetch_fleurs.py     # 80 phrases françaises avec leur référence
+uv run --group bench python bench/bench.py mlx-community/parakeet-tdt-0.6b-v3 parakeet-v3
+uv run --group bench python bench/score.py
+```
+
+Mesures du 10 décembre 2026 sur un M5 Max (FLEURS fr, 13 min d'audio, phrases lues) :
+
+| Modèle | Taux d'erreur | Vitesse |
+|---|---|---|
+| Cohere Transcribe 2.0 | 2,30 % | 86× le temps réel |
+| Qwen3-ASR 1.7B | 3,79 % | 27× |
+| Cohere Transcribe 2.0 nano | 4,25 % | 170× |
+| Parakeet v3 | 4,45 % | 216× |
+| whisper large-v3-turbo (whisper.cpp) | 5,12 % | 50× |
+
+Ce sont des phrases lues par un seul locuteur : à refaire sur un vrai enregistrement de réunion.
