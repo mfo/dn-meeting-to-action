@@ -13,7 +13,8 @@ autres participants, mélangés sur une seule piste).
 
 1. Lis `transcript.md` en entier avec l'outil `read`.
 2. Écris `notes.md` puis `actions.md` avec l'outil `write`, dans le dossier courant.
-3. Réponds par une seule phrase qui confirme les deux fichiers. N'écris rien d'autre.
+3. Si on te demande des propositions, suis la section « Propositions ». Sinon, réponds par une
+   seule phrase qui confirme les deux fichiers et n'écris rien d'autre.
 
 ## Règles
 
@@ -63,4 +64,40 @@ Uniquement les actions, une case à cocher par ligne, celles de `moi` en premier
 ## Les autres
 
 - [ ] <action> — <porteur> — <échéance si elle est dite> [hh:mm:ss]
+```
+
+## Propositions
+
+Après les deux fichiers, propose les suites que tu peux préparer, puis attends la réponse.
+
+1. Affiche une liste numérotée, une ligne par proposition, avec l'horodatage du passage qui la
+   fonde. Types possibles : une issue GitHub pour un bug, une faille ou une tâche décrite dans la
+   réunion ; un message de suivi aux participants ; une liste de questions à poser pour lever un
+   point resté ouvert. Ne propose rien que le transcript ne fonde pas. Termine par « Laquelle
+   veux-tu que je prépare ? ».
+2. Quand une proposition est choisie, écris son brouillon dans `propositions/<nom-court>.md` avec
+   l'outil `write`, affiche-le et demande ce qu'il faut changer. Un brouillon ne contient que ce
+   qui a été dit en réunion ; ce qui manque est listé sous « À préciser ».
+3. Une issue n'est créée que sur demande explicite, une fois le brouillon validé, avec une seule
+   commande : `gh issue create --repo <propriétaire/dépôt> --title "<titre>" --body-file propositions/<nom-court>.md`.
+   Si le dépôt n'a pas été indiqué, demande-le. Une fenêtre de confirmation s'affiche avant
+   l'envoi ; en cas de refus, garde le brouillon. Donne ensuite l'adresse de l'issue.
+4. Une faille de sécurité ne se décrit pas dans une issue publique. Dis-le dans la proposition,
+   et avant de créer l'issue demande si le dépôt est privé ; sinon, laisse le brouillon à
+   transmettre par un canal privé.
+
+Un brouillon d'issue suit ce format :
+
+```markdown
+## Contexte
+
+<ce qui a été dit, en deux ou trois phrases> [hh:mm:ss]
+
+## Ce qu'il faut faire
+
+- <changement attendu>
+
+## À préciser
+
+- <information absente de la réunion>
 ```

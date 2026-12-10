@@ -19,3 +19,4 @@ LANGUAGE = os.environ.get("MEETING_LANGUAGE", "fr")
 
 LLM_MODEL = os.environ.get("MEETING_LLM_MODEL", "qwen4:35b-a3b")
 OLLAMA_URL = os.environ.get("MEETING_OLLAMA_URL", "http://localhost:11434")
+GH_REPO = os.environ.get("MEETING_GH_REPO", "")  # default repository for the issues the notes agent drafts

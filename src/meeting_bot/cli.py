@@ -1,5 +1,6 @@
 import argparse
 import shutil
+import sys
 import subprocess
 from datetime import datetime
 from pathlib import Path
@@ -26,9 +27,14 @@ def process(meeting_dir, name, started_at, keep_audio):
 
 def write_notes(meeting_dir, name):
     print(f"Compte rendu ({config.LLM_MODEL})…", flush=True)
-    notes.write_notes(meeting_dir)
+    # in a terminal pi stays open after the notes, to propose follow-ups; elsewhere it only writes the files
+    interactive = sys.stdin.isatty() and sys.stdout.isatty()
+    if interactive:
+        notify(f"{name} : le transcript est prêt, le compte rendu commence.")
+    notes.write_notes(meeting_dir, interactive)
     print(f"  {meeting_dir / 'notes.md'}\n  {meeting_dir / 'actions.md'}")
-    notify(f"{name} : le compte rendu est prêt.")
+    if not interactive:
+        notify(f"{name} : le compte rendu est prêt.")
 
 
 def follow_live():

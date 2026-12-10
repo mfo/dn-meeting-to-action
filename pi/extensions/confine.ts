@@ -1,9 +1,13 @@
-// Confines the notes agent: it may read the meeting folder and its skill, and write
-// only notes.md and actions.md. Anything else is blocked, unknown tools included.
+// Confines the notes agent: it may read the meeting folder and its skill, write notes.md,
+// actions.md and drafts under propositions/, and run `gh issue create` once the user confirms.
+// Anything else is blocked, unknown tools included.
 import { realpathSync } from "node:fs";
 import { basename, dirname, resolve, sep } from "node:path";
 
 const WRITABLE = ["notes.md", "actions.md"];
+const DRAFTS = "propositions";
+// one `gh issue create`, flags with plain or quoted values: no pipe, substitution or second command
+const ISSUE_COMMAND = /^gh issue create( --[a-z-]+ ("[^"$`\\\n]*"|'[^'\n]*'|[\w./:@-]+))+$/;
 
 function real(path: string): string {
   try {
@@ -24,6 +28,13 @@ export default function (pi: any) {
 
   pi.on("tool_call", async (event: any, ctx: any) => {
     const block = (reason: string) => ({ block: true, reason });
+    if (event.toolName === "bash") {
+      const command = String(event.input.command).trim();
+      if (!ISSUE_COMMAND.test(command)) return block("The only command allowed is a single `gh issue create` with --flags.");
+      if (!ctx.hasUI) return block("Nobody is here to confirm: leave the draft in propositions/.");
+      if (await ctx.ui.confirm("Créer cette issue GitHub ?", command)) return;
+      return block("The user declined. Keep the draft and ask what to change.");
+    }
     if (event.toolName !== "read" && event.toolName !== "write") {
       return block(`Tool ${event.toolName} is not allowed here.`);
     }
@@ -40,6 +51,7 @@ export default function (pi: any) {
       return block("Reads are limited to the meeting folder.");
     }
     if (dirname(target) === meetingDir && WRITABLE.includes(basename(target))) return;
-    return block(`Writes are limited to ${WRITABLE.join(" and ")} in the meeting folder.`);
+    if (dirname(target) === resolve(meetingDir, DRAFTS) && target.endsWith(".md")) return;
+    return block(`Writes are limited to ${WRITABLE.join(", ")} and ${DRAFTS}/*.md in the meeting folder.`);
   });
 }

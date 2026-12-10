@@ -10,6 +10,7 @@ PI_DIR = config.REPO / "pi"
 SKILL_DIR = PI_DIR / "skills" / "compte-rendu"
 OUTPUTS = ("notes.md", "actions.md")
 PROMPT = "/skill:compte-rendu Rédige le compte rendu de la réunion : lis transcript.md, puis écris notes.md et actions.md."
+PROPOSE = " Ensuite, présente tes propositions et attends mon choix."
 
 # French runs near 3 characters per token; 2.5 keeps the estimate on the safe side.
 CHARS_PER_TOKEN = 2.5
@@ -43,27 +44,40 @@ def check_context(transcript):
         )
 
 
-def write_notes(meeting_dir):
+def write_notes(meeting_dir, interactive=False):
+    """With interactive, pi keeps the terminal after the notes so that its proposals can be picked."""
     check_context((meeting_dir / "transcript.md").read_text())
     for output in OUTPUTS:
         (meeting_dir / output).unlink(missing_ok=True)
 
+    prompt = PROMPT
+    if interactive:
+        prompt += PROPOSE
+        if config.GH_REPO:
+            prompt += f" Dépôt GitHub par défaut pour les issues : {config.GH_REPO}."
     command = [
-        "pi", "--print", "--no-session",
+        "pi", *([] if interactive else ["--print"]), "--no-session",
         "--agent-dir", str(PI_DIR / "agent"),
         "--model", f"ollama/{config.LLM_MODEL}", "--thinking", "low",
         "--no-context-files", "--no-mcp", "--no-prompt-templates", "--no-themes",
         "--no-skills", "--skill", str(SKILL_DIR),
         "--no-extensions", "--extension", str(PI_DIR / "extensions" / "confine.ts"),
-        "--tools", "read,write",
-        PROMPT,
+        "--tools", "read,write,bash" if interactive else "read,write",
+        prompt,
     ]  # fmt: skip
     env = os.environ | {"PI_OFFLINE": "1", "MEETING_DIR": str(meeting_dir), "MEETING_SKILL_DIR": str(SKILL_DIR)}
-    result = subprocess.run(command, cwd=meeting_dir, env=env, capture_output=True, text=True, timeout=1800)
+    if interactive:
+        (meeting_dir / "propositions").mkdir(exist_ok=True)
+        result = subprocess.run(command, cwd=meeting_dir, env=env)
+    else:
+        # pi waits on an open stdin in print mode
+        result = subprocess.run(
+            command, cwd=meeting_dir, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=1800
+        )
 
     missing = [output for output in OUTPUTS if not (meeting_dir / output).is_file() or not (meeting_dir / output).stat().st_size]
     if result.returncode != 0 or missing:
         raise SystemExit(
             f"Le compte rendu a échoué (pi: code {result.returncode}, fichiers manquants: {missing or 'aucun'}).\n"
-            f"{result.stdout[-2000:]}\n{result.stderr[-2000:]}"
+            f"{(result.stdout or '')[-2000:]}\n{(result.stderr or '')[-2000:]}"
         )

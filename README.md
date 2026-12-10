@@ -54,6 +54,13 @@ parole et l'écrit dans `transcript-live.md`. Ce transcript est provisoire : cel
 refait sur les pistes entières, reste la référence. Lancée en cours de réunion, la commande rattrape
 d'abord le début.
 
+Lancé dans un terminal, le compte rendu ne se fait pas en arrière-plan : `pi` reste ouvert après
+avoir écrit les deux fichiers et propose des suites (issue GitHub, message de suivi, questions à
+poser). Choisissez-en une : il écrit un brouillon dans `propositions/`, que vous corrigez avec lui.
+Une issue n'est créée qu'à votre demande, par `gh issue create`, après une fenêtre de confirmation
+qui montre la commande. C'est le seul moment où du texte quitte la machine. Quittez `pi` avec
+Ctrl+D. Hors terminal (script, test), seuls les deux fichiers sont écrits.
+
 Réglages par variables d'environnement, avec leurs valeurs par défaut :
 
 | Variable | Défaut |
@@ -63,6 +70,7 @@ Réglages par variables d'environnement, avec leurs valeurs par défaut :
 | `MEETING_ME_DEVICE` | `Micro MacBook Pro` |
 | `MEETING_ASR_MODEL` | `mlx-community/cohere-transcribe-2.0-bf16` |
 | `MEETING_LLM_MODEL` | `qwen4:35b-a3b` |
+| `MEETING_GH_REPO` | aucun : le dépôt des issues est demandé |
 
 Les noms de périphériques sont ceux de `ffmpeg -f avfoundation -list_devices true -i ""`.
 
@@ -73,8 +81,8 @@ Les noms de périphériques sont ceux de `ffmpeg -f avfoundation -list_devices t
    [mlx-audio](https://github.com/Blaizzy/mlx-audio). Les deux pistes sont ensuite fusionnées par
    ordre chronologique.
 3. `pi` pilote le modèle Ollama avec le skill `pi/skills/compte-rendu`. L'extension
-   `pi/extensions/confine.ts` limite l'agent à lire le dossier de la réunion et à écrire `notes.md`
-   et `actions.md`. La commande vérifie d'abord que le transcript tient dans le contexte servi par
+   `pi/extensions/confine.ts` limite l'agent à lire le dossier de la réunion, à écrire `notes.md`,
+   `actions.md` et les brouillons de `propositions/`, et à lancer `gh issue create` après confirmation. La commande vérifie d'abord que le transcript tient dans le contexte servi par
    Ollama, qui tronque sans prévenir.
 
 ## Limites connues
