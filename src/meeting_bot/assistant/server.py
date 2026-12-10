@@ -85,9 +85,12 @@ class Handler(BaseHTTPRequestHandler):
             page = PAGE.read_text().replace("__TOKEN__", self.dashboard.token)
             return self.reply(200, page.encode(), "text/html")
         url = urlparse(self.path)
-        if url.path == "/api/state":
-            return self.reply(200, self.dashboard.state(int(parse_qs(url.query).get("from", ["0"])[0])))
-        self.reply(404, {"error": "not found"})
+        if url.path != "/api/state":
+            return self.reply(404, {"error": "not found"})
+        try:
+            self.reply(200, self.dashboard.state(int(parse_qs(url.query).get("from", ["0"])[0])))
+        except Exception as error:  # the page shows it instead of silently losing its connection
+            self.reply(500, {"error": str(error)})
 
     def do_POST(self):
         if not self.allowed():

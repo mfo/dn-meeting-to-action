@@ -145,9 +145,12 @@ def main():
     ]
     for player in players:
         player.wait()
-    failures = []
+    failures, drafted_id = [], None
     try:
-        drafted_id = review_in_dashboard(failures)
+        try:
+            drafted_id = review_in_dashboard(failures)
+        except Exception as error:  # the capture must be stopped whatever the dashboard did
+            check(False, f"tableau de bord : {error!r}", failures)
         run(*meeting, "stop", env=env)
     finally:
         assistant = WORK / "meetings" / ".assistant.json"

@@ -220,17 +220,41 @@ participants pour une voix de synthèse. Les phrases `said` des branches sont le
 - Les deux pistes peuvent être décalées de quelques dixièmes de seconde l'une par rapport à l'autre.
 - Si aucune parole n'est captée, l'audio est conservé pour diagnostic et aucun compte rendu n'est écrit.
 
+## Ce qui n'a pas été vérifié
+
+- **Le direct sur une vraie réunion.** L'assistant n'a tourné en direct que sur la réunion
+  synthétique du test de bout en bout, qui dure moins de trois minutes. Le regroupement des
+  morceaux quand l'analyse prend du retard n'a donc jamais été observé.
+- **La pertinence.** Sur trois réunions réelles, le réglage par défaut retrouve les deux attendus
+  connus d'une réunion ; le reste est à juger en lisant `replays/base/rapport.md`. Sur une réunion
+  de 2 h 28 il relève 87 entrées, sans doute trop pour être relues en séance (voir
+  `bench/graph-settings.md`).
+- **La création réelle d'une issue.** `gh issue create` et le contrôle de visibilité du dépôt n'ont
+  tourné que contre un double.
+- **La recherche d'un numéro cité** n'a tourné que contre un double ; aucune des réunions rejouées
+  n'avait de dépôt configuré.
+- **La reprise du direct** après un arrêt de l'assistant en pleine réunion. La reprise est testée
+  sur un rejeu ; en direct, l'assistant relancé relit la capture depuis le début et saute ce qui
+  est déjà analysé, ce qui suppose que la transcription redonne les mêmes tours.
+- **Le tableau de bord à l'écran** a été vérifié dans Chromium sur un rejeu (entrées, validation,
+  brouillon rédigé par `pi`). L'état du son et la fenêtre de confirmation avant création ne l'ont
+  pas été.
+- **L'absence de télémétrie** est assurée par configuration (le traçage LangSmith est désactivé au
+  chargement, un test le contrôle) ; le trafic réseau n'a pas été observé.
+
 ## Tests
 
 ```sh
-uv run pytest                    # découpage sur les silences et fusion des pistes
-uv run python tests/e2e/run.py   # bout en bout, environ trois minutes
+uv run pytest                    # audio, transcript, graphe, rejeu, API du tableau de bord
+uv run python tests/e2e/run.py   # bout en bout, plusieurs minutes, joue du son dans les périphériques
 ```
 
 Le test de bout en bout fait dire une réunion de `tests/e2e/dialogue.txt` par les voix françaises de
 macOS, la joue dans BlackHole (les autres) et dans le périphérique « Microsoft Teams Audio » (qui
-remplace le micro, pour un test silencieux), puis vérifie le transcript, le compte rendu et la
-suppression de l'audio. Sans Teams, indiquez un autre périphérique de bouclage avec `E2E_ME_DEVICE`.
+remplace le micro, pour un test silencieux). Pendant la capture, il attend qu'une décision et une
+action apparaissent dans le tableau de bord, valide l'action et fait rédiger son brouillon d'issue.
+Il vérifie ensuite le transcript, le compte rendu et la suppression de l'audio. `gh` y est remplacé
+par une commande qui échoue : rien ne part vers GitHub. Ne le lancez pas pendant une réunion. Sans Teams, indiquez un autre périphérique de bouclage avec `E2E_ME_DEVICE`.
 
 ## Comparer un modèle de transcription
 

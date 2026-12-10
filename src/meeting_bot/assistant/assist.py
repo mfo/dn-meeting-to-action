@@ -96,7 +96,7 @@ def follow_capture(state):
 
     def tick(tracks):
         run.info["audio"] = {
-            track.speaker: {"db": track.level, "silent": track.level < SILENT_DB}
+            track.speaker: {"db": float(track.level), "silent": bool(track.level < SILENT_DB)}
             for track in tracks if track.level is not None
         }  # fmt: skip
         if chunker.pending and time.monotonic() - last_chunk > MAX_WAIT_SECONDS:

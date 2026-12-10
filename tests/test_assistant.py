@@ -282,6 +282,14 @@ def test_a_draft_is_prepared_and_edited_from_the_page(dashboard):
     assert "Rejeu" in call(dashboard, "/api/entries/e1", {"action": "creer", "repo": "a/b"})[1]["issue"]["refused"]
 
 
+def test_the_state_reports_what_the_source_says_and_its_own_failures(dashboard):
+    dashboard.run.info["audio"] = {"moi": {"db": -32.5, "silent": False}}
+    assert call(dashboard, "/api/state")[1]["info"]["audio"]["moi"]["db"] == -32.5
+    dashboard.run.info["audio"] = {"moi": object()}  # something json cannot write
+    status, body = call(dashboard, "/api/state")
+    assert status == 500 and "error" in body
+
+
 def test_requests_from_elsewhere_are_refused(dashboard):
     assert call(dashboard, "/api/state", token=False)[0] == 403
     assert call(dashboard, "/api/entries/e1", {"action": "valider"}, token=False)[0] == 403
