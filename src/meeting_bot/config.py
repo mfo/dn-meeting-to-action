@@ -1,0 +1,21 @@
+import os
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+
+HOME = Path(os.environ.get("MEETING_HOME", "~/meetings")).expanduser()
+STATE = HOME / ".current.json"
+
+# avfoundation input names, as listed by `ffmpeg -f avfoundation -list_devices true -i ""`
+OTHERS_DEVICE = os.environ.get("MEETING_OTHERS_DEVICE", "BlackHole 2ch")
+ME_DEVICE = os.environ.get("MEETING_ME_DEVICE", "Micro MacBook Pro")
+TRACKS = {"les autres": "others", "moi": "me"}
+
+SAMPLE_RATE = 16000
+SEGMENT_SECONDS = 30
+
+ASR_MODEL = os.environ.get("MEETING_ASR_MODEL", "mlx-community/cohere-transcribe-2.0-bf16")
+LANGUAGE = os.environ.get("MEETING_LANGUAGE", "fr")
+
+LLM_MODEL = os.environ.get("MEETING_LLM_MODEL", "qwen4:35b-a3b")
+OLLAMA_URL = os.environ.get("MEETING_OLLAMA_URL", "http://localhost:11434")

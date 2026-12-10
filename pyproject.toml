@@ -1,0 +1,27 @@
+[project]
+name = "meeting-bot"
+version = "0.1.0"
+description = "Local meeting assistant: two-track capture, on-device transcription, meeting notes."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "mlx-audio>=0.6.10",
+    "numpy",
+    "soundfile",
+]
+
+[project.scripts]
+meeting = "meeting_bot.cli:main"
+
+[dependency-groups]
+dev = ["pytest"]
+bench = ["jiwer", "pyarrow"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/meeting_bot"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
