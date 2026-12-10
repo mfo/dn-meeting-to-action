@@ -32,9 +32,12 @@ def entry_thread(entry_id):
 
 
 class Run:
-    def __init__(self, directory, setting, effects=False, chat=None, strict=False, **actions):
+    def __init__(self, directory, setting, effects=False, chat=None, strict=False, drafts_dir=None, **actions):
         self.directory = directory
         directory.mkdir(parents=True, exist_ok=True)
+        self.drafts_dir = drafts_dir or directory / "propositions"
+        self.busy = set()  # entries whose graph is running: a second click must not resume them twice
+        self.busy_lock = threading.Lock()
         journal = Journal(directory / "journal.sqlite", strict=strict, **({"chat": chat} if chat else {}))
         glossary = config.GLOSSARY.read_text() if config.GLOSSARY.is_file() else ""
         self.deps = Deps(journal=journal, setting=setting, glossary=glossary, effects=effects, **actions)
@@ -87,15 +90,23 @@ class Run:
 
     def resume(self, entry_id, payload):
         thread = entry_thread(entry_id)
-        if not self.entries.get_state(thread).next:
-            raise ValueError(f"Entry {entry_id} is not waiting for anything.")
-        self.entries.invoke(Command(resume=payload), thread)
+        with self.busy_lock:
+            if entry_id in self.busy or not self.entries.get_state(thread).next:
+                raise ValueError(f"Entry {entry_id} is not waiting for anything.")
+            self.busy.add(entry_id)
+        try:
+            values = self.entries.invoke(Command(resume=payload), thread)
+            if values.get("draft"):  # the state is the truth; the file is its readable copy
+                self.drafts_dir.mkdir(parents=True, exist_ok=True)
+                (self.drafts_dir / f"{entry_id}.md").write_text(values["draft"])
+        finally:
+            self.busy.discard(entry_id)
         return self.entry(entry_id)
 
     def entry(self, entry_id):
         state = self.entries.get_state(entry_thread(entry_id))
         waiting = [interruption.value["attend"] for interruption in state.interrupts]
-        return {**state.values, "waiting": waiting[0] if waiting else None}
+        return {**state.values, "waiting": waiting[0] if waiting else None, "busy": entry_id in self.busy}
 
     def snapshot(self):
         """Everything the dashboard and the reports show."""

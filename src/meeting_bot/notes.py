@@ -6,6 +6,7 @@ from . import config, pi
 
 OUTPUTS = ("notes.md", "actions.md")
 PROMPT = "/skill:compte-rendu Rédige le compte rendu de la réunion : lis transcript.md, puis écris notes.md et actions.md."
+ENTRIES = "entrees.md"  # what was reviewed in the dashboard during the meeting
 PROPOSE = " Ensuite, présente tes propositions et attends mon choix."
 
 # French runs near 3 characters per token; 2.5 keeps the estimate on the safe side.
@@ -49,6 +50,8 @@ def write_notes(meeting_dir, interactive=False):
     prompt = PROMPT
     if config.GLOSSARY.is_file():
         prompt = prompt.replace("lis transcript.md", f"lis le glossaire {config.GLOSSARY} puis transcript.md")
+    if (meeting_dir / ENTRIES).is_file():
+        prompt += f" Lis aussi {ENTRIES} : ce qui y est validé fait foi."
     if interactive:
         prompt += PROPOSE
         if config.GH_REPO:

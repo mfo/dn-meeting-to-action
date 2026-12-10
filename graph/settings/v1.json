@@ -1,0 +1,8 @@
+{
+  "prompt": "analyse-v1",
+  "model": "qwen4:35b-a3b",
+  "think": false,
+  "chunk_turns": 6,
+  "chunk_chars": 2500,
+  "min_confidence": 0.6
+}

@@ -2,8 +2,10 @@
 
 `dialogue.txt` is spoken by the macOS voices. The "others" lines are played into BlackHole; the "me"
 lines into a second loopback device standing in for the microphone, so the test is silent and needs
-nobody to talk. Run with `uv run python tests/e2e/run.py`. It takes a few minutes.
+nobody to talk. While it plays, the live assistant fills its dashboard; the test validates an action
+there and has its issue drafted. Run with `uv run python tests/e2e/run.py`. It takes several minutes.
 """
+import json
 import os
 import re
 import shutil
@@ -11,6 +13,7 @@ import subprocess
 import sys
 import time
 import unicodedata
+import urllib.request
 from pathlib import Path
 
 import numpy as np
@@ -22,6 +25,7 @@ RATE = 16000
 PAUSE_SECONDS = 0.9
 OTHERS_DEVICE = "BlackHole 2ch"
 ME_LOOPBACK_DEVICE = os.environ.get("E2E_ME_DEVICE", "Microsoft Teams Audio")
+DASHBOARD = "http://127.0.0.1:8799"  # not the default port: a real meeting's dashboard may be open
 
 # said once in the dialogue, and a transcription that garbles them is not usable
 EXPECTED_IN_TRANSCRIPT = {
@@ -70,6 +74,56 @@ def check(condition, message, failures):
         failures.append(message)
 
 
+class Board:
+    """The dashboard, driven the way its page does."""
+
+    def __init__(self):
+        with urllib.request.urlopen(DASHBOARD + "/", timeout=10) as response:
+            self.token = re.search(r'const TOKEN = "(.+?)"', response.read().decode()).group(1)
+
+    def call(self, path, body=None):
+        data = json.dumps(body).encode() if body else None
+        request = urllib.request.Request(DASHBOARD + path, data, {"X-Meeting-Token": self.token})
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return json.loads(response.read())
+
+    def entries(self):
+        return self.call("/api/state")["entries"]
+
+    def wait(self, found, seconds, what):
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            result = found(self.entries())
+            if result:
+                return result
+            time.sleep(3)
+        print(f"  (délai dépassé en attendant {what})")
+        return None
+
+
+def kinds(entries):
+    return {entry["entry"]["type"] for entry in entries}
+
+
+def review_in_dashboard(failures):
+    """While the capture still runs: wait for the entries, validate an action and have its issue drafted."""
+    print("Tableau de bord…")
+    board = Board()
+    board.wait(lambda entries: {"decision", "action"} <= kinds(entries), 240, "une décision et une action")
+    entries = board.entries()
+    check("decision" in kinds(entries), "tableau de bord : une décision est relevée pendant la réunion", failures)
+    check("action" in kinds(entries), "tableau de bord : une action est relevée pendant la réunion", failures)
+    action = next((e for e in entries if e["entry"]["type"] == "action"), None)
+    if not action:
+        return None
+    entry_id = action["entry"]["id"]
+    board.call(f"/api/entries/{entry_id}", {"action": "valider"})
+    board.call(f"/api/entries/{entry_id}", {"action": "preparer"})
+    drafted = board.wait(lambda es: next((e for e in es if e["entry"]["id"] == entry_id and e.get("draft")), None), 300, "le brouillon")
+    check(bool(drafted), "tableau de bord : l'action validée a un brouillon d'issue", failures)
+    return entry_id
+
+
 def main():
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
@@ -77,7 +131,10 @@ def main():
     paths, duration = build_tracks()
     print(f"  {duration:.0f} s de réunion")
 
-    env = os.environ | {"MEETING_HOME": str(WORK / "meetings"), "MEETING_ME_DEVICE": ME_LOOPBACK_DEVICE}
+    env = os.environ | {
+        "MEETING_HOME": str(WORK / "meetings"), "MEETING_ME_DEVICE": ME_LOOPBACK_DEVICE,
+        "MEETING_PORT": DASHBOARD.rsplit(":", 1)[1], "MEETING_GH": "/usr/bin/false", "MEETING_GH_REPO": "",
+    }  # fmt: skip
     meeting = [sys.executable, "-m", "meeting_bot"]
     run(*meeting, "start", "Export PDF trop lent", env=env)
     time.sleep(1)
@@ -88,8 +145,14 @@ def main():
     ]
     for player in players:
         player.wait()
-    time.sleep(1)
-    run(*meeting, "stop", env=env)
+    failures = []
+    try:
+        drafted_id = review_in_dashboard(failures)
+        run(*meeting, "stop", env=env)
+    finally:
+        assistant = WORK / "meetings" / ".assistant.json"
+        if assistant.exists():
+            subprocess.run(["kill", str(json.loads(assistant.read_text())["pid"])], check=False)
 
     meeting_dir = next((WORK / "meetings").glob("*-export-pdf-trop-lent"))
     transcript = (meeting_dir / "transcript.md").read_text()
@@ -97,8 +160,11 @@ def main():
     actions = (meeting_dir / "actions.md").read_text()
     turns = re.findall(r"^\*\*\[(\d\d:\d\d:\d\d)\] (moi|les autres)\*\* : (.+)$", transcript, flags=re.M)
 
-    failures = []
     print("Vérifications :")
+    draft = meeting_dir / "propositions" / f"{drafted_id}.md"
+    check(draft.is_file() and draft.read_text().startswith("# "), "le brouillon d'issue est dans propositions/", failures)
+    entries = (meeting_dir / "entrees.md").read_text() if (meeting_dir / "entrees.md").is_file() else ""
+    check("## Validées\n\n- Actions" in entries, "entrees.md : l'action validée est transmise au compte rendu", failures)
     for speaker, words in EXPECTED_IN_TRANSCRIPT.items():
         said = plain(" ".join(text for _, who, text in turns if who == speaker))
         for word in words:

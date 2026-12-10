@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Réunion</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f5f1; --panel: #ffffff; --ink: #1d1d1b; --muted: #66645e; --line: #dddad2;
+    --accent: #1f5fbf; --ok: #1a7a45; --warn: #a15c00; --danger: #b3261e; --pending: #fff7df;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16171a; --panel: #1f2125; --ink: #ecebe6; --muted: #a09d94; --line: #34363c;
+      --accent: #8ab4f8; --ok: #6fcf97; --warn: #f2b866; --danger: #f28b82; --pending: #2c2818;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: center; padding: .75rem 1.25rem;
+           background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 1; }
+  h1 { font-size: 1.1rem; margin: 0; }
+  h2 { font-size: .95rem; margin: 1.25rem 0 .5rem; display: flex; gap: .5rem; align-items: baseline; }
+  h2 small { color: var(--muted); font-weight: normal; }
+  .badge { font-size: .75rem; padding: .1rem .5rem; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .badge.security { color: var(--danger); border-color: var(--danger); }
+  .status { display: flex; gap: 1rem; flex-wrap: wrap; color: var(--muted); font-size: .85rem; margin-left: auto; }
+  .dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: var(--ok); margin-right: .3rem; }
+  .dot.silent { background: var(--danger); }
+  .late { color: var(--warn); }
+  main { display: grid; grid-template-columns: minmax(18rem, 2fr) 3fr; gap: 1.25rem; padding: 1rem 1.25rem; align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  #transcript { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: .75rem 1rem;
+                max-height: calc(100vh - 6.5rem); overflow-y: auto; position: sticky; top: 4.25rem; }
+  .turn { margin: 0 0 .6rem; }
+  .turn .who { color: var(--muted); font-size: .8rem; }
+  .turn.me .who { color: var(--accent); }
+  .turn:target, .turn.flash { background: var(--pending); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: .7rem .9rem; margin-bottom: .6rem; }
+  .card.pending { background: var(--pending); }
+  .card .text { font-weight: 600; margin: 0 0 .35rem; }
+  .card blockquote { margin: .35rem 0; padding-left: .7rem; border-left: 3px solid var(--line); color: var(--muted); font-size: .88rem; }
+  .card .meta { color: var(--muted); font-size: .8rem; display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
+  .row { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .5rem; align-items: center; }
+  input[type=text], textarea { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line);
+                               border-radius: 6px; padding: .35rem .5rem; flex: 1 1 14rem; min-width: 0; }
+  textarea { width: 100%; min-height: 14rem; font-family: ui-monospace, monospace; font-size: .85rem; }
+  textarea.proposal { min-height: 0; font: inherit; font-weight: 600; resize: vertical; }
+  button { font: inherit; padding: .35rem .8rem; border-radius: 6px; border: 1px solid var(--line); background: var(--panel);
+           color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--panel); }
+  button:disabled { opacity: .5; cursor: default; }
+  button.link { border: 0; background: none; color: var(--accent); padding: 0; text-decoration: underline; }
+  .note { color: var(--muted); font-size: .85rem; }
+  .error { color: var(--danger); font-size: .85rem; }
+  .ok { color: var(--ok); }
+  .empty { color: var(--muted); font-size: .88rem; }
+  details { margin-top: 1rem; color: var(--muted); }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Réunion</h1>
+  <span class="badge" id="mode"></span>
+  <span class="badge" id="pending-count" aria-live="polite"></span>
+  <div class="status" id="status"></div>
+</header>
+<main>
+  <section id="transcript" aria-label="Transcript" tabindex="0"></section>
+  <section aria-label="Ce qui a été relevé">
+    <div id="lists"></div>
+    <details id="discarded"><summary>Entrées écartées</summary><div></div></details>
+  </section>
+</main>
+<script>
+const TOKEN = "__TOKEN__";
+const SECTIONS = [["decision", "Décisions"], ["action", "Actions"], ["question", "Questions ouvertes"], ["ticket", "Sujets de ticket"]];
+let turnCount = 0, repo = "", effects = true;
+
+function h(tag, attrs, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs || {})) {
+    if (key === "on") for (const [name, fn] of Object.entries(value)) node.addEventListener(name, fn);
+    else if (value === true) node.setAttribute(key, "");
+    else if (value !== false && value != null) node.setAttribute(key, value);
+  }
+  for (const child of children.flat()) if (child != null && child !== false) node.append(child);
+  return node;
+}
+
+// replaces a node's children, skipping what a condition left empty
+function fill(node, ...children) {
+  node.replaceChildren(...children.flat().filter(child => child != null && child !== false));
+  return node;
+}
+
+function stamp(seconds) {
+  const s = Math.floor(seconds), pad = n => String(n).padStart(2, "0");
+  return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s % 3600 / 60))}:${pad(s % 60)}`;
+}
+
+async function api(path, body) {
+  const options = { headers: { "X-Meeting-Token": TOKEN } };
+  if (body) Object.assign(options, { method: "POST", body: JSON.stringify(body) });
+  const response = await fetch(path, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || response.statusText);
+  return data;
+}
+
+async function act(id, body, card) {
+  card.querySelectorAll("button").forEach(button => button.disabled = true);
+  try { await api(`/api/entries/${id}`, body); }
+  catch (error) { card.append(h("p", { class: "error" }, error.message)); }
+  refresh();
+}
+
+function showTurn(at) {
+  const turns = [...document.querySelectorAll(".turn")];
+  const target = turns.reverse().find(turn => Number(turn.dataset.start) <= at + 0.5);
+  if (!target) return;
+  target.scrollIntoView({ block: "center" });
+  target.classList.add("flash");
+  setTimeout(() => target.classList.remove("flash"), 2500);
+}
+
+function controls(item, card) {
+  const id = item.entry.id;
+  if (item.busy || item.status === "redaction") return [h("p", { class: "note" }, "Rédaction du brouillon en cours…")];
+  if (item.waiting === "decision") {
+    const text = card.querySelector(".proposal");
+    return [h("div", { class: "row" },
+      h("button", { class: "primary", on: { click: () => act(id, { action: "valider", text: text.value }, card) } }, "Valider"),
+      h("button", { on: { click: () => act(id, { action: "ecarter" }, card) } }, "Écarter"))];
+  }
+  if (item.status === "issue_creee") return [h("p", { class: "ok" }, "Issue créée : ", h("a", { href: item.issue.url, target: "_blank", rel: "noopener" }, item.issue.url))];
+  if (item.waiting !== "demande") return [];
+  if (!item.draft) return [h("div", { class: "row" }, h("button", { on: { click: () => act(id, { action: "preparer" }, card) } }, "Préparer une issue"))];
+
+  const draft = h("textarea", { "aria-label": "Brouillon de l'issue" });
+  draft.value = item.draft;
+  const instruction = h("input", { type: "text", placeholder: "Consigne : plus court, ajoute le chiffre…", "aria-label": "Consigne de reprise" });
+  const target = h("input", { type: "text", value: repo, placeholder: "propriétaire/dépôt", "aria-label": "Dépôt GitHub" });
+  const create = h("button", { disabled: !effects, on: { click: () => {
+    if (confirm(`Créer l'issue sur ${target.value} ?`)) act(id, { action: "creer", repo: target.value }, card);
+  } } }, "Créer l'issue");
+  return [
+    draft,
+    h("div", { class: "row" }, h("button", { on: { click: () => act(id, { action: "editer", draft: draft.value }, card) } }, "Enregistrer le brouillon")),
+    h("div", { class: "row" }, instruction, h("button", { on: { click: () => act(id, { action: "reprendre", instruction: instruction.value }, card) } }, "Faire reprendre")),
+    h("div", { class: "row" }, target, create),
+    !effects && h("p", { class: "note" }, "Rejeu : la création d'issue est désactivée."),
+    item.issue && item.issue.refused && h("p", { class: "error" }, item.issue.refused),
+  ];
+}
+
+function card(item) {
+  const e = item.entry, pending = item.waiting === "decision";
+  const node = h("article", { class: "card" + (pending ? " pending" : ""), "data-id": e.id });
+  fill(node,
+    pending ? proposal(item) : h("p", { class: "text" }, item.status !== "ecartee" ? "✓ " : "", item.text),
+    h("blockquote", {}, `${e.speaker} : ${e.passage}`),
+    h("div", { class: "meta" },
+      h("button", { class: "link", on: { click: () => showTurn(e.at) } }, stamp(e.at)),
+      `confiance ${Math.round(e.confidence * 100)} %`,
+      e.security && h("span", { class: "badge security" }, "sécurité")),
+    h("div", { class: "controls" }),
+    item.error && h("p", { class: "error" }, item.error));
+  fill(node.querySelector(".controls"), controls(item, node));
+  return node;
+}
+
+function proposal(item) {
+  const text = h("textarea", { class: "proposal", rows: "2", "aria-label": "Texte de l'entrée, modifiable avant validation" });
+  text.value = item.text;
+  return text;
+}
+
+function sync(container, items) {
+  const wanted = new Set(items.map(item => item.entry.id));
+  for (const node of [...container.querySelectorAll(".card")]) if (!wanted.has(node.dataset.id)) node.remove();
+  let previous = null;
+  for (const item of items) {
+    const signature = JSON.stringify(item);
+    let node = container.querySelector(`.card[data-id="${item.entry.id}"]`);
+    // a card is rebuilt only when the server's view of it changed, so typing in it is never lost
+    if (!node || node.dataset.signature !== signature) {
+      const fresh = card(item);
+      fresh.dataset.signature = signature;
+      node ? node.replaceWith(fresh) : (previous ? previous.after(fresh) : container.prepend(fresh));
+      node = fresh;
+    }
+    previous = node;
+  }
+}
+
+function render(state) {
+  repo = state.repo; effects = state.effects;
+  document.title = document.getElementById("title").textContent = state.title;
+  document.getElementById("mode").textContent = state.mode === "direct" ? "Direct" : "Rejeu";
+
+  const status = document.getElementById("status");
+  const info = state.info || {};
+  fill(status,
+    ...Object.entries(info.audio || {}).map(([name, level]) =>
+      h("span", {}, h("span", { class: "dot" + (level.silent ? " silent" : "") }), `${name} : ${level.silent ? "silence" : Math.round(level.db) + " dB"}`)),
+    info.lag > 30 ? h("span", { class: "late" }, `Analyse en retard de ${Math.round(info.lag)} s`) : h("span", {}, "Analyse à jour"),
+    info.finished && h("span", {}, state.mode === "direct" ? "Réunion terminée" : "Rejeu terminé"));
+
+  const transcript = document.getElementById("transcript");
+  const atBottom = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 60;
+  for (const turn of state.turns) {
+    transcript.append(h("p", { class: "turn" + (turn.speaker === "moi" ? " me" : ""), "data-start": turn.start },
+      h("span", { class: "who" }, `${stamp(turn.start)} · ${turn.speaker}`), h("br"), turn.text));
+  }
+  turnCount += state.turns.length;
+  if (atBottom && state.turns.length) transcript.scrollTop = transcript.scrollHeight;
+
+  const lists = document.getElementById("lists");
+  if (!lists.children.length) {
+    for (const [type, label] of SECTIONS) lists.append(h("h2", { id: `h-${type}` }, label, h("small")), h("div", { id: `l-${type}` }));
+    lists.append(h("h2", {}, "Références"), h("div", { id: "l-references" }));
+  }
+  const kept = state.entries.filter(item => item.status !== "ecartee");
+  for (const [type] of SECTIONS) {
+    const items = kept.filter(item => item.entry.type === type);
+    const container = document.getElementById(`l-${type}`);
+    sync(container, items);
+    container.querySelector(".empty")?.remove();
+    if (!items.length) container.append(h("p", { class: "empty" }, "Rien pour l'instant."));
+    document.querySelector(`#h-${type} small`).textContent = items.length ? `${items.length}` : "";
+  }
+  fill(document.getElementById("l-references"), (state.references.length
+    ? state.references.map(r => h("p", { class: "card" }, h("a", { href: r.url, target: "_blank", rel: "noopener" }, `#${r.number}`), ` ${r.title} — ${r.state}`))
+    : [h("p", { class: "empty" }, "Aucune.")]));
+
+  const discarded = state.entries.filter(item => item.status === "ecartee");
+  document.getElementById("discarded").hidden = !discarded.length;
+  fill(document.querySelector("#discarded div"), discarded.map(item => h("p", {}, `${stamp(item.entry.at)} — ${item.text}`)));
+
+  const pending = state.entries.filter(item => item.waiting === "decision").length;
+  document.getElementById("pending-count").textContent = pending ? `${pending} à relire` : "Tout est relu";
+}
+
+async function refresh() {
+  try { render(await api(`/api/state?from=${turnCount}`)); }
+  catch (error) { document.getElementById("status").textContent = `Tableau de bord déconnecté : ${error.message}`; }
+}
+refresh();
+setInterval(refresh, 1500);
+</script>
+</body>
+</html>

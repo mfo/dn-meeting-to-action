@@ -25,6 +25,10 @@ autres participants, mélangés sur une seule piste).
 - Le glossaire liste le vocabulaire de l'équipe et ses déformations connues. Quand un mot du
   transcript ressemble à une déformation et que le contexte s'y prête, écris le terme juste. Un
   prénom reste un prénom quand la phrase parle d'une personne.
+- Si on t'indique `entrees.md`, il contient ce qui a été relevé pendant la réunion. Les entrées
+  validées font foi : reprends-les telles quelles dans les sections correspondantes, avec leur
+  horodatage. N'écris pas les entrées écartées. Les entrées non relues ne sont reprises que si le
+  transcript les confirme. Complète avec ce que le transcript contient et qui n'a pas été relevé.
 - Écris en français, en phrases courtes. Pas de formule d'introduction ni de conclusion.
 - Un porteur n'est nommé que si le transcript le désigne. `moi` s'écrit « moi ». Si « les autres »
   prennent un engagement sans qu'un prénom soit cité, écris « à préciser ».

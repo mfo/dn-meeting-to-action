@@ -212,3 +212,77 @@ def test_gh_actions(fake_gh):
 
     assert actions.is_private("equipe/depot") is False
     assert actions.publish("Titre", "Corps", "equipe/depot") == "https://example.test/issues/7"
+
+
+# --- the dashboard's API
+
+
+def call(dashboard, path, body=None, token=True, host=None):
+    import urllib.error
+    import urllib.request
+
+    headers = {"X-Meeting-Token": dashboard.token} if token else {}
+    if host:
+        headers["Host"] = host
+    request = urllib.request.Request(dashboard.url.rstrip("/") + path, json.dumps(body).encode() if body else None, headers)
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return response.status, json.loads(response.read()) if path != "/" else response.read().decode()
+    except urllib.error.HTTPError as error:
+        return error.code, json.loads(error.read())
+
+
+@pytest.fixture
+def dashboard(tmp_path):
+    from meeting_bot.assistant.server import Dashboard
+
+    run = entry_run(tmp_path, effects=False, published=[])
+    run.heard({"start": 0, "end": 2, "speaker": "moi", "text": "Il faut bloquer la redirection vers une IP."})
+    board = Dashboard(run, "Essai", "rejeu", port=0)
+    board.start()
+    yield board
+    board.server.shutdown()
+
+
+def by_id(dashboard, entry_id):
+    return next(e for e in call(dashboard, "/api/state")[1]["entries"] if e["entry"]["id"] == entry_id)
+
+
+def test_the_page_and_the_state_are_served(dashboard):
+    status, page = call(dashboard, "/", token=False)
+    assert status == 200 and dashboard.token in page and "https://" not in page.replace("https://example", "")
+    status, state = call(dashboard, "/api/state")
+    assert status == 200 and state["title"] == "Essai" and len(state["turns"]) == 1
+    assert [e["waiting"] for e in state["entries"]] == ["decision", "decision"]
+    assert call(dashboard, "/api/state?from=1")[1]["turns"] == []
+
+
+def test_an_entry_is_validated_corrected_and_discarded(dashboard):
+    assert call(dashboard, "/api/entries/e1", {"action": "valider", "text": "Bloquer les redirections vers une IP."})[0] == 200
+    assert call(dashboard, "/api/entries/e2", {"action": "ecarter"})[0] == 200
+    assert (by_id(dashboard, "e1")["status"], by_id(dashboard, "e1")["text"]) == ("validee", "Bloquer les redirections vers une IP.")
+    assert by_id(dashboard, "e2")["status"] == "ecartee"
+    assert call(dashboard, "/api/entries/e2", {"action": "valider"})[0] == 409  # a discarded entry stays discarded
+
+
+def test_a_draft_is_prepared_and_edited_from_the_page(dashboard):
+    import time
+
+    call(dashboard, "/api/entries/e1", {"action": "valider"})
+    assert call(dashboard, "/api/entries/e1", {"action": "creer", "repo": "a/b"})[0] == 200  # no draft yet: nothing happens
+    assert call(dashboard, "/api/entries/e1", {"action": "preparer"})[1] == {"started": True}
+    for _ in range(50):
+        if by_id(dashboard, "e1").get("draft"):
+            break
+        time.sleep(0.1)
+    call(dashboard, "/api/entries/e1", {"action": "editer", "draft": "# Titre corrigé"})
+    entry = by_id(dashboard, "e1")
+    assert entry["draft"] == "# Titre corrigé" and (dashboard.run.drafts_dir / "e1.md").read_text() == "# Titre corrigé"
+    assert "Rejeu" in call(dashboard, "/api/entries/e1", {"action": "creer", "repo": "a/b"})[1]["issue"]["refused"]
+
+
+def test_requests_from_elsewhere_are_refused(dashboard):
+    assert call(dashboard, "/api/state", token=False)[0] == 403
+    assert call(dashboard, "/api/entries/e1", {"action": "valider"}, token=False)[0] == 403
+    assert call(dashboard, "/api/state", host="evil.example:80")[0] == 403
+    assert by_id(dashboard, "e1")["waiting"] == "decision"

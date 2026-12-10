@@ -15,6 +15,7 @@ class Track:
         self.buffer = np.zeros(0, dtype="float32")
         self.offset = 0.0  # track time of the buffer's first sample
         self.voice = transcribe.Voice()
+        self.level = None  # dB of the last segment read: tells the dashboard whether the track hears anything
 
     def read_next(self, capture_over):
         """Append the next closed segment. The last file is still being written while the capture runs."""
@@ -29,6 +30,7 @@ class Track:
                 return False  # header not finalized yet: retry on the next pass
             samples = np.zeros(0, dtype="float32")
         self.buffer = np.concatenate((self.buffer, samples))
+        self.level = transcribe.Voice.level(samples) if len(samples) else None
         self.consumed += 1
         return True
 
@@ -48,8 +50,11 @@ class Track:
         return clips
 
 
-def follow(meeting_dir, model, running, emit, poll_seconds=1.0):
-    """Call emit(line) for each utterance until the capture is over and every segment is read."""
+def follow(meeting_dir, model, running, emit, poll_seconds=1.0, tick=None):
+    """Call emit(line) for each utterance until the capture is over and every segment is read.
+
+    tick(tracks), if given, is called on every pass, with or without new speech.
+    """
     tracks = [Track(speaker, meeting_dir / "audio" / track) for speaker, track in config.TRACKS.items()]
     while True:
         capture_over = not running()
@@ -64,13 +69,16 @@ def follow(meeting_dir, model, running, emit, poll_seconds=1.0):
                     lines.append(transcribe.Line(start, end, track.speaker, text))
         for line in sorted(lines, key=lambda line: line.start):
             emit(line)
+        if tick:
+            tick(tracks)
         if not any(read):
             if capture_over:
                 return
             time.sleep(poll_seconds)
 
 
-def run(meeting_dir, name, started_at, running):
+def run(meeting_dir, name, started_at, running, heard=None, tick=None):
+    """heard(line), if given, also receives each utterance: the assistant feeds its graph with it."""
     model = transcribe.load_model()
     path = meeting_dir / "transcript-live.md"
     with path.open("w") as output:
@@ -82,6 +90,8 @@ def run(meeting_dir, name, started_at, running):
             print(f"[{stamp}] {line.speaker} : {line.text}", flush=True)
             output.write(f"\n**[{stamp}] {line.speaker}** : {line.text}\n")
             output.flush()
+            if heard:
+                heard(line)
 
-        follow(meeting_dir, model, running, emit)
+        follow(meeting_dir, model, running, emit, tick=tick)
     return path

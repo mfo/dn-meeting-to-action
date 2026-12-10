@@ -12,6 +12,16 @@ def run_dir(meeting_dir, setting):
     return meeting_dir / "replays" / setting.name
 
 
+def fresh_run(meeting_dir, setting):
+    """A new run folder seeded with the setting's journal: the replay unfolds again without asking the model."""
+    base = run_dir(meeting_dir, setting)
+    target = base.with_name(f"{setting.name}-rejeu-{time.strftime('%H%M%S')}")
+    target.mkdir(parents=True)
+    if (base / "journal.sqlite").is_file():
+        (target / "journal.sqlite").write_bytes((base / "journal.sqlite").read_bytes())
+    return Run(target, setting, effects=False)
+
+
 def replay(meeting_dir, setting, speed=0.0, run=None, **run_options):
     """Feed transcript.md to the graph. speed 0 goes as fast as the model; 1 keeps the meeting's pace."""
     turns = events.parse_transcript(meeting_dir / "transcript.md")

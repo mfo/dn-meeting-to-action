@@ -77,7 +77,7 @@ def ffmpeg_command(meeting_dir):
     return command
 
 
-def start(name):
+def start(name, assistant=False):
     state = current()
     if state:
         raise SystemExit(f"Une capture existe déjà ({state['dir']}). Lancez `meeting stop` d'abord.")
@@ -101,11 +101,13 @@ def start(name):
     config.STATE.write_text(
         json.dumps({"pid": process.pid, "dir": str(meeting_dir), "name": name, "started_at": now.isoformat()})
     )
-    # checks after two minutes that the others are heard; see `watch` in cli.py
-    subprocess.Popen(
-        [sys.executable, "-m", "meeting_bot", "watch"],
-        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
-    )  # fmt: skip
+    # `watch` checks after two minutes that the others are heard; `assist` is the live assistant (see cli.py)
+    for command in ["watch"] + (["assist"] if assistant else []):
+        with (meeting_dir / f".{command}.log").open("w") as command_log:
+            subprocess.Popen(
+                [sys.executable, "-m", "meeting_bot", command],
+                stdin=subprocess.DEVNULL, stdout=command_log, stderr=command_log, start_new_session=True,
+            )  # fmt: skip
     return meeting_dir
 
 

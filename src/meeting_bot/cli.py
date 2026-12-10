@@ -28,12 +28,17 @@ def process(meeting_dir, name, started_at, keep_audio):
 
 def write_notes(meeting_dir, name):
     print(f"Compte rendu ({config.LLM_MODEL})…", flush=True)
-    # in a terminal pi stays open after the notes, to propose follow-ups; elsewhere it only writes the files
-    interactive = sys.stdin.isatty() and sys.stdout.isatty()
+    from .assistant import assist as assistant
+
+    # with the assistant, follow-ups are picked in the dashboard; without it pi proposes them in the terminal
+    reviewed = assistant.write_entries(meeting_dir)
+    interactive = not reviewed and sys.stdin.isatty() and sys.stdout.isatty()
     if interactive:
         notify(f"{name} : le transcript est prêt, le compte rendu commence.")
     notes.write_notes(meeting_dir, interactive)
     print(f"  {meeting_dir / 'notes.md'}\n  {meeting_dir / 'actions.md'}")
+    if reviewed:
+        print(f"Pour relire les entrées ou préparer une issue : meeting dashboard {meeting_dir}")
     if not interactive:
         notify(f"{name} : le compte rendu est prêt.")
 
@@ -52,14 +57,50 @@ def follow_live():
     print(f"Capture terminée. Transcript provisoire : {path}")
 
 
-def replay_meeting(meeting_dir, setting_name):
-    from .assistant import replay, settings
+def replay_meeting(meeting_dir, setting_name, with_dashboard=False, speed=30.0):
+    from .assistant import assist as assistant, replay, settings
 
     if not (meeting_dir / "transcript.md").is_file():
         raise SystemExit(f"Pas de transcript.md dans {meeting_dir}.")
     setting = settings.load(setting_name)
-    run = replay.replay(meeting_dir, setting)
-    print(f"Rapport : {replay.write_report(meeting_dir, setting, run)}")
+    if not with_dashboard:
+        run = replay.replay(meeting_dir, setting)
+        print(f"Rapport : {replay.write_report(meeting_dir, setting, run)}")
+        return
+    run = replay.fresh_run(meeting_dir, setting)
+    assistant.wire(run, run.directory)  # a replay drafts inside its own folder and never publishes
+    print(f"Tableau de bord : {assistant.serve(run, meeting_dir.name, 'rejeu')}\nCtrl+C pour arrêter.", flush=True)
+    replay.replay(meeting_dir, setting, speed=speed, run=run)
+    stay_up()
+
+
+def reopen_dashboard(meeting_dir):
+    from .assistant import assist as assistant
+
+    if not (meeting_dir / assistant.RUN_DIR / "graph.sqlite").is_file():
+        raise SystemExit(f"{meeting_dir} n'a pas été enregistrée avec l'assistant.")
+    run = assistant.open_run(meeting_dir)
+    run.info["finished"] = True
+    print(f"Tableau de bord : {assistant.serve(run, meeting_dir.name, 'direct')}\nCtrl+C pour arrêter.", flush=True)
+    stay_up()
+
+
+def stay_up():
+    try:
+        while True:
+            time.sleep(3600)
+    except KeyboardInterrupt:
+        pass
+
+
+def assist():
+    """Started by `meeting start`: the live assistant of the running capture."""
+    from .assistant import assist as assistant
+
+    state = capture.current()
+    if state:
+        assistant.follow_capture(state)
+        stay_up()
 
 
 def compare_settings(meeting_dir, name_a, name_b):
@@ -89,6 +130,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     start = commands.add_parser("start", help="démarre la capture des deux pistes")
     start.add_argument("name", help="nom de la réunion")
+    start.add_argument("--no-assistant", action="store_true", help="capture seule, sans analyse ni tableau de bord")
     stop = commands.add_parser("stop", help="arrête la capture, transcrit et rédige le compte rendu")
     stop.add_argument("--keep-audio", action="store_true", help="garde les fichiers audio après transcription")
     redo = commands.add_parser("notes", help="rédige à nouveau le compte rendu d'une réunion déjà transcrite")
@@ -97,6 +139,11 @@ def main():
     replay = commands.add_parser("replay", help="rejoue une réunion transcrite dans le graphe de décision")
     replay.add_argument("dir", type=Path, help="dossier de la réunion")
     replay.add_argument("--setting", default="base", help="réglage du graphe (graph/settings/<nom>.json)")
+    replay.add_argument("--dashboard", action="store_true", help="ouvre le tableau de bord et déroule le rejeu à l'écran")
+    replay.add_argument("--speed", type=float, default=30.0, help="vitesse du rejeu à l'écran (1 = temps réel)")
+    board = commands.add_parser("dashboard", help="rouvre le tableau de bord d'une réunion enregistrée avec l'assistant")
+    board.add_argument("dir", type=Path, help="dossier de la réunion")
+    commands.add_parser("assist", help=argparse.SUPPRESS)
     compare = commands.add_parser("compare", help="rejoue une réunion avec deux réglages et montre ce qui diffère")
     compare.add_argument("dir", type=Path, help="dossier de la réunion")
     compare.add_argument("a", help="premier réglage")
@@ -108,13 +155,19 @@ def main():
     config.HOME.mkdir(parents=True, exist_ok=True)
     if args.command == "start":
         warning = capture.output_warning()
-        meeting_dir = capture.start(args.name)
+        meeting_dir = capture.start(args.name, assistant=not args.no_assistant)
         if warning:
             print(f"ATTENTION — {warning}")
             notify(warning)
+        if not args.no_assistant:
+            print(f"Tableau de bord : http://127.0.0.1:{config.DASHBOARD_PORT}/ (prêt dès que le modèle de transcription est chargé)")
         print(f"Capture en cours dans {meeting_dir}\nPrévenez les participants que la réunion est transcrite.")
     elif args.command == "stop":
+        from .assistant import assist as assistant
+
         meeting_dir, name, started_at = capture.stop()
+        if assistant.STATE.exists() and not assistant.wait_finished(meeting_dir):
+            print("L'assistant n'a pas fini d'analyser la réunion : le compte rendu part de ce qu'il a relevé jusqu'ici.")
         process(meeting_dir, name, started_at, args.keep_audio)
     elif args.command == "notes":
         meeting_dir = args.dir.expanduser().resolve()
@@ -122,7 +175,11 @@ def main():
             raise SystemExit(f"Pas de transcript.md dans {meeting_dir}.")
         write_notes(meeting_dir, meeting_dir.name)
     elif args.command == "replay":
-        replay_meeting(args.dir.expanduser().resolve(), args.setting)
+        replay_meeting(args.dir.expanduser().resolve(), args.setting, args.dashboard, args.speed)
+    elif args.command == "dashboard":
+        reopen_dashboard(args.dir.expanduser().resolve())
+    elif args.command == "assist":
+        assist()
     elif args.command == "compare":
         compare_settings(args.dir.expanduser().resolve(), args.a, args.b)
     elif args.command == "watch":
