@@ -101,3 +101,114 @@ def test_tracing_is_off():
     import langsmith.utils
 
     assert not langsmith.utils.tracing_is_enabled()
+
+
+# --- the entry graph: what an entry may trigger is set by the path it took
+
+
+def entry_run(tmp_path, effects, private=False, published=None):
+    def draft(entry, text, instruction, previous):
+        return f"# {text}\n\nBrouillon. {instruction}".strip()
+
+    def publish(title, body, repo):
+        published.append((title, repo))
+        return f"https://example.test/{repo}/issues/1"
+
+    run = Run(tmp_path, SETTING, effects=effects, chat=Model(), draft=draft, publish=publish, is_private=lambda repo: private)
+    run.feed(FIRST)  # e1 is a security ticket, e2 a decision
+    return run
+
+
+def test_a_discarded_entry_goes_nowhere(tmp_path):
+    run = entry_run(tmp_path, effects=True, published=[])
+    assert run.resume("e1", {"action": "ecarter"})["status"] == "ecartee"
+    with pytest.raises(ValueError):
+        run.resume("e1", {"action": "preparer"})
+
+
+def test_a_decision_cannot_become_an_issue(tmp_path):
+    run = entry_run(tmp_path, effects=True, published=[])
+    validated = run.resume("e2", {"action": "valider", "text": "La mise en production est jeudi 12."})
+    assert (validated["status"], validated["text"], validated["waiting"]) == ("validee", "La mise en production est jeudi 12.", None)
+
+
+def test_nothing_is_published_before_a_draft_exists(tmp_path):
+    published = []
+    run = entry_run(tmp_path, effects=True, private=True, published=published)
+    run.resume("e1", {"action": "valider"})
+    run.resume("e1", {"action": "creer", "repo": "equipe/prive"})
+    assert published == [] and run.entry("e1")["waiting"] == "demande"
+
+
+def test_draft_revise_edit_then_publish(tmp_path):
+    published = []
+    run = entry_run(tmp_path, effects=True, private=True, published=published)
+    run.resume("e1", {"action": "valider"})
+    assert run.resume("e1", {"action": "preparer"})["draft"].startswith("# Ne plus suivre")
+    assert "plus court" in run.resume("e1", {"action": "reprendre", "instruction": "plus court"})["draft"]
+    run.resume("e1", {"action": "editer", "draft": "# Bloquer les redirections vers une IP\n\nCorps."})
+    done = run.resume("e1", {"action": "creer", "repo": "equipe/prive"})
+    assert done["status"] == "issue_creee" and done["issue"]["url"].endswith("/issues/1")
+    assert published == [("Bloquer les redirections vers une IP", "equipe/prive")]
+
+
+def test_a_security_subject_never_goes_to_a_public_repository(tmp_path):
+    published = []
+    run = entry_run(tmp_path, effects=True, private=False, published=published)
+    run.resume("e1", {"action": "valider"})
+    run.resume("e1", {"action": "preparer"})
+    refused = run.resume("e1", {"action": "creer", "repo": "equipe/public"})
+    assert "sécurité" in refused["issue"]["refused"] and published == []
+
+
+def test_a_replay_stops_at_the_draft(tmp_path):
+    published = []
+    run = entry_run(tmp_path, effects=False, private=True, published=published)
+    run.resume("e1", {"action": "valider"})
+    run.resume("e1", {"action": "preparer"})
+    refused = run.resume("e1", {"action": "creer", "repo": "equipe/prive"})
+    assert "Rejeu" in refused["issue"]["refused"] and published == [] and refused["status"] == "brouillon"
+
+
+# --- gh, behind a double
+
+
+@pytest.fixture
+def fake_gh(tmp_path, monkeypatch):
+    log = tmp_path / "gh.log"
+    script = tmp_path / "gh"
+    script.write_text(
+        "#!/bin/sh\n"
+        f'echo "$@" >> {log}\n'
+        'case "$1 $2" in\n'
+        '  "api repos/equipe/depot/issues/14762") echo \'{"title":"Add indexes","state":"closed","url":"u","pr":true}\' ;;\n'
+        '  "api "*) exit 1 ;;\n'
+        '  "repo view") echo PUBLIC ;;\n'
+        '  "issue create") cat > /dev/null; echo https://example.test/issues/7 ;;\n'
+        "esac\n"
+    )
+    script.chmod(0o755)
+    monkeypatch.setenv("MEETING_GH", str(script))
+    monkeypatch.setattr("meeting_bot.config.GH_REPO", "equipe/depot")
+    return log
+
+
+def test_a_cited_number_is_looked_up_once_and_only_the_number_leaves(tmp_path, fake_gh):
+    from meeting_bot.assistant import actions
+
+    run = Run(tmp_path, SETTING, chat=Model(), lookup=actions.lookup)
+    run.feed(chunk(turn(0, "moi", "La PR 14762 est prête, et le secret du client c'est tartempion."), through=1))
+    run.feed(chunk(turn(5, "les autres", "Oui la PR 14762, et l'issue 99999 aussi."), through=2))
+
+    references = run.snapshot()["references"]
+    assert [(r["number"], r["state"]) for r in references] == [(14762, "closed")]
+    assert references[0]["said"] == "La PR 14762, « Add indexes », est fermée."
+    sent = fake_gh.read_text()
+    assert sent.count("issues/14762") == 1 and "tartempion" not in sent
+
+
+def test_gh_actions(fake_gh):
+    from meeting_bot.assistant import actions
+
+    assert actions.is_private("equipe/depot") is False
+    assert actions.publish("Titre", "Corps", "equipe/depot") == "https://example.test/issues/7"

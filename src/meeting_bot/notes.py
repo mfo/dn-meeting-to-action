@@ -1,13 +1,9 @@
 """Write notes.md and actions.md from the transcript, with pi driving a local Ollama model."""
 import json
-import os
-import subprocess
 import urllib.request
 
-from . import config
+from . import config, pi
 
-PI_DIR = config.REPO / "pi"
-SKILL_DIR = PI_DIR / "skills" / "compte-rendu"
 OUTPUTS = ("notes.md", "actions.md")
 PROMPT = "/skill:compte-rendu Rédige le compte rendu de la réunion : lis transcript.md, puis écris notes.md et actions.md."
 PROPOSE = " Ensuite, présente tes propositions et attends mon choix."
@@ -57,25 +53,11 @@ def write_notes(meeting_dir, interactive=False):
         prompt += PROPOSE
         if config.GH_REPO:
             prompt += f" Dépôt GitHub par défaut pour les issues : {config.GH_REPO}."
-    command = [
-        "pi", *([] if interactive else ["--print"]), "--no-session",
-        "--agent-dir", str(PI_DIR / "agent"),
-        "--model", f"ollama/{config.LLM_MODEL}", "--thinking", "low",
-        "--no-context-files", "--no-mcp", "--no-prompt-templates", "--no-themes",
-        "--no-skills", "--skill", str(SKILL_DIR),
-        "--no-extensions", "--extension", str(PI_DIR / "extensions" / "confine.ts"),
-        "--tools", "read,write,bash" if interactive else "read,write",
-        prompt,
-    ]  # fmt: skip
-    env = os.environ | {"PI_OFFLINE": "1", "MEETING_DIR": str(meeting_dir), "MEETING_SKILL_DIR": str(SKILL_DIR), "MEETING_GLOSSARY": str(config.GLOSSARY)}
+    env = {"MEETING_DIR": str(meeting_dir), "MEETING_GLOSSARY": str(config.GLOSSARY)}
     if interactive:
         (meeting_dir / "propositions").mkdir(exist_ok=True)
-        result = subprocess.run(command, cwd=meeting_dir, env=env)
-    else:
-        # pi waits on an open stdin in print mode
-        result = subprocess.run(
-            command, cwd=meeting_dir, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=1800
-        )
+    tools = "read,write,bash" if interactive else "read,write"
+    result = pi.run("compte-rendu", "confine.ts", tools, prompt, meeting_dir, env, interactive)
 
     missing = [output for output in OUTPUTS if not (meeting_dir / output).is_file() or not (meeting_dir / output).stat().st_size]
     if result.returncode != 0 or missing:
