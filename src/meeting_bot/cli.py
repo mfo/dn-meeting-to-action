@@ -4,7 +4,7 @@ import subprocess
 from datetime import datetime
 from pathlib import Path
 
-from . import capture, config, notes, transcribe
+from . import capture, config, live, notes, transcribe
 
 
 def notify(message):
@@ -31,6 +31,20 @@ def write_notes(meeting_dir, name):
     notify(f"{name} : le compte rendu est prêt.")
 
 
+def follow_live():
+    state = capture.current()
+    if not state:
+        raise SystemExit("Aucune capture en cours.")
+
+    def running():
+        now = capture.current()
+        return bool(now) and now["dir"] == state["dir"] and capture.alive(now["pid"])
+
+    print(f"Chargement du modèle ({config.ASR_MODEL})…", flush=True)
+    path = live.run(Path(state["dir"]), state["name"], datetime.fromisoformat(state["started_at"]), running)
+    print(f"Capture terminée. Transcript provisoire : {path}")
+
+
 def main():
     parser = argparse.ArgumentParser(prog="meeting", description="Assistant de réunion local.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -40,6 +54,7 @@ def main():
     stop.add_argument("--keep-audio", action="store_true", help="garde les fichiers audio après transcription")
     redo = commands.add_parser("notes", help="rédige à nouveau le compte rendu d'une réunion déjà transcrite")
     redo.add_argument("dir", type=Path, help="dossier de la réunion")
+    commands.add_parser("live", help="affiche la transcription de la capture en cours, au fil de l'eau")
     commands.add_parser("status", help="indique si une capture est en cours")
     args = parser.parse_args()
 
@@ -55,6 +70,8 @@ def main():
         if not (meeting_dir / "transcript.md").is_file():
             raise SystemExit(f"Pas de transcript.md dans {meeting_dir}.")
         write_notes(meeting_dir, meeting_dir.name)
+    elif args.command == "live":
+        follow_live()
     elif args.command == "status":
         state = capture.current()
         if state:

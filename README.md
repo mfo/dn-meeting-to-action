@@ -43,10 +43,16 @@ portez des écouteurs : sur haut-parleurs, votre micro capte aussi les autres pa
 ```sh
 meeting start "Point hebdo"   # démarre la capture
 meeting status                # une capture est-elle en cours ?
+meeting live                  # dans un second terminal : la transcription au fil de l'eau
 meeting stop                  # arrête, transcrit, rédige ; une notification signale la fin
 meeting stop --keep-audio     # idem, en gardant l'audio
 meeting notes ~/meetings/2026-12-10-point-hebdo   # refait le compte rendu d'une réunion transcrite
 ```
+
+`meeting live` suit la capture en cours avec quelques secondes de retard, affiche chaque prise de
+parole et l'écrit dans `transcript-live.md`. Ce transcript est provisoire : celui de `meeting stop`,
+refait sur les pistes entières, reste la référence. Lancée en cours de réunion, la commande rattrape
+d'abord le début.
 
 Réglages par variables d'environnement, avec leurs valeurs par défaut :
 
@@ -62,7 +68,7 @@ Les noms de périphériques sont ceux de `ffmpeg -f avfoundation -list_devices t
 
 ## Comment ça marche
 
-1. `ffmpeg` enregistre les deux périphériques en segments wav de 30 s, une piste par côté.
+1. `ffmpeg` enregistre les deux périphériques en segments wav de 5 s, une piste par côté.
 2. Chaque piste est découpée sur ses silences, et chaque prise de parole est transcrite par
    [mlx-audio](https://github.com/Blaizzy/mlx-audio). Les deux pistes sont ensuite fusionnées par
    ordre chronologique.

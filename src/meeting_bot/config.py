@@ -12,7 +12,7 @@ ME_DEVICE = os.environ.get("MEETING_ME_DEVICE", "Micro MacBook Pro")
 TRACKS = {"les autres": "others", "moi": "me"}
 
 SAMPLE_RATE = 16000
-SEGMENT_SECONDS = 30
+SEGMENT_SECONDS = 5  # also the delay of `meeting live`
 
 ASR_MODEL = os.environ.get("MEETING_ASR_MODEL", "mlx-community/cohere-transcribe-2.0-bf16")
 LANGUAGE = os.environ.get("MEETING_LANGUAGE", "fr")

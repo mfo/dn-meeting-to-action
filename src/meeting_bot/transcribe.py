@@ -16,11 +16,15 @@ class Line:
     text: str
 
 
+def text_of(model, clip):
+    return model.generate(clip, language=config.LANGUAGE, sample_rate=config.SAMPLE_RATE).text.strip()
+
+
 def transcribe_track(model, samples, speaker):
     lines = []
     for start, end in audio.utterances(samples):
         clip = samples[int(start * config.SAMPLE_RATE) : int(end * config.SAMPLE_RATE)]
-        text = model.generate(clip, language=config.LANGUAGE, sample_rate=config.SAMPLE_RATE).text.strip()
+        text = text_of(model, clip)
         if text:
             lines.append(Line(start, end, speaker, text))
     return lines
@@ -55,18 +59,22 @@ def model_is_cached():
     return (hub / f"models--{config.ASR_MODEL.replace('/', '--')}" / "snapshots").is_dir()
 
 
-def transcribe_meeting(meeting_dir, name, started_at):
-    """Write transcript.md and return the number of turns."""
+def load_model():
     # Hugging Face is only contacted to download the model the first time; both must be set before the import.
     os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
     if model_is_cached():
         os.environ.setdefault("HF_HUB_OFFLINE", "1")
     from mlx_audio.stt.utils import load_model
 
+    return load_model(config.ASR_MODEL)
+
+
+def transcribe_meeting(meeting_dir, name, started_at):
+    """Write transcript.md and return the number of turns."""
     tracks = {speaker: audio.load_track(meeting_dir / "audio" / track) for speaker, track in config.TRACKS.items()}
     lines = []
     if any(len(samples) for samples in tracks.values()):
-        model = load_model(config.ASR_MODEL)
+        model = load_model()
         for speaker, samples in tracks.items():
             lines += transcribe_track(model, samples, speaker)
     turns = merge(lines)
