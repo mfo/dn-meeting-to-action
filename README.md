@@ -1,7 +1,9 @@
 # meeting-bot
 
-Un assistant de réunion qui tourne entièrement sur ce Mac : il enregistre la réunion, la transcrit,
-puis rédige le compte rendu et la liste des actions. Aucun son ni aucun texte ne quitte la machine.
+Un assistant de réunion qui tourne entièrement sur ce Mac : il enregistre la réunion, la transcrit
+au fil de l'eau, relève en direct les décisions, les actions et les questions dans un tableau de
+bord où vous les validez, puis rédige le compte rendu. Aucun son ni aucun texte ne quitte la
+machine, sauf quand vous demandez la création d'une issue GitHub.
 
 > **Prévenez les participants.** Enregistrer et transcrire une réunion suppose que tout le monde le
 > sache. Dites-le en début de réunion, et ne lancez pas la capture si quelqu'un s'y oppose.
@@ -13,7 +15,11 @@ Un dossier par réunion dans `~/meetings/<date>-<nom>/` :
 - `transcript.md` : les tours de parole horodatés, attribués à « moi » (le micro) ou « les autres »
   (le son de la visio) ;
 - `notes.md` : résumé, décisions, actions avec porteur, questions ouvertes ;
-- `actions.md` : les actions seules, en cases à cocher, les vôtres en premier.
+- `actions.md` : les actions seules, en cases à cocher, les vôtres en premier ;
+- `transcript-live.md` : le transcript provisoire écrit pendant la réunion ;
+- `entrees.md` : ce que l'assistant a relevé, rangé en validé, non relu et écarté ;
+- `propositions/` : les brouillons d'issue ;
+- `assistant/` : l'état du graphe de décision (voir plus bas).
 
 L'audio est supprimé dès que le transcript est écrit.
 
@@ -41,13 +47,37 @@ Avant la réunion, choisissez le « Périphérique à sortie multiple » comme s
 portez des écouteurs : sur haut-parleurs, votre micro capte aussi les autres participants.
 
 ```sh
-meeting start "Point hebdo"   # démarre la capture
+meeting start "Point hebdo"   # démarre la capture, l'assistant et son tableau de bord
+meeting start "Point hebdo" --no-assistant   # capture seule
 meeting status                # une capture est-elle en cours ?
-meeting live                  # dans un second terminal : la transcription au fil de l'eau
+meeting live                  # sans assistant : la transcription au fil de l'eau dans le terminal
 meeting stop                  # arrête, transcrit, rédige ; une notification signale la fin
 meeting stop --keep-audio     # idem, en gardant l'audio
-meeting notes ~/meetings/2026-12-10-point-hebdo   # refait le compte rendu d'une réunion transcrite
+meeting notes ~/meetings/2026-12-10-point-hebdo       # refait le compte rendu d'une réunion transcrite
+meeting dashboard ~/meetings/2026-12-10-point-hebdo   # rouvre le tableau de bord après la réunion
 ```
+
+### Le tableau de bord
+
+`meeting start` affiche son adresse, `http://127.0.0.1:8765/` par défaut. La page n'est servie
+qu'à cette machine et ne charge rien d'extérieur.
+
+- À gauche, le transcript qui défile. En haut, l'état du son des deux pistes et le retard de
+  l'analyse sur la réunion.
+- À droite, quatre listes qui se remplissent : décisions, actions, questions ouvertes, sujets de
+  ticket. Chaque entrée montre le passage qui la fonde ; son horodatage ramène au transcript.
+- Une entrée se corrige dans son champ, puis se valide ou s'écarte. Une entrée écartée n'est pas
+  reproposée.
+- Une action ou un sujet de ticket validé offre « Préparer une issue » : `pi` rédige un brouillon,
+  que vous modifiez dans la page ou faites reprendre avec une consigne. « Créer l'issue » demande
+  le dépôt et une confirmation.
+- Les numéros de PR ou d'issue cités (« la PR 14762 ») sont retrouvés sur le dépôt
+  `MEETING_GH_REPO`, s'il est défini.
+
+Tout est sauvegardé à chaque pas : si l'assistant s'arrête, `meeting dashboard <dossier>` retrouve
+les entrées, leurs validations et les brouillons. À `meeting stop`, l'assistant finit d'analyser
+la fin de la réunion, puis le compte rendu part des entrées validées, complétées par le transcript
+final. Le tableau de bord reste ouvert jusqu'à la réunion suivante.
 
 `meeting start` vérifie que la sortie son du Mac passe par BlackHole et vous alerte sinon. Deux
 minutes plus tard, une notification signale une piste des autres restée totalement silencieuse :
@@ -59,7 +89,7 @@ parole et l'écrit dans `transcript-live.md`. Ce transcript est provisoire : cel
 refait sur les pistes entières, reste la référence. Lancée en cours de réunion, la commande rattrape
 d'abord le début.
 
-Lancé dans un terminal, le compte rendu ne se fait pas en arrière-plan : `pi` reste ouvert après
+Sans assistant (`--no-assistant`), et lancé dans un terminal, le compte rendu ne se fait pas en arrière-plan : `pi` reste ouvert après
 avoir écrit les deux fichiers et propose des suites (issue GitHub, message de suivi, questions à
 poser). Choisissez-en une : il écrit un brouillon dans `propositions/`, que vous corrigez avec lui.
 Une issue n'est créée qu'à votre demande, par `gh issue create`, après une fenêtre de confirmation
@@ -80,7 +110,9 @@ Réglages par variables d'environnement, avec leurs valeurs par défaut :
 | `MEETING_OUTPUT_DEVICES` | `Périphérique à sortie multiple,Multi-Output Device,BlackHole 2ch` |
 | `MEETING_ASR_MODEL` | `mlx-community/cohere-transcribe-2.0-bf16` |
 | `MEETING_LLM_MODEL` | `qwen4:35b-a3b` |
-| `MEETING_GH_REPO` | aucun : le dépôt des issues est demandé |
+| `MEETING_GH_REPO` | aucun : le dépôt des issues est demandé, les numéros cités ne sont pas cherchés |
+| `MEETING_GRAPH_SETTING` | `base` |
+| `MEETING_PORT` | `8765` |
 
 Les noms de périphériques sont ceux de `ffmpeg -f avfoundation -list_devices true -i ""`.
 
@@ -94,6 +126,89 @@ Les noms de périphériques sont ceux de `ffmpeg -f avfoundation -list_devices t
    `pi/extensions/confine.ts` limite l'agent à lire le dossier de la réunion, à écrire `notes.md`,
    `actions.md` et les brouillons de `propositions/`, et à lancer `gh issue create` après confirmation. La commande vérifie d'abord que le transcript tient dans le contexte servi par
    Ollama, qui tronque sans prévenir.
+
+## Le graphe de décision
+
+L'assistant est un graphe [LangGraph](https://langchain-ai.github.io/langgraph/) : LangGraph
+orchestre, `pi` exécute, Ollama est le seul fournisseur de modèle. Il y a deux graphes
+(`src/meeting_bot/assistant/graphs.py`).
+
+Le graphe de la réunion lit un morceau du transcript à la fois :
+
+```mermaid
+graph LR
+  debut([morceau]) --> analyser --> retenir
+  retenir -.->|numéro cité| chercher_references --> fin([fin])
+  retenir -.-> fin
+```
+
+Chaque entrée retenue ouvre son propre fil dans le graphe d'une entrée, qui attend vos décisions :
+
+```mermaid
+graph LR
+  debut([entrée]) --> attendre_decision
+  attendre_decision -.->|écarter| ecarter --> fin([fin])
+  attendre_decision -.->|valider| valider
+  valider -.->|décision, question| fin
+  valider -.->|action, ticket| attendre_demande
+  attendre_demande -.->|préparer, reprendre| rediger --> attendre_demande
+  attendre_demande -.->|modifier| enregistrer_brouillon --> attendre_demande
+  attendre_demande -.->|créer| verifier_publication
+  verifier_publication -.->|refus| attendre_demande
+  verifier_publication -.->|accord| creer_issue --> fin
+```
+
+### Principes
+
+- **Le modèle juge, le code route.** Seul `analyser` appelle le modèle, avec une sortie bornée par
+  un schéma : type d'entrée, texte, numéro du tour, confiance, sujet de sécurité ou non. Toutes
+  les arêtes sont du code. Ce qu'une entrée peut déclencher dépend du chemin qu'elle a suivi, pas
+  d'une réponse du modèle.
+- **Chaque appel au modèle est journalisé** (`journal.sqlite`) : entrée, sortie, modèle, version
+  du prompt, durée. Un rejeu ressert les sorties enregistrées et suit exactement le même chemin.
+- **L'état est sauvegardé à chaque pas** (`graph.sqlite`). Une entrée en attente survit à l'arrêt
+  du programme, et un rejeu interrompu reprend au morceau suivant sans doublon.
+- **Les effets de bord sont au bout du graphe, derrière une validation.** Un rejeu ne crée jamais
+  d'issue et n'écrit que dans son propre dossier.
+- **Le direct et le rejeu alimentent le même graphe** avec les mêmes morceaux.
+- **Les prompts sont des fichiers versionnés** (`graph/prompts/`), désignés par un réglage
+  (`graph/settings/<nom>.json` : prompt, modèle, réflexion, taille des morceaux, seuil de confiance).
+
+### Branches et permissions
+
+| Nœud | Ce qu'il fait | Ce qu'il peut toucher |
+|---|---|---|
+| `analyser` | Appelle le modèle sur un morceau, avec le glossaire, un résumé glissant et ce qui est déjà relevé | Ollama en local |
+| `retenir` | Écarte ce qui est peu sûr ou déjà relevé, rattache chaque entrée à son tour de parole, repère les numéros cités | Rien |
+| `chercher_references` | Demande à `gh` le titre et l'état d'une PR ou d'une issue | GitHub en lecture ; seul le numéro sort de la machine |
+| `rediger` | Lance `pi` avec le skill `issue` et l'extension `confine-issue.ts` | Lire la demande, écrire le brouillon, rien d'autre |
+| `verifier_publication` | Refuse en rejeu, sans dépôt, ou pour un sujet de sécurité vers un dépôt qui n'est pas privé | GitHub en lecture (visibilité du dépôt) |
+| `creer_issue` | `gh issue create` | GitHub en écriture : le seul nœud qui publie |
+
+`creer_issue` n'est atteignable qu'après une validation, un brouillon et une demande explicite.
+Chaque branche rend aussi une phrase courte, `said`, pensée pour un futur agent qui répondrait à
+voix haute.
+
+### Rejouer et comparer
+
+```sh
+meeting replay ~/meetings/2026-12-10-point-hebdo                   # écrit replays/base/rapport.md
+meeting replay ~/meetings/2026-12-10-point-hebdo --setting v3-large
+meeting replay ~/meetings/2026-12-10-point-hebdo --dashboard --speed 60   # déroule le rejeu à l'écran
+meeting compare ~/meetings/2026-12-10-point-hebdo base v3-large    # ce que chaque réglage relève
+```
+
+Un rejeu écrit dans `<réunion>/replays/<réglage>/` et ne modifie ni le transcript ni le compte
+rendu. Son rapport liste les entrées avec leur passage, la durée d'analyse et le retard qu'elle
+aurait eu en direct. `bench/graph-settings.md` garde les mesures qui ont conduit au réglage par
+défaut.
+
+### Pour un agent qui parlerait dans la réunion
+
+Rien n'est implémenté. Il faudrait une synthèse vocale locale, un micro virtuel choisi comme entrée
+dans la visio (un second périphérique de bouclage, pas BlackHole, déjà pris par l'écoute), une
+règle de prise de parole (sur demande explicite, depuis votre micro seulement), et l'accord des
+participants pour une voix de synthèse. Les phrases `said` des branches sont le texte à dire.
 
 ## Limites connues
 

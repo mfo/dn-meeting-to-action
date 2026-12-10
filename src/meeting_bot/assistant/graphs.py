@@ -170,7 +170,7 @@ def build_entry_graph(deps, checkpointer):
 
     def rediger(state):
         draft = deps.draft(state["entry"], state["text"], state["request"].get("instruction", ""), state.get("draft", ""))
-        return {"draft": draft, "status": "brouillon"}
+        return {"draft": draft, "status": "brouillon", "said": "Le brouillon de l'issue est prêt à être relu."}
 
     def enregistrer_brouillon(state):
         """The draft as edited in the dashboard replaces the one pi wrote."""

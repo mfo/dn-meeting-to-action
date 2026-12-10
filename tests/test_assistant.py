@@ -272,10 +272,11 @@ def test_a_draft_is_prepared_and_edited_from_the_page(dashboard):
     assert call(dashboard, "/api/entries/e1", {"action": "creer", "repo": "a/b"})[0] == 200  # no draft yet: nothing happens
     assert call(dashboard, "/api/entries/e1", {"action": "preparer"})[1] == {"started": True}
     for _ in range(50):
-        if by_id(dashboard, "e1").get("draft"):
+        entry = by_id(dashboard, "e1")
+        if entry.get("draft") and not entry["busy"]:  # the drafting thread has handed the entry back
             break
         time.sleep(0.1)
-    call(dashboard, "/api/entries/e1", {"action": "editer", "draft": "# Titre corrigé"})
+    assert call(dashboard, "/api/entries/e1", {"action": "editer", "draft": "# Titre corrigé"})[0] == 200
     entry = by_id(dashboard, "e1")
     assert entry["draft"] == "# Titre corrigé" and (dashboard.run.drafts_dir / "e1.md").read_text() == "# Titre corrigé"
     assert "Rejeu" in call(dashboard, "/api/entries/e1", {"action": "creer", "repo": "a/b"})[1]["issue"]["refused"]
@@ -286,3 +287,38 @@ def test_requests_from_elsewhere_are_refused(dashboard):
     assert call(dashboard, "/api/entries/e1", {"action": "valider"}, token=False)[0] == 403
     assert call(dashboard, "/api/state", host="evil.example:80")[0] == 403
     assert by_id(dashboard, "e1")["waiting"] == "decision"
+
+
+# --- replaying a recorded meeting
+
+
+def test_a_replay_only_writes_under_replays_and_resumes(tmp_path):
+    from meeting_bot.assistant import replay
+
+    transcript = "# Transcript\n\n" + "\n\n".join(
+        f"**[00:00:{i:02d}] moi** : {text}"
+        for i, text in enumerate(["Il faut bloquer la redirection vers une IP, c'est important."] * 3 + ["On met en production jeudi, tout le monde est d'accord ?"] * 20)
+    )
+    (tmp_path / "transcript.md").write_text(transcript)
+    (tmp_path / "notes.md").write_text("notes")
+    model = Model()
+
+    run = replay.replay(tmp_path, SETTING, chat=model)
+    report = replay.write_report(tmp_path, SETTING, run).read_text()
+    first_calls, entries = model.calls, run.snapshot()["entries"]
+    run.close()
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["notes.md", "replays", "transcript.md"]
+    assert (tmp_path / "transcript.md").read_text() == transcript
+    assert "## Sujets de ticket" in report and "Ne plus suivre les redirections" in report
+    assert first_calls >= 2 and len(entries) == 2
+
+    again = replay.replay(tmp_path, SETTING, chat=model)  # a finished replay has nothing left to analyse
+    assert model.calls == first_calls and again.snapshot()["entries"] == entries
+
+
+def test_lag_accumulates_when_the_analysis_is_slower_than_the_meeting():
+    from meeting_bot.assistant import replay
+
+    steps = [{"last_end": 10, "seconds": 30}, {"last_end": 20, "seconds": 5}, {"last_end": 200, "seconds": 5}]
+    assert replay.lags(steps) == [30, 25, 5]
