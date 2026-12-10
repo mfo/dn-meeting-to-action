@@ -1,11 +1,20 @@
 """Transcribe both tracks and merge them into one timestamped transcript."""
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
+
+import numpy as np
 
 from . import audio, config
 
 SAME_TURN_GAP_SECONDS = 2.0
+
+# What the model writes over a breath or a keystroke. Such a line is dropped only if it is also short and faint.
+FILLERS = {"merci", "merci beaucoup", "voilà", "oui", "ouais", "ok", "c'est ça", "hmm", "non"}
+FILLER_MAX_SECONDS = 1.5
+VOICE_MIN_SECONDS = 2.0
+FAINT_DB = 12.0  # below the track's usual speech level
 
 
 @dataclass
@@ -16,16 +25,45 @@ class Line:
     text: str
 
 
+class Voice:
+    """The usual level of a track's speech, learnt from its long utterances."""
+
+    def __init__(self):
+        self.levels = []
+
+    @staticmethod
+    def level(clip):
+        return 20 * np.log10(max(float(np.sqrt(np.mean(clip.astype("float64") ** 2))), 1e-10))
+
+    def hear(self, clip):
+        if len(clip) >= VOICE_MIN_SECONDS * config.SAMPLE_RATE:
+            self.levels.append(self.level(clip))
+
+    def invented(self, clip, text):
+        """True for a short, faint utterance transcribed as a filler word: noise, not speech."""
+        if not self.levels or len(clip) > FILLER_MAX_SECONDS * config.SAMPLE_RATE:
+            return False
+        if re.sub(r"[^\w' ]", "", text.lower().replace("’", "'")).strip() not in FILLERS:
+            return False
+        return self.level(clip) < float(np.median(self.levels)) - FAINT_DB
+
+
 def text_of(model, clip):
     return model.generate(clip, language=config.LANGUAGE, sample_rate=config.SAMPLE_RATE).text.strip()
 
 
 def transcribe_track(model, samples, speaker):
+    clips = [
+        (start, end, samples[int(start * config.SAMPLE_RATE) : int(end * config.SAMPLE_RATE)])
+        for start, end in audio.utterances(samples)
+    ]
+    voice = Voice()
+    for _, _, clip in clips:
+        voice.hear(clip)
     lines = []
-    for start, end in audio.utterances(samples):
-        clip = samples[int(start * config.SAMPLE_RATE) : int(end * config.SAMPLE_RATE)]
+    for start, end, clip in clips:
         text = text_of(model, clip)
-        if text:
+        if text and not voice.invented(clip, text):
             lines.append(Line(start, end, speaker, text))
     return lines
 

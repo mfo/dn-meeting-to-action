@@ -5,6 +5,7 @@ REPO = Path(__file__).resolve().parents[2]
 
 HOME = Path(os.environ.get("MEETING_HOME", "~/meetings")).expanduser()
 STATE = HOME / ".current.json"
+GLOSSARY = HOME / "glossaire.md"  # the team's jargon and how the transcription mangles it
 
 # avfoundation input names, as listed by `ffmpeg -f avfoundation -list_devices true -i ""`
 OTHERS_DEVICE = os.environ.get("MEETING_OTHERS_DEVICE", "BlackHole 2ch")

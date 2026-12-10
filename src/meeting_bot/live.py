@@ -14,6 +14,7 @@ class Track:
         self.consumed = 0
         self.buffer = np.zeros(0, dtype="float32")
         self.offset = 0.0  # track time of the buffer's first sample
+        self.voice = transcribe.Voice()
 
     def read_next(self, capture_over):
         """Append the next closed segment. The last file is still being written while the capture runs."""
@@ -57,8 +58,9 @@ def follow(meeting_dir, model, running, emit, poll_seconds=1.0):
         lines = []
         for track in tracks:
             for start, end, clip in track.finished_utterances(capture_over and not any(read)):
+                track.voice.hear(clip)
                 text = transcribe.text_of(model, clip)
-                if text:
+                if text and not track.voice.invented(clip, text):
                     lines.append(transcribe.Line(start, end, track.speaker, text))
         for line in sorted(lines, key=lambda line: line.start):
             emit(line)
