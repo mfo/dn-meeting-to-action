@@ -1,0 +1,26 @@
+others|Thomas|Bonjour à tous, on commence. Le sujet du jour, c'est l'export des dossiers en PDF. Les instructeurs nous disent qu'il est beaucoup trop lent.
+me|Jacques|Oui, j'ai regardé hier. Le problème vient des pièces justificatives. On les télécharge une par une, et pour un gros dossier ça prend plus d'une minute.
+others|Aurélie|Combien de démarches sont concernées ? Est-ce qu'on a un chiffre ?
+me|Jacques|Pas encore. Je peux sortir les statistiques sur la base de recette avant vendredi.
+others|Thomas|Très bien. Et pour la solution, qu'est-ce que tu proposes ?
+me|Jacques|Je propose de passer par un traitement asynchrone. L'instructeur lance l'export, il continue son travail, et il reçoit le fichier quand il est prêt.
+others|Aurélie|Ça me va. Il faudra un écran d'attente clair, sinon les gens vont cliquer dix fois sur le bouton.
+others|Thomas|D'accord, on part sur le traitement asynchrone, c'est décidé. Camille, tu peux préparer la maquette de l'écran d'attente pour jeudi ?
+others|Aurélie|Oui, je m'en occupe pour jeudi.
+me|Jacques|De mon côté, j'ouvre un ticket pour décrire le travail, et j'y mets les statistiques dès que je les ai.
+others|Thomas|Parfait. Il reste une question. Est-ce qu'on prévient l'instructeur par courriel quand l'export est prêt, ou seulement dans l'interface ?
+others|Aurélie|Je ne sais pas. Il faudrait demander aux équipes du support ce qu'elles en pensent.
+me|Jacques|On n'a pas la réponse aujourd'hui. Je propose qu'on en reparle la semaine prochaine.
+others|Thomas|Entendu. Deuxième sujet, l'accessibilité du formulaire de dépôt. Aurélie, tu as fait le tour avec un lecteur d'écran ?
+others|Aurélie|Oui. Globalement ça fonctionne, mais j'ai trouvé deux défauts. Les messages d'erreur ne sont pas annoncés, et le bouton pour ajouter une pièce n'a pas de nom lisible.
+me|Jacques|Les messages d'erreur, je vois d'où ça vient. Il manque une région d'annonce sur le formulaire. C'est une petite correction, je peux la faire lundi.
+others|Thomas|Et le bouton sans nom ?
+me|Jacques|C'est dans un composant partagé, donc ça touche plusieurs écrans. Je préfère qu'on le traite à part, avec une relecture.
+others|Aurélie|Je peux écrire le scénario de test pour les deux défauts. Comme ça on vérifie avant et après la correction.
+others|Thomas|Très bien. Donc on corrige les messages d'erreur tout de suite, et le bouton passe dans une deuxième livraison. On est d'accord ?
+me|Jacques|Oui, d'accord.
+others|Aurélie|D'accord aussi. Par contre, est-ce qu'on a une date pour l'audit externe ? Si c'est en janvier, il faut que tout soit livré avant les vacances.
+others|Thomas|Je n'ai pas la date. Je demande à la direction et je vous redis mercredi.
+me|Jacques|Dernier point de mon côté. La migration de la base de recette est prévue mardi matin. L'environnement sera indisponible pendant une heure environ.
+others|Aurélie|Merci de prévenir. Je décale mes tests à mardi après-midi.
+others|Thomas|Parfait, on a fait le tour. Merci à tous, bonne journée.
