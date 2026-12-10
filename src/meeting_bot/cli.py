@@ -1,0 +1,64 @@
+import argparse
+import shutil
+import subprocess
+from datetime import datetime
+from pathlib import Path
+
+from . import capture, config, notes, transcribe
+
+
+def notify(message):
+    script = 'on run argv\ndisplay notification (item 1 of argv) with title "meeting-bot" sound name "Glass"\nend run'
+    subprocess.run(["osascript", "-e", script, message], check=False, capture_output=True)
+
+
+def process(meeting_dir, name, started_at, keep_audio):
+    print(f"Transcription ({config.ASR_MODEL})…", flush=True)
+    turns = transcribe.transcribe_meeting(meeting_dir, name, started_at)
+    print(f"  {meeting_dir / 'transcript.md'} : {turns} tours de parole")
+    if turns == 0:
+        notify(f"{name} : aucune parole captée, pas de compte rendu.")
+        raise SystemExit(f"Aucune parole captée. L'audio est conservé dans {meeting_dir / 'audio'} pour diagnostic.")
+    if not keep_audio:
+        shutil.rmtree(meeting_dir / "audio")
+    write_notes(meeting_dir, name)
+
+
+def write_notes(meeting_dir, name):
+    print(f"Compte rendu ({config.LLM_MODEL})…", flush=True)
+    notes.write_notes(meeting_dir)
+    print(f"  {meeting_dir / 'notes.md'}\n  {meeting_dir / 'actions.md'}")
+    notify(f"{name} : le compte rendu est prêt.")
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="meeting", description="Assistant de réunion local.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    start = commands.add_parser("start", help="démarre la capture des deux pistes")
+    start.add_argument("name", help="nom de la réunion")
+    stop = commands.add_parser("stop", help="arrête la capture, transcrit et rédige le compte rendu")
+    stop.add_argument("--keep-audio", action="store_true", help="garde les fichiers audio après transcription")
+    redo = commands.add_parser("notes", help="rédige à nouveau le compte rendu d'une réunion déjà transcrite")
+    redo.add_argument("dir", type=Path, help="dossier de la réunion")
+    commands.add_parser("status", help="indique si une capture est en cours")
+    args = parser.parse_args()
+
+    config.HOME.mkdir(parents=True, exist_ok=True)
+    if args.command == "start":
+        meeting_dir = capture.start(args.name)
+        print(f"Capture en cours dans {meeting_dir}\nPrévenez les participants que la réunion est transcrite.")
+    elif args.command == "stop":
+        meeting_dir, name, started_at = capture.stop()
+        process(meeting_dir, name, started_at, args.keep_audio)
+    elif args.command == "notes":
+        meeting_dir = args.dir.expanduser().resolve()
+        if not (meeting_dir / "transcript.md").is_file():
+            raise SystemExit(f"Pas de transcript.md dans {meeting_dir}.")
+        write_notes(meeting_dir, meeting_dir.name)
+    elif args.command == "status":
+        state = capture.current()
+        if state:
+            minutes = int((datetime.now() - datetime.fromisoformat(state["started_at"])).total_seconds() // 60)
+            print(f"Capture en cours depuis {minutes} min : {state['dir']}")
+        else:
+            print("Aucune capture en cours.")
