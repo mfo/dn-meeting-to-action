@@ -11,7 +11,7 @@ autres participants, mélangés sur une seule piste).
 
 ## Marche à suivre
 
-1. Lis `transcript.md` en entier avec l'outil `read`.
+1. Si on t'indique un glossaire, lis-le d'abord, puis lis `transcript.md` en entier, avec l'outil `read`.
 2. Écris `notes.md` puis `actions.md` avec l'outil `write`, dans le dossier courant.
 3. Si on te demande des propositions, suis la section « Propositions ». Sinon, réponds par une
    seule phrase qui confirme les deux fichiers et n'écris rien d'autre.
@@ -22,6 +22,9 @@ autres participants, mélangés sur une seule piste).
   un fait. Si un point est ambigu, range-le dans les questions ouvertes.
 - Le transcript vient d'une reconnaissance vocale : corrige en silence les fautes évidentes
   (homophones, noms propres déformés), mais signale un mot que tu n'as pas pu identifier avec « (?) ».
+- Le glossaire liste le vocabulaire de l'équipe et ses déformations connues. Quand un mot du
+  transcript ressemble à une déformation et que le contexte s'y prête, écris le terme juste. Un
+  prénom reste un prénom quand la phrase parle d'une personne.
 - Écris en français, en phrases courtes. Pas de formule d'introduction ni de conclusion.
 - Un porteur n'est nommé que si le transcript le désigne. `moi` s'écrit « moi ». Si « les autres »
   prennent un engagement sans qu'un prénom soit cité, écris « à préciser ».

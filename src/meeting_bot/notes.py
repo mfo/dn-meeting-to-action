@@ -51,6 +51,8 @@ def write_notes(meeting_dir, interactive=False):
         (meeting_dir / output).unlink(missing_ok=True)
 
     prompt = PROMPT
+    if config.GLOSSARY.is_file():
+        prompt = prompt.replace("lis transcript.md", f"lis le glossaire {config.GLOSSARY} puis transcript.md")
     if interactive:
         prompt += PROPOSE
         if config.GH_REPO:
@@ -65,7 +67,7 @@ def write_notes(meeting_dir, interactive=False):
         "--tools", "read,write,bash" if interactive else "read,write",
         prompt,
     ]  # fmt: skip
-    env = os.environ | {"PI_OFFLINE": "1", "MEETING_DIR": str(meeting_dir), "MEETING_SKILL_DIR": str(SKILL_DIR)}
+    env = os.environ | {"PI_OFFLINE": "1", "MEETING_DIR": str(meeting_dir), "MEETING_SKILL_DIR": str(SKILL_DIR), "MEETING_GLOSSARY": str(config.GLOSSARY)}
     if interactive:
         (meeting_dir / "propositions").mkdir(exist_ok=True)
         result = subprocess.run(command, cwd=meeting_dir, env=env)

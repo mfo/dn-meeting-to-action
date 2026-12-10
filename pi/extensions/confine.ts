@@ -1,4 +1,4 @@
-// Confines the notes agent: it may read the meeting folder and its skill, write notes.md,
+// Confines the notes agent: it may read the meeting folder, its skill and the glossary, write notes.md,
 // actions.md and drafts under propositions/, and run `gh issue create` once the user confirms.
 // Anything else is blocked, unknown tools included.
 import { realpathSync } from "node:fs";
@@ -25,6 +25,7 @@ function inside(path: string, dir: string): boolean {
 export default function (pi: any) {
   const meetingDir = real(process.env.MEETING_DIR!);
   const skillDir = real(process.env.MEETING_SKILL_DIR!);
+  const glossary = process.env.MEETING_GLOSSARY ? real(process.env.MEETING_GLOSSARY) : "";
 
   pi.on("tool_call", async (event: any, ctx: any) => {
     const block = (reason: string) => ({ block: true, reason });
@@ -47,7 +48,7 @@ export default function (pi: any) {
     }
 
     if (event.toolName === "read") {
-      if (inside(target, meetingDir) || inside(target, skillDir)) return;
+      if (inside(target, meetingDir) || inside(target, skillDir) || target === glossary) return;
       return block("Reads are limited to the meeting folder.");
     }
     if (dirname(target) === meetingDir && WRITABLE.includes(basename(target))) return;

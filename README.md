@@ -66,6 +66,10 @@ Une issue n'est créée qu'à votre demande, par `gh issue create`, après une f
 qui montre la commande. C'est le seul moment où du texte quitte la machine. Quittez `pi` avec
 Ctrl+D. Hors terminal (script, test), seuls les deux fichiers sont écrits.
 
+Le fichier `~/meetings/glossaire.md`, s'il existe, est lu avant chaque compte rendu : une ligne par
+terme de l'équipe, suivie de ses déformations connues (`- GraphQL — « Rafael », « graph QL »`). Le
+compte rendu et les brouillons écrivent alors le terme juste ; le transcript, lui, n'est pas corrigé.
+
 Réglages par variables d'environnement, avec leurs valeurs par défaut :
 
 | Variable | Défaut |
@@ -93,6 +97,10 @@ Les noms de périphériques sont ceux de `ffmpeg -f avfoundation -list_devices t
 
 ## Limites connues
 
+- Sur un souffle ou un bruit de clavier, le modèle écrit parfois « Merci. » ou « Voilà. ». Une prise
+  de parole est écartée quand elle est à la fois courte, nettement plus faible que la voix habituelle
+  de la piste et réduite à un de ces mots. Les seuils (`transcribe.py`) n'ont pas été réglés sur un
+  vrai enregistrement.
 - Tous les autres participants partagent une piste : le transcript ne les distingue pas entre eux.
 - Les deux pistes peuvent être décalées de quelques dixièmes de seconde l'une par rapport à l'autre.
 - Si aucune parole n'est captée, l'audio est conservé pour diagnostic et aucun compte rendu n'est écrit.
