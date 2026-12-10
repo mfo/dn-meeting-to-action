@@ -4,6 +4,7 @@ import os
 import re
 import signal
 import subprocess
+import sys
 import time
 import unicodedata
 from datetime import datetime
@@ -30,6 +31,34 @@ def current():
     if not config.STATE.exists():
         return None
     return json.loads(config.STATE.read_text())
+
+
+def default_output(report):
+    """Name of the default output device in `system_profiler SPAudioDataType -json`."""
+    for device in report["SPAudioDataType"][0]["_items"]:
+        if device.get("coreaudio_default_audio_output_device") == "spaudio_yes":
+            return device["_name"]
+    return None
+
+
+def output_warning():
+    """A message when the Mac's sound does not go through BlackHole, else None."""
+    result = subprocess.run(["system_profiler", "SPAudioDataType", "-json"], capture_output=True, text=True)
+    name = default_output(json.loads(result.stdout)) if result.returncode == 0 else None
+    if name in config.OUTPUT_DEVICES:
+        return None
+    return (
+        f"La sortie son du Mac est « {name} » : les autres participants ne seront pas enregistrés. "
+        f"Choisissez « {config.OUTPUT_DEVICES[0]} » dans le menu Son."
+    )
+
+
+def others_are_silent(meeting_dir):
+    """True when every closed segment of the others' track is digital silence: nothing reaches BlackHole."""
+    import soundfile as sf
+
+    paths = sorted((meeting_dir / "audio" / config.TRACKS["les autres"]).glob("*.wav"))[:-1]
+    return bool(paths) and all(abs(sf.read(path, dtype="float32")[0]).max(initial=0) < 1e-4 for path in paths)
 
 
 def ffmpeg_command(meeting_dir):
@@ -72,6 +101,11 @@ def start(name):
     config.STATE.write_text(
         json.dumps({"pid": process.pid, "dir": str(meeting_dir), "name": name, "started_at": now.isoformat()})
     )
+    # checks after two minutes that the others are heard; see `watch` in cli.py
+    subprocess.Popen(
+        [sys.executable, "-m", "meeting_bot", "watch"],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+    )  # fmt: skip
     return meeting_dir
 
 

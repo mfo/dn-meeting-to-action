@@ -49,6 +49,11 @@ meeting stop --keep-audio     # idem, en gardant l'audio
 meeting notes ~/meetings/2026-12-10-point-hebdo   # refait le compte rendu d'une réunion transcrite
 ```
 
+`meeting start` vérifie que la sortie son du Mac passe par BlackHole et vous alerte sinon. Deux
+minutes plus tard, une notification signale une piste des autres restée totalement silencieuse :
+c'est le cas quand la visio envoie son audio vers un autre périphérique que la sortie du Mac.
+`meeting status` refait les deux vérifications à la demande.
+
 `meeting live` suit la capture en cours avec quelques secondes de retard, affiche chaque prise de
 parole et l'écrit dans `transcript-live.md`. Ce transcript est provisoire : celui de `meeting stop`,
 refait sur les pistes entières, reste la référence. Lancée en cours de réunion, la commande rattrape
@@ -68,6 +73,7 @@ Réglages par variables d'environnement, avec leurs valeurs par défaut :
 | `MEETING_HOME` | `~/meetings` |
 | `MEETING_OTHERS_DEVICE` | `BlackHole 2ch` |
 | `MEETING_ME_DEVICE` | `Micro MacBook Pro` |
+| `MEETING_OUTPUT_DEVICES` | `Périphérique à sortie multiple,Multi-Output Device,BlackHole 2ch` |
 | `MEETING_ASR_MODEL` | `mlx-community/cohere-transcribe-2.0-bf16` |
 | `MEETING_LLM_MODEL` | `qwen4:35b-a3b` |
 | `MEETING_GH_REPO` | aucun : le dépôt des issues est demandé |

@@ -9,9 +9,14 @@ STATE = HOME / ".current.json"
 # avfoundation input names, as listed by `ffmpeg -f avfoundation -list_devices true -i ""`
 OTHERS_DEVICE = os.environ.get("MEETING_OTHERS_DEVICE", "BlackHole 2ch")
 ME_DEVICE = os.environ.get("MEETING_ME_DEVICE", "Micro MacBook Pro")
+# outputs that feed BlackHole: the default output must be one of them for the others to be recorded
+OUTPUT_DEVICES = os.environ.get(
+    "MEETING_OUTPUT_DEVICES", "Périphérique à sortie multiple,Multi-Output Device,BlackHole 2ch"
+).split(",")
 TRACKS = {"les autres": "others", "moi": "me"}
 
 SAMPLE_RATE = 16000
+WATCH_SECONDS = 120
 SEGMENT_SECONDS = 5  # also the delay of `meeting live`
 
 ASR_MODEL = os.environ.get("MEETING_ASR_MODEL", "mlx-community/cohere-transcribe-2.0-bf16")

@@ -1,6 +1,7 @@
 import argparse
 import shutil
 import sys
+import time
 import subprocess
 from datetime import datetime
 from pathlib import Path
@@ -51,6 +52,15 @@ def follow_live():
     print(f"Capture terminée. Transcript provisoire : {path}")
 
 
+def watch():
+    """Started by `meeting start`: one notification if nothing has reached the others' track after two minutes."""
+    state = capture.current()
+    time.sleep(config.WATCH_SECONDS)
+    now = capture.current()
+    if state and now and now["dir"] == state["dir"] and capture.others_are_silent(Path(state["dir"])):
+        notify(f"{state['name']} : aucun son des autres participants. Vérifiez la sortie son du Mac et celle de la visio.")
+
+
 def main():
     parser = argparse.ArgumentParser(prog="meeting", description="Assistant de réunion local.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -61,12 +71,17 @@ def main():
     redo = commands.add_parser("notes", help="rédige à nouveau le compte rendu d'une réunion déjà transcrite")
     redo.add_argument("dir", type=Path, help="dossier de la réunion")
     commands.add_parser("live", help="affiche la transcription de la capture en cours, au fil de l'eau")
+    commands.add_parser("watch", help=argparse.SUPPRESS)
     commands.add_parser("status", help="indique si une capture est en cours")
     args = parser.parse_args()
 
     config.HOME.mkdir(parents=True, exist_ok=True)
     if args.command == "start":
+        warning = capture.output_warning()
         meeting_dir = capture.start(args.name)
+        if warning:
+            print(f"ATTENTION — {warning}")
+            notify(warning)
         print(f"Capture en cours dans {meeting_dir}\nPrévenez les participants que la réunion est transcrite.")
     elif args.command == "stop":
         meeting_dir, name, started_at = capture.stop()
@@ -76,6 +91,8 @@ def main():
         if not (meeting_dir / "transcript.md").is_file():
             raise SystemExit(f"Pas de transcript.md dans {meeting_dir}.")
         write_notes(meeting_dir, meeting_dir.name)
+    elif args.command == "watch":
+        watch()
     elif args.command == "live":
         follow_live()
     elif args.command == "status":
@@ -83,5 +100,8 @@ def main():
         if state:
             minutes = int((datetime.now() - datetime.fromisoformat(state["started_at"])).total_seconds() // 60)
             print(f"Capture en cours depuis {minutes} min : {state['dir']}")
+            if capture.others_are_silent(Path(state["dir"])):
+                print("ATTENTION — aucun son des autres participants depuis le début.")
+            print(capture.output_warning() or "La sortie son du Mac passe par BlackHole.")
         else:
             print("Aucune capture en cours.")
