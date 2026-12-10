@@ -22,8 +22,8 @@ vérifier le sens de chaque entrée.
 
 ## Garde-fou : une réunion de 55 minutes dont on connaît deux attendus
 
-Attendus : un sujet de ticket sur une faille (ne pas suivre une redirection vers une IP), et une
-action de vérification.
+Attendus : un sujet de ticket de sécurité, proposé sous forme de question, et une action de
+vérification.
 
 | Réglage | Entrées | Action retrouvée | Sujet de sécurité | Retard médian | Retard maximal |
 |---|---|---|---|---|---|
@@ -38,8 +38,8 @@ action de vérification.
 `v1` a été mesuré avant que les tours très courts (« Merci. ») cessent de compter dans la taille
 d'un morceau : 13 morceaux au lieu de 6.
 
-Sans réflexion, le modèle inverse deux fois sur trois le sens de la proposition (« suivre » pour
-« ne pas suivre »). Avec le prompt v3 et la réflexion, les deux tailles de morceau passent.
+Sans réflexion, le modèle inverse deux fois sur trois le sens de la proposition (il écrit de faire
+ce qu'on propose de ne plus faire). Avec le prompt v3 et la réflexion, les deux tailles de morceau passent.
 
 ## `v3` contre `v3-large` sur les trois réunions
 
