@@ -23,4 +23,7 @@ others|Aurélie|D'accord aussi. Par contre, est-ce qu'on a une date pour l'audit
 others|Thomas|Je n'ai pas la date. Je demande à la direction et je vous redis mercredi.
 me|Jacques|Dernier point de mon côté. La migration de la base de recette est prévue mardi matin. L'environnement sera indisponible pendant une heure environ.
 others|Aurélie|Merci de prévenir. Je décale mes tests à mardi après-midi.
+others|Thomas|Au fait, pour le ticket de l'export que tu ouvres, précise bien qu'il doit couvrir aussi l'écran d'attente, et qu'il est à livrer avant l'audit.
+me|Jacques|Oui, je l'ajoute au ticket.
+me|Jacques|OK greffier, valide l'entrée un.
 others|Thomas|Parfait, on a fait le tour. Merci à tous, bonne journée.

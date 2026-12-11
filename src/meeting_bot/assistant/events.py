@@ -111,9 +111,18 @@ def plain(text):
     return re.sub(r"[^a-z0-9 ]+", " ", text).split()
 
 
+DETERMINERS = {"le", "la", "les", "un", "une", "du", "des", "au", "ce", "mon", "ton", "son", "nos", "vos"}
+
+
 def sounds_like(heard, word):
-    """« greffié » for « greffier », « okay » for « ok »: the transcription rarely spells it the same twice."""
-    return difflib.SequenceMatcher(None, heard, word).ratio() >= (0.6 if len(word) <= 3 else 0.75)
+    """« greffié » for « greffier »: the transcription rarely spells it the same twice.
+
+    A short word such as « ok » is often heard as another short word (« et », « pied »): any is taken,
+    except a determiner, so that « le greffier » stays ordinary speech. The long word is the anchor.
+    """
+    if len(word) <= 3:
+        return difflib.SequenceMatcher(None, heard, word).ratio() >= 0.6 or (len(heard) <= 4 and heard not in DETERMINERS)
+    return difflib.SequenceMatcher(None, heard, word).ratio() >= 0.75
 
 
 def spoken_order(turn, wake_word):

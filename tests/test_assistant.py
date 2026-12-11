@@ -366,6 +366,8 @@ def test_only_the_user_can_give_an_order_and_the_wake_word_may_be_misheard():
     assert events.spoken_order(turn(0, "les autres", "OK greffier, valide le ticket 1."), "OK greffier") is None
     assert events.spoken_order(turn(0, "moi", "Le greffier du tribunal est OK."), "OK greffier") is None
     assert events.spoken_order(turn(0, "moi", "OK greffier."), "OK greffier") is None
+    assert events.spoken_order(turn(0, "moi", "Et greffier, complète l'entrée 2."), "OK greffier") == "complète l'entrée 2."[:-1]
+    assert events.spoken_order(turn(0, "moi", "On a vu le greffier hier."), "OK greffier") is None
 
 
 def test_a_spoken_order_does_what_a_click_would(tmp_path):

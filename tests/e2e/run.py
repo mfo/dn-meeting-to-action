@@ -102,7 +102,7 @@ class Board:
 
 
 def kinds(entries):
-    return {entry["entry"]["type"] for entry in entries}
+    return {entry["entry"]["type"] for entry in entries if entry["entry"]["state"] == "ouverte"}
 
 
 def review_in_dashboard(failures):
@@ -121,6 +121,12 @@ def review_in_dashboard(failures):
     board.call(f"/api/entries/{entry_id}", {"action": "preparer"})
     drafted = board.wait(lambda es: next((e for e in es if e["entry"]["id"] == entry_id and e.get("draft")), None), 300, "le brouillon")
     check(bool(drafted), "tableau de bord : l'action validée a un brouillon d'issue", failures)
+    state = board.call("/api/state")
+    check(len(state["chapters"]) >= 1 and bool(state["chapters"][0]["title"]), "tableau de bord : la réunion a un chapitre titré", failures)
+    refined = board.wait(lambda es: [e for e in es if len(e["entry"]["versions"]) > 1 or e["entry"].get("proposal")], 240, "une entrée précisée")
+    check(bool(refined), "tableau de bord : une entrée est précisée par la suite de la discussion", failures)
+    voice = board.wait(lambda es: board.call("/api/state")["info"].get("voice"), 180, "l'ordre vocal")
+    check(bool(voice) and voice["commande"] == "valider", f"voix : l'ordre dicté est compris ({voice and voice['done']})", failures)
     return entry_id
 
 
@@ -167,7 +173,8 @@ def main():
     draft = meeting_dir / "propositions" / f"{drafted_id}.md"
     check(draft.is_file() and draft.read_text().startswith("# "), "le brouillon d'issue est dans propositions/", failures)
     entries = (meeting_dir / "entrees.md").read_text() if (meeting_dir / "entrees.md").is_file() else ""
-    check("## Validées\n\n- Actions" in entries, "entrees.md : l'action validée est transmise au compte rendu", failures)
+    validated = entries.split("## Validées")[-1].split("## Non relues")[0]
+    check("- Action" in validated, "entrees.md : l'action validée est transmise au compte rendu", failures)
     for speaker, words in EXPECTED_IN_TRANSCRIPT.items():
         said = plain(" ".join(text for _, who, text in turns if who == speaker))
         for word in words:
