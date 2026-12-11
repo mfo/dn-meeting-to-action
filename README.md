@@ -67,16 +67,29 @@ meeting replay ~/meetings/2026-12-10-point-hebdo --film   # la revoit telle qu'e
 ### Le tableau de bord
 
 `meeting start` affiche son adresse, `http://127.0.0.1:8765/` par défaut. La page n'est servie
-qu'à cette machine et ne charge rien d'extérieur. Une capture du film de la réunion de test est
-dans `docs/captures/`.
+qu'à cette machine et ne charge rien d'extérieur. Des captures du direct et du rejeu sont dans
+`docs/captures/`, et les maquettes qui ont servi de modèle dans `docs/maquettes/`.
 
-- **Le fil de la réunion**, en haut : un chapitre par sujet abordé, dont la largeur suit la durée,
-  et un repère par chose relevée. Cliquer un chapitre ou un repère y amène.
-- **En ce moment**, à gauche : les quatre dernières phrases, et un bouton pour en afficher plus.
-  Chaque phrase se corrige ; la correction propose une ligne pour le glossaire.
-- **Le chapitre**, à droite : ses entrées (décisions, actions, questions, sujets de ticket), chacune
-  avec les phrases exactes qui la fondent. Les questions restées en suspens sont rappelées en tête,
-  quel que soit le chapitre où elles ont été posées.
+- **La bande du direct**, collée en haut : l'heure, le chapitre et la sous-section en cours, la
+  dernière phrase en grand avec qui parle. À droite, « Où en est l'IA » : jusqu'où elle a analysé,
+  le morceau en cours d'analyse, son retard sur la réunion, la dernière entrée relevée.
+- **Le fil de la réunion** : une frise dont toutes les lignes partagent le même axe de temps. Les
+  chapitres sont des bandes à leur vraie largeur. Les sous-sections sont les morceaux analysés,
+  titrés du sujet que le modèle leur a donné ; celui en cours d'analyse est hachuré. Viennent
+  ensuite la parole de chacun, les entrées, et l'avancement de l'analyse. Le survol d'une
+  sous-section dit si le modèle y voyait un changement de sujet, et s'il a été refusé parce que le
+  chapitre était trop récent. Sous la frise, les sous-sections du chapitre choisi sont reprises en
+  pastilles, avec leur titre complet.
+- **En ce moment**, à gauche : les dernières phrases, la plus récente en haut. Chaque phrase se
+  corrige ; la correction propose une ligne pour le glossaire.
+- **Le chapitre**, à droite : ses entrées (décisions, actions, questions, sujets de ticket), la plus
+  récente en haut, chacune avec les phrases exactes qui la fondent. Les questions restées en
+  suspens sont rappelées en tête, quel que soit le chapitre où elles ont été posées.
+
+Cliquer une sous-section filtre ce qui est dessous : ses phrases, ce que l'IA en a compris
+(opérations appliquées et refusées avec leur raison, durée d'analyse, délai avant apparition) et
+les entrées qui en viennent. Un second clic, ou Échap, lève le filtre. Une sous-section est
+toujours un morceau, même court : pour les lire, zoomer sur un chapitre serait la suite.
 
 Une entrée vit pendant son chapitre : la suite de la discussion la précise, ferme une question qui
 reçoit sa réponse, fusionne deux redites, retire ce que le groupe abandonne. Rien ne demande de
@@ -324,10 +337,14 @@ transcript et les entrées. Sauter en arrière est immédiat. Sauter en avant da
 encore analysée montre le transcript et le dit ; les entrées arrivent quand le traitement y
 parvient.
 
-- **La piste de traitement**, sous le fil : ce qui est transcrit, et l'analyse morceau par
-  morceau (fait, en cours, en échec, en attente). Cliquer un morceau ouvre son appel au modèle.
+- **Le lecteur**, collé en haut à la place de la bande du direct : lecture, curseur, vitesse, et le
+  chapitre et la sous-section où se trouve le curseur. La frise montre toute la réunion ; seul le
+  curseur bouge. Cliquer l'axe ou un chapitre y place le curseur.
+- **La ligne « Analyse de l'IA »**, au bas de la frise : ce qui est transcrit, et l'analyse morceau
+  par morceau (fait, en cours, en échec). Cliquer un morceau ouvre son appel au modèle.
 - **Deux affichages** : « exploration » montre tout ce qui est traité ; « comme en direct » ne
-  montre que ce qui était visible à l'instant du curseur, entrées dans leur version d'alors.
+  montre que ce qui était visible à l'instant du curseur : entrées dans leur version d'alors, et
+  seulement les sous-sections dont l'analyse était déjà arrivée.
 - **Le journal des événements**, en bas : filtrable par type. Un appel au modèle montre le texte
   exact envoyé, la réponse brute, la durée, et ce que le code en a fait, opérations refusées et
   raisons comprises. « Lignée » sur une entrée liste tout ce qui lui est arrivé.
