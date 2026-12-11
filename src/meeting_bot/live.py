@@ -7,6 +7,9 @@ import soundfile as sf
 from . import audio, config, transcribe
 
 
+MAX_UNREADABLE_PASSES = 10
+
+
 class Track:
     def __init__(self, speaker, directory):
         self.speaker = speaker
@@ -15,6 +18,7 @@ class Track:
         self.buffer = np.zeros(0, dtype="float32")
         self.offset = 0.0  # track time of the buffer's first sample
         self.voice = transcribe.Voice()
+        self.unreadable = 0  # passes spent on a segment whose header ffmpeg has not finalized
         self.level = None  # dB of the last segment read: tells the dashboard whether the track hears anything
 
     def read_next(self, capture_over):
@@ -26,9 +30,12 @@ class Track:
         try:
             samples, _ = sf.read(closed[self.consumed], dtype="float32")
         except sf.LibsndfileError:
-            if not capture_over:
+            self.unreadable += 1
+            if not capture_over and self.unreadable < MAX_UNREADABLE_PASSES:
                 return False  # header not finalized yet: retry on the next pass
-            samples = np.zeros(0, dtype="float32")
+            # a segment that never becomes readable is replaced by silence, so the track goes on and keeps its clock
+            samples = np.zeros(config.SEGMENT_SECONDS * config.SAMPLE_RATE, dtype="float32")
+        self.unreadable = 0
         self.buffer = np.concatenate((self.buffer, samples))
         self.level = transcribe.Voice.level(samples) if len(samples) else None
         self.consumed += 1

@@ -44,8 +44,10 @@ def check_context(transcript):
 def write_notes(meeting_dir, interactive=False):
     """With interactive, pi keeps the terminal after the notes so that its proposals can be picked."""
     check_context((meeting_dir / "transcript.md").read_text())
-    for output in OUTPUTS:
-        (meeting_dir / output).unlink(missing_ok=True)
+    # the previous notes are only set aside: they come back if this run fails
+    kept = {output: meeting_dir / f"{output}.precedent" for output in OUTPUTS if (meeting_dir / output).is_file()}
+    for output, backup in kept.items():
+        (meeting_dir / output).replace(backup)
 
     prompt = PROMPT
     if config.GLOSSARY.is_file():
@@ -60,11 +62,20 @@ def write_notes(meeting_dir, interactive=False):
     if interactive:
         (meeting_dir / "propositions").mkdir(exist_ok=True)
     tools = "read,write,bash" if interactive else "read,write"
-    result = pi.run("compte-rendu", "confine.ts", tools, prompt, meeting_dir, env, interactive)
+    try:
+        result = pi.run("compte-rendu", "confine.ts", tools, prompt, meeting_dir, env, interactive)
+    except BaseException:
+        for output, backup in kept.items():
+            backup.replace(meeting_dir / output)
+        raise
 
     missing = [output for output in OUTPUTS if not (meeting_dir / output).is_file() or not (meeting_dir / output).stat().st_size]
     if result.returncode != 0 or missing:
+        for output, backup in kept.items():
+            backup.replace(meeting_dir / output)
         raise SystemExit(
             f"Le compte rendu a échoué (pi: code {result.returncode}, fichiers manquants: {missing or 'aucun'}).\n"
             f"{(result.stdout or '')[-2000:]}\n{(result.stderr or '')[-2000:]}"
         )
+    for backup in kept.values():
+        backup.unlink()

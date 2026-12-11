@@ -86,8 +86,9 @@ def timestamp(seconds):
     return f"{seconds // 3600:02d}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}"
 
 
-def render(turns, name, started_at):
+def render(turns, name, started_at, warnings=()):
     header = f"# Transcript — {name}\n\nDébut : {started_at:%Y-%m-%d %H:%M}. Les horodatages sont relatifs au début.\n"
+    header += "".join(f"\n> **Attention** — {warning}\n" for warning in warnings)
     body = "\n\n".join(f"**[{timestamp(turn.start)}] {turn.speaker}** : {turn.text}" for turn in turns)
     return f"{header}\n{body}\n"
 
@@ -116,5 +117,6 @@ def transcribe_meeting(meeting_dir, name, started_at):
         for speaker, samples in tracks.items():
             lines += transcribe_track(model, samples, speaker)
     turns = merge(lines)
-    (meeting_dir / "transcript.md").write_text(render(turns, name, started_at))
+    warnings = [w for speaker, samples in tracks.items() if (w := audio.coverage_warning(samples, speaker))]
+    (meeting_dir / "transcript.md").write_text(render(turns, name, started_at, warnings))
     return len(turns)

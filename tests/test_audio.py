@@ -58,3 +58,17 @@ def test_a_long_monologue_is_cut_under_the_model_window():
     assert len(spans) >= 3
     assert all(end - start <= audio.MAX_UTTERANCE_SECONDS + 0.1 for start, end in spans)
     assert all(previous[1] == pytest.approx(following[0]) for previous, following in zip(spans, spans[1:]))
+
+
+def test_a_track_that_received_nothing_is_reported():
+    import numpy as np
+
+    from meeting_bot import audio
+
+    rate = 16000
+    noise = (0.01 * np.random.default_rng(0).standard_normal(rate * 120)).astype("float32")
+    nothing = np.zeros(rate * 120, dtype="float32")
+    assert audio.coverage_warning(noise, "moi") is None
+    assert "est vide" in audio.coverage_warning(nothing, "les autres")
+    assert "2 premières minutes" in audio.coverage_warning(np.concatenate((nothing, noise)), "les autres")
+    assert "40 %" in audio.coverage_warning(np.concatenate((noise[: rate * 30], nothing[: rate * 60], noise[: rate * 60])), "les autres")

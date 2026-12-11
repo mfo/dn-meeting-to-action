@@ -29,6 +29,8 @@ autres participants, mélangés sur une seule piste).
   validées font foi : reprends-les telles quelles dans les sections correspondantes, avec leur
   horodatage. N'écris pas les entrées écartées. Les entrées non relues ne sont reprises que si le
   transcript les confirme. Complète avec ce que le transcript contient et qui n'a pas été relevé.
+- Si le transcript porte une ligne « Attention » sous son titre, recopie-la telle quelle juste sous
+  le titre de `notes.md` : le lecteur doit savoir que le compte rendu repose sur un seul côté.
 - Écris en français, en phrases courtes. Pas de formule d'introduction ni de conclusion.
 - Un porteur n'est nommé que si le transcript le désigne. `moi` s'écrit « moi ». Si « les autres »
   prennent un engagement sans qu'un prénom soit cité, écris « à préciser ».

@@ -20,7 +20,8 @@ def load_track(track_dir):
         try:
             samples, rate = sf.read(path, dtype="float32")
         except sf.LibsndfileError:
-            continue
+            # keep the track's clock: a segment that cannot be read counts as silence
+            samples, rate = np.zeros(config.SEGMENT_SECONDS * config.SAMPLE_RATE, dtype="float32"), config.SAMPLE_RATE
         if rate != config.SAMPLE_RATE:
             raise ValueError(f"{path}: {rate} Hz, expected {config.SAMPLE_RATE}")
         chunks.append(samples)
@@ -73,3 +74,24 @@ def utterances(samples, rate=config.SAMPLE_RATE):
         start, end = max(start - padding, 0), min(end + padding, len(levels))
         spans += split_long(int(start), int(end), levels)
     return [(start * FRAME_SECONDS, end * FRAME_SECONDS) for start, end in spans]
+
+
+BLOCK_SECONDS = 5
+DIGITAL_SILENCE = 1e-4  # a device that receives nothing gives exact zeros; a quiet room never does
+
+
+def coverage_warning(samples, speaker, rate=config.SAMPLE_RATE):
+    """A sentence for the top of the transcript when a track received no sound for all or part of the meeting."""
+    block = BLOCK_SECONDS * rate
+    count = len(samples) // block
+    if count == 0:
+        return f"La piste « {speaker} » est vide : rien n'a été enregistré de ce côté."
+    silent = np.abs(samples[: count * block].reshape(count, block)).max(axis=1) < DIGITAL_SILENCE
+    if silent.all():
+        return f"La piste « {speaker} » est vide : aucun son n'est arrivé de ce côté, ce transcript n'en contient qu'un."
+    leading = int(np.argmax(~silent)) * BLOCK_SECONDS
+    if leading >= 60:
+        return f"Aucun son sur la piste « {speaker} » pendant les {leading // 60} premières minutes : le début de la réunion n'a qu'un côté."
+    if silent.mean() >= 0.3:
+        return f"La piste « {speaker} » n'a reçu aucun son pendant {round(silent.mean() * 100)} % de la réunion."
+    return None

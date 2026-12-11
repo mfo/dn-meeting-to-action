@@ -18,12 +18,10 @@ def slugify(name):
     return re.sub(r"[^a-z0-9]+", "-", ascii_name.lower()).strip("-") or "reunion"
 
 
-def alive(pid):
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    return True
+def alive(pid, command="ffmpeg"):
+    """True when the process exists and is what we started: a recycled pid must never receive our signals."""
+    result = subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True)
+    return result.returncode == 0 and command in result.stdout
 
 
 def current():
@@ -53,12 +51,37 @@ def output_warning():
     )
 
 
-def others_are_silent(meeting_dir):
-    """True when every closed segment of the others' track is digital silence: nothing reaches BlackHole."""
+def others_are_silent(meeting_dir, last_seconds=None):
+    """True when the others' track is digital silence, since the start or over the last seconds: nothing reaches BlackHole."""
     import soundfile as sf
 
     paths = sorted((meeting_dir / "audio" / config.TRACKS["les autres"]).glob("*.wav"))[:-1]
-    return bool(paths) and all(abs(sf.read(path, dtype="float32")[0]).max(initial=0) < 1e-4 for path in paths)
+    if last_seconds:
+        count = last_seconds // config.SEGMENT_SECONDS
+        if len(paths) < count:
+            return False
+        paths = paths[-count:]
+
+    def silent(path):
+        try:
+            return abs(sf.read(path, dtype="float32")[0]).max(initial=0) < 1e-4
+        except sf.LibsndfileError:
+            return False
+
+    return bool(paths) and all(silent(path) for path in paths)
+
+
+def problems(state):
+    """What is wrong with a running capture, as sentences. Checked again and again while it runs."""
+    found = []
+    if not alive(state["pid"]):
+        return ["L'enregistrement s'est arrêté : ffmpeg ne tourne plus."]
+    if others_are_silent(Path(state["dir"]), last_seconds=config.WATCH_SECONDS):
+        found.append("Aucun son des autres participants depuis deux minutes : vérifiez la sortie son du Mac et celle de la visio.")
+    warning = output_warning()
+    if warning:
+        found.append(warning)
+    return found
 
 
 def ffmpeg_command(meeting_dir):
@@ -84,8 +107,9 @@ def start(name, assistant=False):
 
     now = datetime.now()
     meeting_dir = config.HOME / f"{now:%Y-%m-%d}-{slugify(name)}"
-    if meeting_dir.exists():
-        meeting_dir = meeting_dir.with_name(f"{meeting_dir.name}-{now:%H%M}")
+    for suffix in (f"-{now:%H%M}", f"-{now:%H%M%S}"):
+        if meeting_dir.exists():
+            meeting_dir = meeting_dir.with_name(f"{now:%Y-%m-%d}-{slugify(name)}{suffix}")
     for track in config.TRACKS.values():
         (meeting_dir / "audio" / track).mkdir(parents=True)
 
@@ -98,10 +122,11 @@ def start(name, assistant=False):
     if process.poll() is not None:
         raise SystemExit(f"ffmpeg n'a pas démarré :\n{log.read_text()}")
 
-    config.STATE.write_text(
-        json.dumps({"pid": process.pid, "dir": str(meeting_dir), "name": name, "started_at": now.isoformat()})
-    )
-    # `watch` checks after two minutes that the others are heard; `assist` is the live assistant (see cli.py)
+    identity = {"name": name, "started_at": now.isoformat()}
+    # kept in the folder itself, so that `meeting transcribe` can finish the job if `stop` fails halfway
+    (meeting_dir / "meeting.json").write_text(json.dumps(identity))
+    config.STATE.write_text(json.dumps({"pid": process.pid, "dir": str(meeting_dir), **identity}))
+    # `watch` keeps checking that the capture is healthy; `assist` is the live assistant (see cli.py)
     for command in ["watch"] + (["assist"] if assistant else []):
         with (meeting_dir / f".{command}.log").open("w") as command_log:
             subprocess.Popen(
