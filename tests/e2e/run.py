@@ -193,7 +193,7 @@ def main():
         check(section in notes, f"notes.md : section {section}", failures)
     check("## Moi" in actions and "- [ ]" in actions, "actions.md : cases à cocher sous « Moi »", failures)
     check(plain("statistiques") in plain(actions.split("## Les autres")[0]), "actions.md : les statistiques sont à moi", failures)
-    check(not (meeting_dir / "audio").exists(), "l'audio est supprimé après transcription", failures)
+    check(any((meeting_dir / "audio").glob("*/*.wav")), "l'audio est conservé après transcription", failures)
 
     print(f"\nDossier : {meeting_dir}")
     sys.exit(f"{len(failures)} vérification(s) en échec" if failures else 0)

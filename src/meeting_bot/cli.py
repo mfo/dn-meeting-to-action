@@ -1,6 +1,5 @@
 import argparse
 import json
-import shutil
 import sys
 import time
 import subprocess
@@ -15,15 +14,13 @@ def notify(message):
     subprocess.run(["osascript", "-e", script, message], check=False, capture_output=True)
 
 
-def process(meeting_dir, name, started_at, keep_audio):
+def process(meeting_dir, name, started_at):
     print(f"Transcription ({config.ASR_MODEL})…", flush=True)
     turns = transcribe.transcribe_meeting(meeting_dir, name, started_at)
     print(f"  {meeting_dir / 'transcript.md'} : {turns} tours de parole")
     if turns == 0:
         notify(f"{name} : aucune parole captée, pas de compte rendu.")
         raise SystemExit(f"Aucune parole captée. L'audio est conservé dans {meeting_dir / 'audio'} pour diagnostic.")
-    if not keep_audio:
-        shutil.rmtree(meeting_dir / "audio")
     write_notes(meeting_dir, name)
 
 
@@ -133,14 +130,14 @@ def watch():
         known = found
 
 
-def transcribe_again(meeting_dir, delete_audio):
+def transcribe_again(meeting_dir):
     """Finish a meeting whose `stop` failed halfway: its audio is still there."""
     if not any((meeting_dir / "audio").glob("*/*.wav")):
         raise SystemExit(f"Pas d'audio dans {meeting_dir} : il n'y a rien à retranscrire.")
     identity = meeting_dir / "meeting.json"
     known = json.loads(identity.read_text()) if identity.is_file() else {}
     started_at = datetime.fromisoformat(known["started_at"]) if known else datetime.fromtimestamp(meeting_dir.stat().st_mtime)
-    process(meeting_dir, known.get("name", meeting_dir.name), started_at, keep_audio=not delete_audio)
+    process(meeting_dir, known.get("name", meeting_dir.name), started_at)
 
 
 def main():
@@ -150,7 +147,6 @@ def main():
     start.add_argument("name", help="nom de la réunion")
     start.add_argument("--no-assistant", action="store_true", help="capture seule, sans analyse ni tableau de bord")
     stop = commands.add_parser("stop", help="arrête la capture, transcrit et rédige le compte rendu")
-    stop.add_argument("--keep-audio", action="store_true", help="garde les fichiers audio après transcription")
     redo = commands.add_parser("notes", help="rédige à nouveau le compte rendu d'une réunion déjà transcrite")
     redo.add_argument("dir", type=Path, help="dossier de la réunion")
     commands.add_parser("live", help="affiche la transcription de la capture en cours, au fil de l'eau")
@@ -168,7 +164,6 @@ def main():
     compare.add_argument("b", help="second réglage")
     again = commands.add_parser("transcribe", help="retranscrit une réunion dont l'audio existe encore, puis rédige")
     again.add_argument("dir", type=Path, help="dossier de la réunion")
-    again.add_argument("--delete-audio", action="store_true", help="supprime l'audio une fois le transcript écrit")
     commands.add_parser("watch", help=argparse.SUPPRESS)
     commands.add_parser("status", help="indique si une capture est en cours")
     args = parser.parse_args()
@@ -190,7 +185,7 @@ def main():
         if assistant.STATE.exists() and not assistant.wait_finished(meeting_dir):
             print("L'assistant n'a pas fini d'analyser la réunion : le compte rendu part de ce qu'il a relevé jusqu'ici.")
         try:
-            process(meeting_dir, name, started_at, args.keep_audio)
+            process(meeting_dir, name, started_at)
         except Exception as error:
             if (meeting_dir / "audio").is_dir():
                 print(f"La suite a échoué ({error}). L'audio est conservé : relancez avec `meeting transcribe {meeting_dir}`.")
@@ -209,7 +204,7 @@ def main():
     elif args.command == "compare":
         compare_settings(args.dir.expanduser().resolve(), args.a, args.b)
     elif args.command == "transcribe":
-        transcribe_again(args.dir.expanduser().resolve(), args.delete_audio)
+        transcribe_again(args.dir.expanduser().resolve())
     elif args.command == "watch":
         watch()
     elif args.command == "live":

@@ -21,7 +21,8 @@ Un dossier par réunion dans `~/meetings/<date>-<nom>/` :
 - `propositions/` : les brouillons d'issue ; `captures/` : les captures d'écran jointes à une entrée ;
 - `assistant/` : l'état du graphe de décision (voir plus bas).
 
-L'audio est supprimé dès que le transcript est écrit.
+L'audio reste dans `audio/`, une piste par côté : rien ne le supprime, c'est à vous de le faire
+quand vous n'en avez plus besoin.
 
 ## Prérequis
 
@@ -52,7 +53,6 @@ meeting start "Point hebdo" --no-assistant   # capture seule
 meeting status                # une capture est-elle en cours ?
 meeting live                  # sans assistant : la transcription au fil de l'eau dans le terminal
 meeting stop                  # arrête, transcrit, rédige ; une notification signale la fin
-meeting stop --keep-audio     # idem, en gardant l'audio
 meeting transcribe ~/meetings/2026-12-10-point-hebdo  # finit une réunion dont l'arrêt a échoué (audio encore là)
 meeting notes ~/meetings/2026-12-10-point-hebdo       # refait le compte rendu d'une réunion transcrite
 meeting dashboard ~/meetings/2026-12-10-point-hebdo   # rouvre le tableau de bord après la réunion
@@ -275,7 +275,8 @@ participants pour une voix de synthèse. Les phrases `said` des branches sont le
 - Un ordre dicté met une dizaine de secondes à agir, davantage si l'analyse a du retard.
 - Tous les autres participants partagent une piste : le transcript ne les distingue pas entre eux.
 - Les deux pistes peuvent être décalées de quelques dixièmes de seconde l'une par rapport à l'autre.
-- Si aucune parole n'est captée, l'audio est conservé pour diagnostic et aucun compte rendu n'est écrit.
+- Si aucune parole n'est captée, aucun compte rendu n'est écrit.
+- L'audio conservé n'est pas compressé : environ 230 Mo par heure de réunion pour les deux pistes.
 
 ## Ce qui n'a pas été vérifié
 
