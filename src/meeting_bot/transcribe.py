@@ -9,6 +9,7 @@ import numpy as np
 from . import audio, config
 
 SAME_TURN_GAP_SECONDS = 2.0
+MAX_TURN_SECONDS = 40.0  # someone who talks without a pause still gets a timestamp now and then
 
 # What the model writes over a breath or a keystroke. Such a line is dropped only if it is also short and faint.
 FILLERS = {"merci", "merci beaucoup", "voilà", "oui", "ouais", "ok", "c'est ça", "hmm", "non"}
@@ -73,7 +74,8 @@ def merge(lines):
     turns = []
     for line in sorted(lines, key=lambda line: line.start):
         last = turns[-1] if turns else None
-        if last and last.speaker == line.speaker and line.start - last.end < SAME_TURN_GAP_SECONDS:
+        same_turn = last and last.speaker == line.speaker and line.start - last.end < SAME_TURN_GAP_SECONDS
+        if same_turn and line.end - last.start <= MAX_TURN_SECONDS:
             last.text += " " + line.text
             last.end = line.end
         else:

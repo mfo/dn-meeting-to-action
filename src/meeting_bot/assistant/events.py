@@ -88,14 +88,14 @@ class TurnMerger:
     The live feed goes through it so that the graph sees the same units live and replayed.
     """
 
-    def __init__(self, gap_seconds=2.0):
-        self.gap = gap_seconds
+    def __init__(self, gap_seconds=2.0, max_seconds=40.0):
+        self.gap, self.max = gap_seconds, max_seconds
         self.current = None
 
     def add(self, turn):
         """The turn this utterance closes, or None while the current one may still grow."""
         last = self.current
-        if last and last.speaker == turn.speaker and turn.start - last.end < self.gap:
+        if last and last.speaker == turn.speaker and turn.start - last.end < self.gap and turn.end - last.start <= self.max:
             self.current = Turn(last.start, turn.end, last.speaker, f"{last.text} {turn.text}")
             return None
         self.current = turn

@@ -32,3 +32,12 @@ def test_render_writes_one_paragraph_per_turn():
 
     assert "# Transcript — Point hebdo" in transcript
     assert "**[00:01:05] les autres** : Salut." in transcript
+
+
+def test_a_speaker_who_never_pauses_still_gets_several_turns():
+    lines = [Line(i * 10, i * 10 + 9.5, "les autres", f"Phrase {i}.") for i in range(12)]
+
+    turns = merge(lines)
+
+    assert len(turns) == 3 and all(turn.end - turn.start <= 40 for turn in turns)
+    assert [turn.start for turn in turns] == [0, 40, 80]
