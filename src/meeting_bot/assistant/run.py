@@ -167,6 +167,12 @@ class Run:
 
     def edit(self, kind, entry_id=None, **params):
         """The hand edits of the dashboard. Raises KeyError or ValueError on a target that does not exist."""
+        result = self.apply_edit(kind, entry_id, **params)
+        if self.redraft_in_background and kind in ("rattacher", "note", "lien"):
+            threading.Thread(target=self.follow_draft, args=(entry_id,), daemon=True).start()
+        return result
+
+    def apply_edit(self, kind, entry_id=None, **params):
         turns = self.turns()
 
         def passage(index):
@@ -215,6 +221,7 @@ class Run:
             done = self.turns_done
             understood = self.meeting.invoke({"chunk": {"command": text, "at": at, "turns": [], "through": done}}, MEETING_THREAD)["understood"]
         entry_id = f"e{understood['entree']}" if understood["entree"] else None
+        self.info["voice"] = {**understood, "done": "Compris, en cours…"}  # shown before anything is done
         try:
             understood["done"] = self.execute(understood["commande"], entry_id, understood["texte"], at)
         except (ValueError, KeyError, StopIteration) as error:
