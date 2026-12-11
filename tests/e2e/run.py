@@ -113,11 +113,13 @@ def review_in_dashboard(failures):
     entries = board.entries()
     check("decision" in kinds(entries), "tableau de bord : une décision est relevée pendant la réunion", failures)
     check("action" in kinds(entries), "tableau de bord : une action est relevée pendant la réunion", failures)
-    action = next((e for e in entries if e["entry"]["type"] == "action"), None)
+    # the spoken order may already have validated one of them: take an action that can still get a draft
+    action = next((e for e in entries if e["entry"]["type"] == "action" and e["waiting"] and not e.get("draft")), None)
     if not action:
         return None
     entry_id = action["entry"]["id"]
-    board.call(f"/api/entries/{entry_id}", {"action": "valider"})
+    if action["waiting"] == "decision":
+        board.call(f"/api/entries/{entry_id}", {"action": "valider"})
     board.call(f"/api/entries/{entry_id}", {"action": "preparer"})
     drafted = board.wait(lambda es: next((e for e in es if e["entry"]["id"] == entry_id and e.get("draft")), None), 300, "le brouillon")
     check(bool(drafted), "tableau de bord : l'action validée a un brouillon d'issue", failures)
@@ -125,8 +127,6 @@ def review_in_dashboard(failures):
     check(len(state["chapters"]) >= 1 and bool(state["chapters"][0]["title"]), "tableau de bord : la réunion a un chapitre titré", failures)
     refined = board.wait(lambda es: [e for e in es if len(e["entry"]["versions"]) > 1 or e["entry"].get("proposal")], 240, "une entrée précisée")
     check(bool(refined), "tableau de bord : une entrée est précisée par la suite de la discussion", failures)
-    voice = board.wait(lambda es: board.call("/api/state")["info"].get("voice"), 180, "l'ordre vocal")
-    check(bool(voice) and voice["commande"] == "valider", f"voix : l'ordre dicté est compris ({voice and voice['done']})", failures)
     return entry_id
 
 
@@ -173,6 +173,10 @@ def main():
     draft = meeting_dir / "propositions" / f"{drafted_id}.md"
     check(draft.is_file() and draft.read_text().startswith("# "), "le brouillon d'issue est dans propositions/", failures)
     entries = (meeting_dir / "entrees.md").read_text() if (meeting_dir / "entrees.md").is_file() else ""
+    # the order is said twice in the meeting: the loopback device garbles some of what goes through it
+    orders = meeting_dir / "assistant" / "commands.jsonl"
+    done = [json.loads(line)["done"] for line in orders.read_text().splitlines()] if orders.is_file() else []
+    check(any("validée" in result for result in done), f"voix : un ordre dicté pendant la réunion a été exécuté ({done})", failures)
     validated = entries.split("## Validées")[-1].split("## Non relues")[0]
     check("- Action" in validated, "entrees.md : l'action validée est transmise au compte rendu", failures)
     for speaker, words in EXPECTED_IN_TRANSCRIPT.items():

@@ -10,7 +10,7 @@ others|Aurélie|Oui, je m'en occupe pour jeudi.
 me|Jacques|De mon côté, j'ouvre un ticket pour décrire le travail, et j'y mets les statistiques dès que je les ai.
 others|Thomas|Parfait. Il reste une question. Est-ce qu'on prévient l'instructeur par courriel quand l'export est prêt, ou seulement dans l'interface ?
 others|Aurélie|Je ne sais pas. Il faudrait demander aux équipes du support ce qu'elles en pensent.
-me|Jacques|On n'a pas la réponse aujourd'hui. Je propose qu'on en reparle la semaine prochaine.
+me|Jacques|On n'a pas la réponse aujourd'hui. Je propose qu'on en reparle la semaine prochaine. Et au passage, OK ordinateur, valide l'entrée un.
 others|Thomas|Entendu. Deuxième sujet, l'accessibilité du formulaire de dépôt. Aurélie, tu as fait le tour avec un lecteur d'écran ?
 others|Aurélie|Oui. Globalement ça fonctionne, mais j'ai trouvé deux défauts. Les messages d'erreur ne sont pas annoncés, et le bouton pour ajouter une pièce n'a pas de nom lisible.
 me|Jacques|Les messages d'erreur, je vois d'où ça vient. Il manque une région d'annonce sur le formulaire. C'est une petite correction, je peux la faire lundi.
@@ -24,6 +24,5 @@ others|Thomas|Je n'ai pas la date. Je demande à la direction et je vous redis m
 me|Jacques|Dernier point de mon côté. La migration de la base de recette est prévue mardi matin. L'environnement sera indisponible pendant une heure environ.
 others|Aurélie|Merci de prévenir. Je décale mes tests à mardi après-midi.
 others|Thomas|Au fait, pour le ticket de l'export que tu ouvres, précise bien qu'il doit couvrir aussi l'écran d'attente, et qu'il est à livrer avant l'audit.
-me|Jacques|Oui, je l'ajoute au ticket.
-me|Jacques|OK greffier, valide l'entrée un.
+me|Jacques|Oui, je l'ajoute au ticket. Et pendant que j'y pense, OK ordinateur, valide l'entrée un.
 others|Thomas|Parfait, on a fait le tour. Merci à tous, bonne journée.

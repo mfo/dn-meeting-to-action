@@ -54,12 +54,79 @@ s'ajoute à l'attente de la fin du morceau lui-même, plus longue avec de gros m
 avec `v3`, un appel a duré 204 s, sans doute ralenti par d'autres essais lancés en même temps sur
 le même modèle ; les 39 autres durent 54 s au plus.
 
-## Choix
+## Choix du 10 décembre
 
-`v3` devient le réglage par défaut (`base`) : il passe le garde-fou, et ses morceaux plus courts
-font apparaître les entrées plus tôt dans le tableau de bord.
+`v3` est devenu le réglage par défaut : il passait le garde-fou, et ses morceaux plus courts
+faisaient apparaître les entrées plus tôt. Mais sur la réunion C il relevait 87 entrées en 2 h 28,
+dont 49 sujets de ticket, et son prompt reprenait des formules de la réunion du garde-fou.
 
-Ce qui reste à juger par un humain : sur la réunion C, `v3` relève 87 entrées en 2 h 28, dont 49
-sujets de ticket, et 30 des 87 sont au seuil de confiance (0,6). C'est probablement trop pour être
-relu en réunion. Relever le seuil à 0,7 en garderait 57, à 0,8 il en resterait 32, mais le sujet de
-sécurité du garde-fou (confiance 0,7) disparaîtrait à 0,8.
+Ces sept réglages et leurs prompts ont été retirés du dépôt le 11 décembre (l'historique les
+garde) : le graphe ne lit plus leur format de sortie.
+
+## 11 décembre : chapitres et entrées vivantes (`analyse-v4`)
+
+L'analyse ne rend plus des entrées mais des opérations sur les entrées du chapitre en cours
+(créer, préciser, fermer, fusionner, retirer), et détecte les changements de sujet. Le prompt v4
+ne contient plus aucune formule tirée d'une réunion réelle. Même modèle, réflexion activée,
+morceaux de 8 tours ou 3 500 caractères.
+
+| Réunion | Durée | Entrées `v3` | Entrées ouvertes `v4` | Chapitres | Précisions | Questions fermées | Retirées | Citations retrouvées | Analyse médiane |
+|---|---|---|---|---|---|---|---|---|---|
+| A, une seule piste | 55 min | 7 | 6 | 2 | 0 | 0 | 0 | 6 sur 6 | 27,0 s |
+| B | 26 min | 4 | 4 | 2 | 0 | 0 | 0 | 4 sur 4 | 25,7 s |
+| C | 148 min | 87 | 52 | 4 | 10 | 4 | 1 | 70 sur 71 | 41,0 s |
+
+Sur la réunion C : 57 entrées créées, dont 52 encore ouvertes à la fin (13 décisions, 5 actions,
+11 questions, 23 sujets de ticket). Aucune fusion demandée par le modèle, et aucun doublon probable
+(deux entrées ouvertes d'un même chapitre dont les textes se ressemblent à plus de 60 %). Les deux
+attendus du garde-fou sont toujours retrouvés sur la réunion A.
+
+Ce qui a été vérifié en lisant le rejeu de la réunion C : les dix précisions portent bien sur
+l'entrée du même sujet, relevée quelques minutes plus tôt ; les quatre questions fermées le sont
+par la réponse donnée dans la discussion ; l'entrée retirée est une proposition que le groupe
+abandonne. Le dernier chapitre dure 76 minutes et porte 24 entrées sans que le rattachement se
+dégrade de façon visible.
+
+Ce qui reste à juger par un humain :
+
+- 52 entrées pour 2 h 28, c'est encore une toutes les trois minutes, et 23 sujets de ticket.
+- Les textes d'entrée sont longs, souvent plus de 150 caractères, malgré la consigne.
+- L'analyse d'un morceau est plus lente qu'avec `v3` : 26 à 41 s en médiane, 89 s au plus sur la
+  réunion C. Une partie de ce rejeu a tourné pendant que d'autres essais occupaient le modèle ;
+  la mesure est à refaire seule.
+- La mesure des doublons est une heuristique sur la ressemblance des textes : elle ne voit pas
+  deux entrées qui diraient la même chose avec des mots différents.
+
+## Mot d'appel
+
+`bench/wake_word.py` fait dire 48 ordres par quatre voix de synthèse de macOS et les transcrit avec
+le modèle de la réunion. « OK greffier » est d'abord reconnu 44 fois sur 48 : une des voix voit son
+« OK » de début de phrase transcrit « et » ou « pied ». Après avoir accepté n'importe quel mot court
+devant « greffier », sauf un déterminant, il est reconnu 48 fois sur 48. Ce sont des voix de
+synthèse sans bruit : une vraie voix dans une vraie pièce fera moins bien, et la tolérance ajoutée
+peut déclencher un ordre sur une phrase comme « et greffier ».
+
+À travers le périphérique de bouclage du test de bout en bout, le résultat est nettement moins
+bon. Un ordre court dit après un silence ressort méconnaissable (« Ok, je vais fouiller »). Le
+même ordre précédé de quelques mots passe, mais « greffier » y est transcrit tantôt « Greffier »,
+tantôt « Griffin ». Abaisser le seuil de ressemblance du mot long à 60 % acceptait « Griffin », mais
+prenait aussi « je préfère » pour le mot d'appel dans la même réunion : le seuil est resté à 75 %,
+et les pronoms ne sont plus pris pour un « OK » mal entendu. Mieux vaut un ordre manqué, qu'on
+répète, qu'un ordre déclenché par une phrase ordinaire. Ce bouclage (le périphérique audio de Teams) traite
+probablement le son ; rien ne dit qu'un vrai micro se comporte de la même façon, dans un sens ou
+dans l'autre. Le mot d'appel est donc à éprouver à la voix avant de s'y fier, et à changer par
+`MEETING_WAKE_WORD` s'il est mal reconnu.
+
+Le mot d'appel par défaut est donc devenu « OK ordinateur ». Comparaison à travers le même bouclage,
+six phrases par candidat (deux voix, avec et sans amorce) :
+
+| Mot d'appel | Reconnu |
+|---|---|
+| OK ordinateur | 6 sur 6 |
+| OK robot | 6 sur 6 |
+| OK greffier | 5 sur 6 |
+| OK assistant | 5 sur 6 |
+| Dis assistant | 5 sur 6 |
+
+Six phrases par candidat ne départagent pas grand-chose ; « ordinateur » a été préféré à « robot »
+parce qu'un mot long laisse plus de marge à la transcription.

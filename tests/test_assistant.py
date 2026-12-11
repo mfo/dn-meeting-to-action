@@ -368,6 +368,8 @@ def test_only_the_user_can_give_an_order_and_the_wake_word_may_be_misheard():
     assert events.spoken_order(turn(0, "moi", "OK greffier."), "OK greffier") is None
     assert events.spoken_order(turn(0, "moi", "Et greffier, complète l'entrée 2."), "OK greffier") == "complète l'entrée 2."[:-1]
     assert events.spoken_order(turn(0, "moi", "On a vu le greffier hier."), "OK greffier") is None
+    assert events.spoken_order(turn(0, "moi", "Je préfère qu'on le traite à part."), "OK greffier") is None
+    assert events.spoken_order(turn(0, "moi", "Et pendant que j'y pense, ok, greffié, valide l'entrée 1."), "OK greffier") == "valide l'entrée 1"
 
 
 def test_a_spoken_order_does_what_a_click_would(tmp_path):
@@ -591,7 +593,7 @@ def test_an_order_is_run_after_what_was_said_before_it_and_is_not_meeting_conten
     run = run_with(tmp_path, CREATE, {"commande": "valider", "entree": "1", "texte": ""})
     seen = []
     feeder = Feeder(run, lambda c: (seen.append("morceau"), run.feed(c)), lambda order, at: (seen.append(order), run.command(order, at)))
-    for said in (turn(0, "les autres", "Il faut passer en asynchrone, c'est urgent."), turn(5, "moi", "OK greffier, valide le ticket 1."), turn(9, "moi", "Passons à la suite de la réunion.")):
+    for said in (turn(0, "les autres", "Il faut passer en asynchrone, c'est urgent."), turn(5, "moi", "OK ordinateur, valide le ticket 1."), turn(9, "moi", "Passons à la suite de la réunion.")):
         feeder.turn(said)
     feeder.flush()
 

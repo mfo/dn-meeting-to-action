@@ -28,4 +28,4 @@ OLLAMA_URL = os.environ.get("MEETING_OLLAMA_URL", "http://localhost:11434")
 GH_REPO = os.environ.get("MEETING_GH_REPO", "")  # default repository for the issues the notes agent drafts
 GRAPH_SETTING = os.environ.get("MEETING_GRAPH_SETTING", "base")  # graph/settings/<name>.json
 DASHBOARD_PORT = int(os.environ.get("MEETING_PORT", "8765"))
-WAKE_WORD = os.environ.get("MEETING_WAKE_WORD", "OK greffier")  # said on the user's track before a spoken order
+WAKE_WORD = os.environ.get("MEETING_WAKE_WORD", "OK ordinateur")  # said on the user's track before a spoken order
