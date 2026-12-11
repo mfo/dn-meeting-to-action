@@ -31,6 +31,9 @@ class Feeder:
 
     def turn(self, turn):
         index, self.seen = self.seen, self.seen + 1
+        pending = self.chunker.pending
+        if pending and turn.start - pending[-1].end > CHUNK_IDLE_SECONDS:
+            self.flush()  # nobody spoke for a while: what was said is analysed without waiting for a full chunk
         if index >= self.already_heard:
             self.run.heard(vars(turn))
         order = events.spoken_order(turn, config.WAKE_WORD)

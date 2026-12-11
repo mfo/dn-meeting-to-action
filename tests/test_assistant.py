@@ -296,6 +296,15 @@ def test_an_interrupted_run_resumes_without_duplicates(tmp_path):
     assert [(e["entry"]["id"], e["status"]) for e in resumed.snapshot()["entries"]] == [("e1", "en_attente"), ("e2", "ecartee")]
 
 
+def test_a_long_silence_closes_the_chunk_in_progress(tmp_path):
+    run = run_with(tmp_path)
+    closed = []
+    feeder = process.Feeder(run, closed.append, lambda *order: None)
+    for said in (turn(0, "moi", "Une première phrase assez longue."), turn(4, "moi", "Une deuxième phrase assez longue."), turn(200, "les autres", "Bien plus tard, autre chose.")):
+        feeder.turn(said)
+    assert [len(c["turns"]) for c in closed] == [2] and closed[0]["through"] == 2
+
+
 def test_a_reprocessing_computes_when_each_result_would_have_shown():
     steps = [{"last_end": 10, "ready": 40}, {"last_end": 20, "ready": 45}, {"last_end": 200, "ready": 205}]
     assert process.lags(steps) == [30, 25, 5]
