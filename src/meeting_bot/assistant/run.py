@@ -58,7 +58,7 @@ class Run:
         self.clock, self.cursor = None, None  # live: seconds since the meeting started; replay: where the viewer is
         self.follow_drafts = False  # live and on-screen runs let a draft follow its entry
         self.info, self.turn_list, self.edits, self.steps, self.orders = {}, [], {}, [], []
-        self.calls = ModelCalls(self.emit, [*known_calls, *self.log.of("model_call")], **({"chat": chat} if chat else {}))
+        self.calls = ModelCalls(self.emit, self.log.of("model_call"), borrowed=known_calls, **({"chat": chat} if chat else {}))
         self.port = Port(self.emit, self.log.of("effect"))
         glossary = config.GLOSSARY.read_text() if config.GLOSSARY.is_file() else ""
         self.deps = Deps(
@@ -111,11 +111,20 @@ class Run:
     def rebuild(self):
         """Replay the log through the graphs. The model and the effects are answered from the log only."""
         self.calls.strict = self.port.replaying = self.rebuilding = True
-        for event in list(self.log.events):
+        recorded = list(self.log.events)
+        calls = [event for event in recorded if event["type"] == "model_call"]
+        for event in recorded:
             self.replayed_pos = event["pos"]
+            # a chunk is written after its analysis, an order before its interpretation
+            if event["type"] == "chunk":
+                self.calls.forced = next((c for c in reversed(calls) if c["n"] < event["n"] and c["node"] == "analyser"), None)
+            elif event["type"] == "order":
+                self.calls.forced = next((c for c in calls if c["n"] > event["n"] and c["node"] == "interpreter"), None)
             try:
                 if event["type"] == "turn":
                     self.turn_list.append(event["turn"])
+                elif event["type"] == "meeting" and event.get("done"):
+                    self.info["finished"] = True
                 elif event["type"] == "chunk":
                     self.feed(event["chunk"])
                 elif event["type"] == "order":

@@ -130,6 +130,33 @@ def review_in_dashboard(failures):
     return entry_id
 
 
+def view(entries):
+    return [(e["entry"]["id"], e["entry"]["text"], e["entry"]["state"], e["status"], bool(e.get("draft"))) for e in entries]
+
+
+def replay_from_sound(meeting, env, meeting_dir, journal, live_state, failures):
+    """After the meeting: the film gives the live state back, and the sound alone gives the live turns back."""
+    os.environ.update({key: env[key] for key in ("MEETING_HOME", "MEETING_GH", "MEETING_GH_REPO")})
+    from meeting_bot.assistant import assist as assistant
+
+    film = assistant.open_run(meeting_dir, effects=False).snapshot()
+    check(live_state is not None and view(film["entries"]) == view(live_state["entries"]),
+          "film : le journal seul redonne l'état final du direct", failures)  # fmt: skip
+
+    print("Retraitement depuis le son…")
+    run(*meeting, "reprocess", meeting_dir, "--from", "transcription", env=env)
+    replay_dir = meeting_dir / "replays" / "base-transcription"
+    again = [json.loads(line) for line in (replay_dir / "journal.jsonl").read_text().splitlines()]
+    said = lambda events: [(e["turn"]["speaker"], e["turn"]["text"]) for e in events if e["type"] == "turn"]
+    check(said(again) == said(journal), f"retraitement : mêmes tours qu'en direct ({len(said(again))} contre {len(said(journal))})", failures)
+    report = (replay_dir / "rapport.md").read_text()
+    check("Délai entre une phrase" in report and "Vitesse d'écoute soutenable" in report, "retraitement : rapport de retard produit", failures)
+    run(*meeting, "evaluate", meeting_dir, "base", env=env)
+    evaluation = (meeting_dir / "replays" / "base-analyse" / "evaluation.md").read_text()
+    check("Entrées validées par la personne retrouvées" in evaluation, "retraitement : évaluation contre les clics produite", failures)
+    print(evaluation.split("##")[0].strip())
+
+
 def main():
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
@@ -151,13 +178,14 @@ def main():
     ]
     for player in players:
         player.wait()
-    failures, drafted_id = [], None
+    failures, drafted_id, live_state = [], None, None
     try:
         try:
             drafted_id = review_in_dashboard(failures)
         except Exception as error:  # the capture must be stopped whatever the dashboard did
             check(False, f"tableau de bord : {error!r}", failures)
         run(*meeting, "stop", env=env)
+        live_state = Board().call("/api/state")  # the assistant stays up after the meeting: its last word on the state
     finally:
         assistant = WORK / "meetings" / ".assistant.json"
         if assistant.exists():
@@ -174,8 +202,8 @@ def main():
     check(draft.is_file() and draft.read_text().startswith("# "), "le brouillon d'issue est dans propositions/", failures)
     entries = (meeting_dir / "entrees.md").read_text() if (meeting_dir / "entrees.md").is_file() else ""
     # the order is said twice in the meeting: the loopback device garbles some of what goes through it
-    orders = meeting_dir / "assistant" / "commands.jsonl"
-    done = [json.loads(line)["done"] for line in orders.read_text().splitlines()] if orders.is_file() else []
+    journal = [json.loads(line) for line in (meeting_dir / "assistant" / "journal.jsonl").read_text().splitlines()]
+    done = [event["done"] for event in journal if event["type"] == "understood"]
     check(any("validée" in result for result in done), f"voix : un ordre dicté pendant la réunion a été exécuté ({done})", failures)
     validated = entries.split("## Validées")[-1].split("## Non relues")[0]
     check("- Action" in validated, "entrees.md : l'action validée est transmise au compte rendu", failures)
@@ -193,7 +221,8 @@ def main():
         check(section in notes, f"notes.md : section {section}", failures)
     check("## Moi" in actions and "- [ ]" in actions, "actions.md : cases à cocher sous « Moi »", failures)
     check(plain("statistiques") in plain(actions.split("## Les autres")[0]), "actions.md : les statistiques sont à moi", failures)
-    check(any((meeting_dir / "audio").glob("*/*.wav")), "l'audio est conservé après transcription", failures)
+    check(any((meeting_dir / "audio").glob("*/*.flac")), "le son est conservé après la réunion, compressé", failures)
+    replay_from_sound(meeting, env, meeting_dir, journal, live_state, failures)
 
     print(f"\nDossier : {meeting_dir}")
     sys.exit(f"{len(failures)} vérification(s) en échec" if failures else 0)

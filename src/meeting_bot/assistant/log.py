@@ -70,9 +70,11 @@ def ollama_chat(model, think, system, user, schema):
 class ModelCalls:
     """Every model call is an event. While a log is being replayed, calls are answered from it and nothing else."""
 
-    def __init__(self, emit, recorded=(), chat=ollama_chat):
+    def __init__(self, emit, recorded=(), chat=ollama_chat, borrowed=()):
         self.emit, self.chat, self.strict = emit, chat, False
-        self.known = {event["key"]: event for event in recorded}
+        self.known = {event["key"]: event for event in [*borrowed, *recorded]}
+        self.logged = {event["key"] for event in recorded}  # borrowed from another log: copied here when first used
+        self.forced = None  # while a log is replayed: the recorded call that answers the next question, whatever it is
 
     def call(self, node, setting, user, schema, prompt=None):
         """The model's parsed answer, the seconds it took when first asked, and the number of its event."""
@@ -80,15 +82,24 @@ class ModelCalls:
         system = setting.prompt_text(prompt)
         identity = [node, setting.model, prompt, setting.think, system, user, schema]
         key = hashlib.sha256(json.dumps(identity, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        if self.strict:
+            # the log's order is the truth: the prompt files or the glossary may have changed since
+            event, self.forced = self.forced, None
+            if event is None or event["node"] != node:
+                raise Missing(f"No recorded call for node {node} at this point of the log.")
+            return json.loads(event["output"]), event["seconds"], event.get("n")
         event = self.known.get(key)
+        if event is not None and key not in self.logged:
+            copy = {name: event[name] for name in ("key", "node", "model", "prompt", "input", "output", "seconds")}
+            event = self.known[key] = self.emit("model_call", borrowed=True, **copy) or event
+            self.logged.add(key)
         if event is None:
-            if self.strict:
-                raise Missing(f"No recorded call for node {node} with this input.")
             started = time.monotonic()
             output = self.chat(setting.model, setting.think, system, user, schema)
             json.loads(output)  # an unparsable answer must fail before it is recorded
             call = dict(key=key, node=node, model=setting.model, prompt=prompt, input=user, output=output, seconds=time.monotonic() - started)
             event = self.known[key] = self.emit("model_call", **call) or call
+            self.logged.add(key)
         return json.loads(event["output"]), event["seconds"], event.get("n")
 
 

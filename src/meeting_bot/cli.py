@@ -121,7 +121,7 @@ def replay_meeting(meeting_dir, setting_name, stage, film):
     stage = stage or "analyse"
     header = {"source": str(stages.source_log(meeting_dir)), "from": stage, "name": meeting_dir.name}
     source = stages.read_events(stages.source_log(meeting_dir))
-    header["reconstructed"] = bool(source and source[0].get("reconstructed"))
+    header["reconstructed"] = stage == "analyse" and bool(source and source[0].get("reconstructed"))
     run = assistant.wire(Run(stages.reprocess_dir(meeting_dir, setting, stage), setting, simulated=True, header=header), meeting_dir / "replays")
     print(f"Tableau de bord : {assistant.serve(run, meeting_dir.name, 'rejeu', meeting_dir)}\nCtrl+C pour arrêter.", flush=True)
 
@@ -137,7 +137,8 @@ def replay_meeting(meeting_dir, setting_name, stage, film):
         except Exception as error:
             run.info["error"] = f"Le retraitement s'est arrêté : {error}"
 
-    threading.Thread(target=background, daemon=True).start()
+    if not run.info.get("finished"):  # already computed once: only to be looked at
+        threading.Thread(target=background, daemon=True).start()
     stay_up()
 
 

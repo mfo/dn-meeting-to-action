@@ -4,7 +4,9 @@ Sound → utterances → turns → chunks → operations → state. Each stage o
 clock on the wall, so that replaying the same sound at full speed gives the same turns and the same chunks.
 """
 import json
+import queue
 import statistics
+import threading
 
 from .. import config, live
 from . import events, graphs
@@ -115,30 +117,55 @@ def process_turns(run, turns, clicks=None):
         if clicks:
             clicks.until(step["ready"])
 
+    for turn in turns[len(run.turn_list) :]:  # the transcript exists already: all of it is there at once
+        run.cursor = turn.end
+        run.heard(vars(turn))
+    run.cursor = None
+    run.info["transcribed_until"] = turns[-1].end if turns else 0.0
     feeder = Feeder(run, chunk, run.command)
     for turn in turns:
-        run.info["transcribed_until"] = turn.end
         feeder.turn(turn)
     feeder.flush()
     finish(run, clicks)
 
 
 def process_audio(run, meeting_dir, model, clicks=None):
-    """Transcribe the kept sound segment by segment, through the code the live meeting uses."""
-    def chunk(c):
-        step = run.feed(c)
-        if clicks:
-            clicks.until(step["ready"])
+    """Transcribe the kept sound segment by segment, through the code the live meeting uses.
 
-    pipeline = Pipeline(run, chunk, run.command)
+    The transcription runs ahead; the analysis follows in its own thread, one chunk after the other.
+    """
+    items, failure = queue.Queue(), []
+
+    def analyse():
+        while True:
+            kind, *args = items.get()
+            try:
+                if kind == "chunk":
+                    step = run.feed(*args)
+                    if clicks:
+                        clicks.until(step["ready"])
+                elif kind == "order":
+                    run.command(*args)
+            except Exception as error:
+                failure.append(error)
+            finally:
+                items.task_done()
+
+    threading.Thread(target=analyse, daemon=True).start()
+    pipeline = Pipeline(run, lambda chunk: items.put(("chunk", chunk)), lambda order, at: items.put(("order", order, at)))
     live.follow(meeting_dir, model, lambda: False, pipeline.utterance, poll_seconds=0, tick=lambda tracks: pipeline.frontier(track_frontier(tracks)))
     pipeline.finish()
+    items.join()
+    if failure:
+        raise failure[0]
     finish(run, clicks)
 
 
 def finish(run, clicks):
     if clicks:
         clicks.until(float("inf"))
+    if not run.info.get("finished"):
+        run.emit("meeting", done=True)  # a later viewing knows there is nothing left to compute
     run.info["finished"] = True
 
 
@@ -170,7 +197,7 @@ def reprocess_dir(meeting_dir, setting, stage):
 def reprocess(meeting_dir, setting, stage="analyse", model=None, **run_options):
     """Recompute from a stage down, in a log of its own. `analyse` reuses the recorded turns; `transcription` goes back to the sound."""
     source = read_events(source_log(meeting_dir))
-    header = {"source": str(source_log(meeting_dir)), "from": stage, "name": meeting_dir.name, "reconstructed": bool(source and source[0].get("reconstructed"))}
+    header = {"source": str(source_log(meeting_dir)), "from": stage, "name": meeting_dir.name, "reconstructed": stage == "analyse" and bool(source and source[0].get("reconstructed"))}
     run = Run(reprocess_dir(meeting_dir, setting, stage), setting, simulated=True, header=header, **run_options)
     clicks = Clicks(run, source)
     if stage == "transcription":

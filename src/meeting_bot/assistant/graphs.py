@@ -21,6 +21,7 @@ SAME_ENTRY_RATIO = 0.82
 SAME_TEXT_RATIO = 0.9  # a rewording this close does not change the substance
 FOUND_QUOTE_RATIO = 0.6
 EARLIER_ENTRIES_IN_PROMPT = 30
+SUMMARY_CHARS = 2500
 MIN_CHAPTER_SECONDS = 180  # a chapter this young is not cut: better too long than a subject split in two
 
 
@@ -152,7 +153,8 @@ def analysis_input(state, glossary):
     return "\n\n".join([
         f"## Vocabulaire de l'équipe\n\n{glossary or 'Aucun.'}",
         f"## Sujet en cours\n\n{current['title'] if current else 'La réunion commence.'}",
-        f"## Résumé de la réunion jusqu'ici\n\n{state.get('summary') or 'Rien encore.'}",
+        # the model lets its summary grow well past what it is asked: only its most recent part is given back
+        f"## Résumé de la réunion jusqu'ici\n\n{(state.get('summary') or 'Rien encore.')[-SUMMARY_CHARS:]}",
         "## Entrées que tu peux préciser, fermer, fusionner ou retirer\n\n"
         + ("\n".join(line(**entry) + (" (relue : toute précision sera proposée)" if entry["frozen"] else "") for entry in within) or "Aucune."),
         "## Déjà relevé plus tôt, à ne pas répéter\n\n" + ("\n".join(f"- {e['type']} · {e['text']}" for e in earlier) or "Rien."),

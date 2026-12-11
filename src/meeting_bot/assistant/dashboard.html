@@ -287,6 +287,7 @@ function renderThread(state) {
     }),
     Object.assign(h("div", { class: "head" }), { style: `left:${Math.min(100, position / total * 100)}%` }));
 }
+const raw_sound = state => state.has_sound ? "Le son et le transcript sont déjà là," : "Le transcript est déjà là,";
 function renderProcessing(state) {
   const total = duration(state), place = (node, from, to) => { node.style.left = `${Math.min(100, from / total * 100)}%`; node.style.width = `${Math.max(0.3, Math.min(100, (to - from) / total * 100))}%`; return node; };
   const heard = state.info.transcribed_until ?? state.duration ?? 0;
@@ -304,7 +305,7 @@ function renderProcessing(state) {
     + (failed.length ? ` · ${failed.length} en échec` : "") + ". Cliquez un morceau pour voir l'appel au modèle.";
   const notice = $("not-analysed"), behind = !isLive() && ui.cursor > analysed + 1 && !state.info.finished;
   notice.hidden = !behind;
-  if (behind) notice.textContent = `L'analyse n'est pas encore arrivée ici : elle en est à ${stamp(analysed)}. Le son et le transcript sont déjà là, les entrées arriveront.`;
+  if (behind) notice.textContent = `L'analyse n'est pas encore arrivée ici : elle en est à ${stamp(analysed)}. ${raw_sound(state)} les entrées arriveront.`;
 }
 function selectEntry(state, id) {
   const item = state.entries.find(i => i.entry.id === id);
@@ -379,7 +380,7 @@ function renderChapter(state) {
           !first && h("button", { class: "quiet", on: { click: () => edit({ kind: "fusionner_chapitre", chapter: chapter.id }, head) } }, "Fusionner avec le précédent"),
           h("button", { class: "quiet", on: { click: () => edit({ kind: "couper_chapitre", at: ui.focusAt ?? (isLive() ? (state.info.position ?? duration(state)) : ui.cursor), title: "" }, head) } },
             ui.focusAt != null ? `Nouveau sujet à ${stamp(ui.focusAt)}` : "Nouveau sujet maintenant")),
-        chapter.end == null && state.summary && h("p", { class: "small muted" }, state.summary));
+        chapter.end == null && state.summary && h("details", {}, h("summary", {}, "Résumé de la réunion jusqu'ici"), h("p", { class: "small muted" }, state.summary)));
     }
   }
   const inside = state.entries.filter(item => item.entry.chapter === id);
@@ -593,7 +594,7 @@ async function refresh() {
     if (!ui.raw) loadEvents({ type: $("event-type").value }).catch(() => {});
     if (state.turn_count < ui.turns.length) ui.turns = [];
     ui.turns.push(...state.turns);
-    render(ui.raw);
+    render(state);
   } catch (error) { $("analysis").textContent = `Tableau de bord déconnecté : ${error.message}`; $("analysis").className = "small right error"; }
 }
 $("more").addEventListener("click", () => { ui.shown += 12; renderTurns(ui.state); });

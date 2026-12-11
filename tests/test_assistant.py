@@ -202,6 +202,17 @@ def test_the_state_is_rebuilt_from_the_log_alone_without_model_or_effect(tmp_pat
     assert len(world.published) == 1  # reopening did not publish again
 
 
+def test_a_log_is_rebuilt_even_after_the_glossary_and_the_prompts_changed(tmp_path, monkeypatch):
+    monkeypatch.setattr("meeting_bot.config.GLOSSARY", tmp_path / "glossaire.md")
+    (tmp_path / "glossaire.md").write_text("- GraphQL\n")
+    first = run_with(tmp_path / "run", CREATE, {"commande": "valider", "entree": "1", "texte": ""})
+    first.feed(FIRST), first.command("valide la une", at=8)
+    expected = first.snapshot()["entries"]
+
+    (tmp_path / "glossaire.md").write_text("- GraphQL\n- bigint\n")  # the model's input would not be the same today
+    assert Run(tmp_path / "run", SETTING, chat=Forbidden()).snapshot()["entries"] == expected
+
+
 def test_no_replay_can_publish_whatever_its_log_says(tmp_path):
     published = []
     forged = run_with(tmp_path, CREATE, effects=True, draft=lambda *a: "# Brouillon", publish=lambda *a: published.append(a) or "url", is_private=lambda repo: True)
