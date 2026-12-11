@@ -117,21 +117,24 @@ def follow_capture(state):
     live.run(meeting_dir, state["name"], started_at, running, heard=pipeline.utterance, tick=tick)
     pipeline.finish()
     items.join()
+    run.emit("meeting", done=True)  # `meeting stop` waits for this line before writing the notes
     run.info.update(finished=True, alerts=[])
-    (run.directory / "finished").write_text("")
     return run
 
 
 def wait_finished(meeting_dir, timeout=600):
     """Called by `meeting stop`: let the assistant analyse the end of the meeting before the notes are written."""
-    marker = meeting_dir / RUN_DIR / "finished"
     state = json.loads(STATE.read_text()) if STATE.exists() else None
     if not state or state["dir"] != str(meeting_dir):
         return False
+
+    def done():
+        return any(event["type"] == "meeting" and event.get("done") for event in process.read_events(process.source_log(meeting_dir))[-5:])
+
     deadline = time.time() + timeout
-    while not marker.exists() and capture.alive(state["pid"], "meeting") and time.time() < deadline:
+    while not done() and capture.alive(state["pid"], "meeting") and time.time() < deadline:
         time.sleep(1)
-    return marker.exists()
+    return done()
 
 
 def write_entries(meeting_dir):

@@ -282,8 +282,8 @@ journal se relit même si le glossaire ou un prompt a changé depuis.
 Son → prises de parole → tours → morceaux → opérations → état. Le direct et tout retraitement
 passent par le même code (`process.py`), qui ne regarde que le temps de la réunion, jamais
 l'horloge : retranscrire le même son à pleine vitesse redonne les mêmes tours et les mêmes
-morceaux. L'en-tête d'un journal note ce dont il dépend : modèle de transcription, réglage du
-graphe, prompt, modèle, étage de départ et journal d'origine.
+morceaux. L'en-tête d'un journal note ce dont il dépend : modèle de transcription, empreinte du
+glossaire, réglage du graphe, prompt, modèle, étage de départ et journal d'origine.
 
 ```sh
 meeting reprocess ~/meetings/2026-12-10-point-hebdo                      # depuis les tours déjà transcrits

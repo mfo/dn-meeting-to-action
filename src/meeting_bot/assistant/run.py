@@ -3,6 +3,7 @@
 Every change goes through an event: it is written to the log, then applied. Opening a run replays its
 log through the same code, with the model and the effects answered from the log: nothing else is stored.
 """
+import hashlib
 import threading
 import time
 from dataclasses import dataclass
@@ -70,7 +71,9 @@ class Run:
         self.entries = graphs.build_entry_graph(self.deps, checkpointer)
         if not self.log.events:
             self.recording = True
-            self.emit("meeting", 0.0, setting=setting.name, prompt=setting.prompt, model=setting.model, asr=config.ASR_MODEL, **(header or {}))
+            # what this log depends on: change one of these and it is another log
+            depends = dict(setting=setting.name, prompt=setting.prompt, model=setting.model, asr=config.ASR_MODEL, glossary=hashlib.sha1(glossary.encode()).hexdigest()[:12])
+            self.emit("meeting", 0.0, **depends, **(header or {}))
             self.recording = False
         self.rebuild()
         self.recording = True
