@@ -11,12 +11,16 @@
     --bg: #f4f6f8; --panel: #ffffff; --ink: #16202a; --muted: #5b6673; --line: #d8dee4; --soft: #e9edf1;
     --accent: #0b6e6e; --on-accent: #ffffff; --done: #e6f1f0; --warn: #8a4a00; --danger: #b3261e; --mark: #fff4d6;
     --decision: #0b6e6e; --action: #d9730d; --question: #5b3fa8; --ticket: #16202a;
+    --sub: #c9dde0; --sub-in: #9cc8c6; --me: #2f8f8c; --others: #6b7682; --chapter: #e4e9ee;
+    --band: #16202a; --band-ink: #ffffff; --band-muted: #aab6c2; --band-box: #24303c; --live: #e5484d;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #12171c; --panel: #1b2229; --ink: #e8edf1; --muted: #9aa7b3; --line: #33404b; --soft: #26303a;
       --accent: #5fc4c0; --on-accent: #0c1418; --done: #17302f; --warn: #f2b866; --danger: #f28b82; --mark: #3a3214;
       --decision: #5fc4c0; --action: #f0a055; --question: #b6a2f2; --ticket: #e8edf1;
+      --sub: #263a3d; --sub-in: #2f5b59; --me: #5fc4c0; --others: #7d8995; --chapter: #26303a;
+      --band: #0b1015; --band-box: #1b2229;
     }
   }
   * { box-sizing: border-box; }
@@ -30,56 +34,104 @@
   .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
   .col { display: flex; flex-direction: column; gap: 10px; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; }
-  .pill { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 3px 11px; font-size: .82rem; white-space: nowrap; }
-  .pill.strong { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .pill { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 999px; padding: 3px 11px; font-size: .82rem; white-space: nowrap; }
   .muted { color: var(--muted); } .small { font-size: .82rem; } .right { margin-left: auto; }
   .alert { background: var(--panel); border: 2px solid var(--danger); color: var(--danger); border-radius: 10px; padding: 10px 16px; font-weight: 600; }
   .heard { background: var(--mark); border-radius: 10px; padding: 10px 16px; }
   button { font: inherit; min-height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  button.primary, button[aria-pressed=true].toggle { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
   button.link { min-height: 0; border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; }
-  button.quiet { min-height: 30px; padding: 0 10px; font-size: .82rem; }
+  button.quiet { min-height: 30px; padding: 0 10px; font-size: .82rem; white-space: nowrap; }
   button:disabled { opacity: .5; cursor: default; }
-  button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   input[type=text], textarea, select { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; min-width: 0; }
   input[type=text] { flex: 1 1 12rem; }
   textarea { width: 100%; resize: vertical; }
   textarea.draft { min-height: 13rem; font: .85rem ui-monospace, monospace; }
   textarea.proposal { font-weight: 600; }
-  #chapters { display: flex; gap: 4px; overflow-x: auto; }
-  #chapters button { flex-basis: 0; min-width: 120px; min-height: 62px; text-align: left; padding: 8px 10px; background: var(--bg); display: flex; flex-direction: column; gap: 1px; }
-  #chapters button[aria-pressed=true] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
-  #chapters button[aria-pressed=true] .muted { color: var(--soft); }
-  #track { position: relative; height: 34px; }
-  #track .rail { position: absolute; left: 0; right: 0; top: 13px; height: 8px; background: var(--soft); border-radius: 4px; }
-  #track .played { position: absolute; left: 0; top: 13px; height: 8px; background: var(--accent); opacity: .45; border-radius: 4px; }
-  #track .head { position: absolute; top: 4px; width: 2px; height: 26px; background: var(--ink); }
-  .mark { position: absolute; top: 9px; width: 16px; height: 16px; margin-left: -8px; min-height: 0; padding: 0; border: 0; background: var(--ticket); transform: rotate(45deg); border-radius: 0; }
-  .mark.decision { background: var(--decision); transform: none; }
-  .mark.action { background: var(--action); transform: none; border-radius: 50%; }
-  .mark.question { background: var(--panel); border: 4px solid var(--question); transform: none; border-radius: 50%; }
-  .mark.gone { opacity: .3; }
-  .lane { position: relative; height: 12px; background: var(--soft); border-radius: 3px; }
-  .lane > * { position: absolute; top: 0; height: 12px; min-height: 0; padding: 0; border: 0; border-radius: 2px; }
-  .lane .heard { background: var(--muted); opacity: .55; padding: 0; }
-  .lane .step { background: var(--accent); border-right: 2px solid var(--panel); cursor: pointer; }
-  .lane .step.empty { opacity: .45; }
-  .lane .working { background: var(--action); }
-  .lane .failed { background: var(--danger); }
+
+  /* the band: what is happening now, always in sight */
+  #band { position: sticky; top: 0; z-index: 10; padding: 16px 24px; display: flex; flex-direction: column; gap: 10px; }
+  #band.live { background: var(--band); color: var(--band-ink); }
+  #band.replay { background: var(--panel); border-bottom: 1px solid var(--line); padding: 12px 24px; }
+  .band-live { display: flex; gap: 24px; align-items: flex-start; }
+  .band-text { flex: 1 1 auto; min-width: 0; gap: 6px; }
+  .live-pill { background: var(--live); color: #fff; font-weight: 700; border-radius: 999px; padding: 3px 12px; font-size: .9rem; white-space: nowrap; }
+  .live-pill.over { background: var(--band-box); }
+  .crumb { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; font-size: .9rem; }
+  .crumb.one-line { flex-wrap: nowrap; min-width: 0; overflow: hidden; }
+  .crumb.one-line > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 1; }
+  .crumb > * + *::before { content: "›"; margin-right: 8px; opacity: .6; font-weight: 400; }
+  #band.live .crumb { color: var(--band-muted); } #band.live .crumb strong { color: var(--band-ink); }
+  .who-now { font-size: .85rem; color: var(--band-muted); font-weight: 600; }
+  .sentence { font-size: 1.55rem; line-height: 1.3; font-weight: 650; max-width: 52rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  #band.live .pill { background: none; border-color: #3d4a57; color: var(--band-ink); }
+  .ai { flex: 0 0 360px; background: var(--band-box); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; font-size: .9rem; }
+  .ai h2 { font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--band-muted); }
+  .ai .working { color: #f0a055; } .ai .error { color: #f28b82; }
+  .ai .last { border-top: 1px solid #3d4a57; padding-top: 8px; margin-top: 2px; }
+  .ai button.link { color: #7fd6d2; }
+  button.play { width: 44px; height: 44px; min-height: 0; padding: 0; border-radius: 50%; background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-size: 1rem; }
+  .time { font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }
   #seek { width: 100%; }
-  #event-list { margin: 0; padding: 0; list-style: none; flex: 1 1 320px; max-height: 340px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; }
-  #event-list button { width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; min-height: 0; padding: 5px 9px; font-size: .82rem; background: none; }
-  #event-list button[aria-pressed=true] { background: var(--mark); }
-  #event-detail { flex: 2 1 420px; min-width: 0; }
-  pre { margin: 0; padding: 9px 11px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font: .8rem/1.4 ui-monospace, monospace; white-space: pre-wrap; word-break: break-word; max-height: 300px; overflow-y: auto; }
+
+  /* the thread: one time axis for every row */
+  .frise { display: grid; grid-template-columns: 140px minmax(0, 1fr); column-gap: 12px; row-gap: 6px; align-items: center; }
+  .frise .lab { font-size: .82rem; color: var(--muted); line-height: 1.2; }
+  .trk { position: relative; }
+  .trk > * { position: absolute; }
+  .trk.axis { height: 20px; }
+  .trk.axis span { font-size: .75rem; color: var(--muted); transform: translateX(-50%); top: 2px; white-space: nowrap; }
+  .trk.axis span:first-child { transform: none; }
+  .trk.chapters { height: 52px; }
+  .trk.subs { height: 26px; }
+  .trk.speech { height: 22px; border-bottom: 1px solid var(--line); }
+  .trk.entries { height: 24px; }
+  .trk.ai-lane { height: 10px; background: var(--soft); border-radius: 5px; }
+  .chap { top: 0; height: 52px; min-height: 0; padding: 6px 9px; border-radius: 7px; border: 0; background: var(--chapter); text-align: left; display: flex; flex-direction: column; overflow: hidden; }
+  .chap span { font-size: .75rem; color: var(--muted); white-space: nowrap; }
+  .chap strong, .sub, .pills button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chap strong { font-size: .88rem; display: block; max-width: 100%; }
+  .chap[aria-pressed=true] { background: var(--ink); color: var(--panel); } .chap[aria-pressed=true] span { color: var(--soft); }
+  .sub { top: 0; height: 26px; min-height: 0; padding: 0 5px; border: 0; border-radius: 4px; background: var(--sub); font-size: .72rem; font-weight: 600; text-align: left; color: var(--ink); }
+  .sub.in { background: var(--sub-in); }
+  .sub[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
+  .sub.working { background: repeating-linear-gradient(135deg, #fde3c4 0 5px, #f8cf9d 5px 10px); color: #8a4a00; padding: 0 4px; line-height: 26px; overflow: hidden; }
+  .bar { bottom: 0; }
+  .bar.me { background: var(--me); } .bar.others { background: var(--others); }
+  .mark { top: 4px; width: 16px; height: 16px; margin-left: -8px; min-height: 0; padding: 0; border: 0; background: var(--ticket); transform: rotate(45deg); border-radius: 0; }
+  .mark.decision { background: var(--decision); transform: none; border-radius: 2px; }
+  .mark.action { background: var(--action); transform: none; border-radius: 50%; }
+  .mark.question { background: var(--panel); border: 3px solid var(--question); transform: none; border-radius: 50%; }
+  .mark.gone { opacity: .3; }
+  .mark[aria-pressed=true] { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .ai-lane > * { top: 0; height: 10px; border-radius: 5px; }
+  .ai-lane .heard { background: var(--line); padding: 0; }
+  .ai-lane .step { background: var(--accent); cursor: pointer; }
+  .ai-lane .step.empty { opacity: .55; }
+  .ai-lane .working { background: var(--action); }
+  .ai-lane .failed { background: var(--danger); }
+  .overlay { grid-column: 2; grid-row: 1 / 8; align-self: stretch; position: relative; pointer-events: none; }
+  .overlay .cut { position: absolute; top: 20px; bottom: 0; border-left: 1px dashed var(--muted); opacity: .6; }
+  .overlay .now { position: absolute; top: 20px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--ink); }
+  .overlay .now span { position: absolute; top: -22px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--panel); border-radius: 6px; padding: 1px 7px; font-size: .72rem; font-weight: 700; white-space: nowrap; }
+  .legend { display: flex; gap: 14px; align-items: center; font-size: .82rem; }
+  .legend .mark { position: relative; top: 0; margin: 0 6px 0 0; display: inline-block; vertical-align: -3px; width: 12px; height: 12px; }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-top: 1px solid var(--line); padding-top: 12px; }
+  .pills button { min-height: 32px; border-radius: 999px; font-size: .85rem; max-width: 22rem; }
+  .pills button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .pills .working { border: 1px dashed var(--action); color: var(--warn); border-radius: 999px; padding: 5px 12px; font-size: .85rem; }
+
   #layout { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
   #now { flex: 1 1 340px; min-width: 0; }
-  #work { flex: 2 1 520px; min-width: 0; }
-  .turn { padding: 4px 8px; border-radius: 6px; }
-  .turn .who { font-size: .78rem; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+  #work { flex: 1.4 1 480px; min-width: 0; }
+  .turn { padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .turn:last-child { border-bottom: 0; }
+  .turn .who { font-size: .8rem; color: var(--muted); display: flex; gap: 8px; align-items: center; font-weight: 600; }
   .turn.me .who span:first-child { color: var(--accent); }
   .turn.flash { background: var(--mark); }
-  .turn:last-of-type .said { font-size: 1.08rem; font-weight: 500; }
+  .turn:first-child .said { font-size: 1.05rem; }
+  .turn.past .said { color: var(--muted); }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
   .card.pending { border: 2px solid var(--ink); }
   .card.done { background: var(--done); }
@@ -94,60 +146,70 @@
   .passage span { flex: 1; min-width: 0; }
   .error { color: var(--danger); font-size: .88rem; }
   .ok { color: var(--accent); font-weight: 600; }
+  #suspended { background: var(--mark); border-color: transparent; }
+  .outcomes { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }
   details summary { cursor: pointer; color: var(--muted); font-size: .88rem; }
   img.capture { max-width: 100%; border: 1px solid var(--line); border-radius: 6px; }
   a { color: var(--accent); }
+  #event-list { margin: 0; padding: 0; list-style: none; flex: 1 1 320px; max-height: 340px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; }
+  #event-list button { width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; min-height: 0; padding: 5px 9px; font-size: .82rem; background: none; }
+  #event-list button[aria-pressed=true] { background: var(--mark); }
+  #event-detail { flex: 2 1 420px; min-width: 0; }
+  pre { margin: 0; padding: 9px 11px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font: .8rem/1.4 ui-monospace, monospace; white-space: pre-wrap; word-break: break-word; max-height: 300px; overflow-y: auto; }
+  @media (max-width: 900px) { .band-live { flex-direction: column; } .ai { flex-basis: auto; width: 100%; } .frise { grid-template-columns: 90px minmax(0, 1fr); } }
 </style>
 </head>
 <body>
-<main>
-  <header class="row">
-    <h1 id="title">Réunion</h1>
-    <span class="pill strong" id="mode"></span>
-    <span class="pill" id="position"></span>
-    <span class="row small" id="audio"></span>
-    <span class="small right" id="analysis"></span>
-    <span class="pill" id="pending-count" aria-live="polite"></span>
-  </header>
+<header id="band" class="live">
+  <div class="band-live" id="band-live">
+    <div class="band-text col">
+      <div class="row" style="flex-wrap: nowrap"><span class="live-pill" id="live-pill"></span><nav class="crumb one-line" id="crumb" aria-label="Sujet en cours"></nav></div>
+      <p class="who-now" id="who-now"></p>
+      <p class="sentence" id="sentence"></p>
+      <div class="row"><span class="row small" id="audio"></span><span class="pill" id="pending-count" aria-live="polite"></span></div>
+    </div>
+    <aside class="ai" id="ai" aria-label="Où en est l'IA"></aside>
+  </div>
+  <div class="col" id="band-replay" hidden>
+    <div class="row">
+      <h1 id="title">Réunion</h1>
+      <span class="pill" id="mode"></span>
+      <span class="small muted" id="status"></span>
+      <span class="row right"><span class="small muted">Affichage</span>
+        <button class="toggle" id="view-exploration" title="Tout ce qui est traité">Exploration</button>
+        <button class="toggle" id="view-direct" title="Ce qui était visible à cet instant de la réunion">Comme en direct</button></span>
+    </div>
+    <div class="row" style="flex-wrap: nowrap">
+      <button class="play" id="pause" aria-label="Lire">▶</button>
+      <span style="white-space: nowrap"><span class="time" id="cursor-time"></span> <span class="muted" id="total-time"></span></span>
+      <nav class="crumb one-line" id="crumb-replay" aria-label="Sujet au curseur"></nav>
+      <span class="row right" style="flex-wrap: nowrap"><button class="quiet" id="previous">Entrée précédente</button><button class="quiet" id="next">Entrée suivante</button>
+        <span class="small muted">Vitesse</span><span class="row" id="speeds" style="flex-wrap: nowrap; gap: 4px"></span></span>
+    </div>
+    <input type="range" id="seek" min="0" max="1" step="1" value="0" aria-label="Position dans la réunion">
+    <audio id="sound" preload="metadata"></audio>
+  </div>
   <div id="alerts" class="col" aria-live="assertive"></div>
   <div id="voice" aria-live="polite"></div>
-  <p class="panel small" id="intro" hidden>Ceci est le <strong>rejeu</strong> d'une réunion passée : son transcript est relu en accéléré, comme si elle se déroulait maintenant. Vous pouvez valider, corriger et préparer des brouillons ; aucune issue n'est créée et le compte rendu de la réunion n'est pas modifié.</p>
-
-  <section class="panel col" aria-label="Fil de la réunion">
+</header>
+<main>
+  <section class="panel col" aria-labelledby="thread-title">
     <div class="row">
-      <h2>Fil de la réunion</h2>
-      <span class="small muted">Un chapitre par sujet, un repère par chose relevée.</span>
-      <span class="row small right" id="legend"></span>
+      <h2 id="thread-title">Fil de la réunion</h2>
+      <span class="small muted" id="thread-hint"></span>
+      <span class="legend right" id="legend"></span>
     </div>
-    <div id="chapters"></div>
-    <div id="track"></div>
-    <div class="col" id="processing-box">
-      <div class="lane" id="lane-heard" aria-hidden="true"></div>
-      <div class="lane" id="lane-analysed"></div>
-      <p class="small muted" id="processing-text"></p>
-    </div>
-    <div class="col" id="replay" hidden>
-      <input type="range" id="seek" min="0" max="1" step="1" value="0" aria-label="Position dans la réunion">
-      <div class="row">
-        <button id="pause" class="primary">Lire</button>
-        <button id="previous">Entrée précédente</button>
-        <button id="next">Entrée suivante</button>
-        <label class="small" for="speed">Vitesse</label>
-        <select id="speed"><option value="0.5">×0,5</option><option value="1" selected>×1</option><option value="1.5">×1,5</option><option value="2">×2</option><option value="4">×4</option><option value="8">×8</option><option value="16">×16</option></select>
-        <label class="small" for="view">Affichage</label>
-        <select id="view"><option value="exploration">Exploration : tout ce qui est traité</option><option value="direct">Comme en direct : ce qui était visible à cet instant</option></select>
-        <span class="small muted" id="sound-state"></span>
-      </div>
-      <p class="alert" id="not-analysed" hidden></p>
-      <audio id="sound" preload="metadata"></audio>
-    </div>
+    <div class="frise" id="frise"></div>
+    <div class="pills" id="pills"></div>
+    <p class="small muted" id="processing-text" hidden></p>
+    <p class="alert" id="not-analysed" hidden></p>
   </section>
 
   <div id="layout">
-    <section id="now" class="panel col" aria-label="En ce moment">
-      <div class="row"><h2>En ce moment</h2><button class="quiet right" id="follow" hidden>Revenir au direct</button></div>
-      <div id="turns" class="col"></div>
-      <div class="row"><button id="more">Afficher 12 phrases de plus</button><button id="less" hidden>Réduire</button></div>
+    <section id="now" class="panel col" aria-labelledby="now-title">
+      <div class="row"><h2 id="now-title">En ce moment</h2><span class="small muted" id="now-hint"></span><button class="quiet right" id="follow" hidden>Revenir au direct</button></div>
+      <div id="turns" class="col" style="gap: 0"></div>
+      <div class="row" id="now-actions"></div>
       <form id="order" class="row">
         <label class="small muted" for="order-text" id="order-label">Donner un ordre</label>
         <input type="text" id="order-text" placeholder="valide le ticket 1">
@@ -157,7 +219,9 @@
 
     <section id="work" class="col" aria-label="Chapitre">
       <div class="panel col" id="chapter-head"></div>
+      <div class="panel col" id="understood" hidden></div>
       <div class="panel col" id="suspended" hidden></div>
+      <h2 id="cards-title"></h2>
       <div id="cards" class="col"></div>
       <details id="gone"><summary>Écartées, fusionnées ou retirées dans ce chapitre</summary><div class="col small"></div></details>
       <div class="panel col" id="references" hidden></div>
@@ -183,17 +247,65 @@
     </div>
     <div class="row" style="align-items: flex-start">
       <ol id="event-list"></ol>
-      <div id="event-detail" class="col"><p class="muted small">Cliquez un événement, un morceau de la piste d'analyse ou « Lignée » sur une entrée.</p></div>
+      <div id="event-detail" class="col"><p class="muted small">Cliquez un événement, un morceau de la ligne « Analyse de l'IA » ou « Lignée » sur une entrée.</p></div>
     </div>
   </section>
 </main>
 <script>
 const TOKEN = "__TOKEN__";
 const TYPES = { decision: "Décision", action: "Action", question: "Question", ticket: "Ticket" };
-const ui = { turns: [], shown: 4, chapter: null, entry: null, focusAt: null, state: null, raw: null,
+const OPS = { creer: "création", preciser: "précision", fermer: "fermeture", fusionner: "fusion", retirer: "retrait" };
+const SPEEDS = [0.5, 1, 2, 4, 8, 16];
+const ui = { turns: [], shown: 4, chapter: null, sub: null, subAll: false, entry: null, focusAt: null, state: null, raw: null,
   cursor: 0, playing: false, speed: 1, view: null, lastTick: 0, lastPaint: 0, soundReady: false };
 const sound = () => document.getElementById("sound");
 const isLive = () => !ui.raw || ui.raw.mode === "direct";
+
+// ---- geometry: pure, tested from tests/test_dashboard.py
+
+// Where a span sits on the axis, in percent of its width: every row uses this, so they line up.
+function span(from, to, total) {
+  const left = Math.max(0, Math.min(100, from / total * 100));
+  return { left, width: Math.max(0, Math.min(100 - left, (to - from) / total * 100)) };
+}
+function tickStep(total) {
+  return [60, 120, 300, 600, 900, 1800, 3600].find(step => total / step <= 10) || 7200;
+}
+// The share of each slice of the axis that a speaker filled, until `until`.
+function speech(turns, speaker, total, until, count) {
+  const width = total / count, filled = new Array(count).fill(0);
+  for (const turn of turns) {
+    if (turn.speaker !== speaker) continue;
+    const start = turn.start, end = Math.min(turn.end, until);
+    for (let i = Math.max(0, Math.floor(start / width)); i < count && i * width < end; i++)
+      filled[i] += Math.max(0, Math.min(end, (i + 1) * width) - Math.max(start, i * width));
+  }
+  return filled.map(seconds => Math.min(1, seconds / width));
+}
+// The chunks shown at `t`: in the « as it was live » view, only those whose result had appeared by then,
+// and the one the model was working on at that moment.
+function visibleSteps(steps, asLive, t) {
+  if (!asLive) return { steps, working: null };
+  const shown = steps.filter(step => step.ready <= t);
+  const next = steps.find(step => step.ready > t && step.last_end <= t);
+  return { steps: shown, working: next ? [next.first_start, next.last_end] : null };
+}
+function stamp(seconds) {
+  const s = Math.max(0, Math.floor(seconds)), pad = n => String(n).padStart(2, "0");
+  return s >= 3600 ? `${Math.floor(s / 3600)}:${pad(Math.floor(s % 3600 / 60))}:${pad(s % 60)}` : `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
+}
+// The end of a long turn: what was said last is what matters, and the band must stay small.
+function ending(text, chars) {
+  if (text.length <= chars) return text;
+  const tail = text.slice(-chars);
+  return "… " + tail.slice(tail.indexOf(" ") + 1);
+}
+function lasted(seconds) {
+  const s = Math.max(0, Math.round(seconds));
+  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ""}`;
+}
+
+// ---- end of geometry
 
 function h(tag, attrs, ...children) {
   const node = document.createElement(tag);
@@ -209,9 +321,10 @@ function fill(node, ...children) {
   return node;
 }
 const $ = id => document.getElementById(id);
-function stamp(seconds) {
-  const s = Math.max(0, Math.floor(seconds)), pad = n => String(n).padStart(2, "0");
-  return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s % 3600 / 60))}:${pad(s % 60)}`;
+function place(node, from, to, total) {
+  const at = span(from, to, total);
+  node.style.left = `${at.left}%`; node.style.width = `calc(${at.width}% - 2px)`;
+  return node;
 }
 async function api(path, body) {
   const options = { headers: { "X-Meeting-Token": TOKEN } };
@@ -229,15 +342,21 @@ async function send(path, body, holder) {
 const act = (id, body, card) => { card.querySelectorAll("button").forEach(b => b.disabled = true); return send(`/api/entries/${id}`, body, card); };
 const edit = (body, holder) => send("/api/edit", body, holder);
 
-// ---- the meeting's thread: chapters, marks, playhead
+// ---- where we are: now in the meeting, the cursor in a replay
 
 function duration(state) {
   const last = ui.turns.length ? ui.turns[ui.turns.length - 1].end : 0;
   return Math.max(state.duration || 0, last, isLive() ? 1 : (sound().duration || 0), 1);
 }
+const asLive = state => state.mode !== "direct" && ui.view === "direct";
+const here = state => isLive() ? (state.info.position ?? duration(state)) : ui.cursor;
+// The axis runs a little past now in a live meeting, so that what comes next has room.
+const axisEnd = state => isLive() ? Math.max(here(state) * 1.08, here(state) + 90, 300) : duration(state);
+const openEnd = state => isLive() || asLive(state) ? here(state) : duration(state);
 // What was on screen at the cursor: entries born by then, in their version of then, with the clicks made by then.
 function atCursor(state) {
-  if (state.mode === "direct" || ui.view === "exploration") return state;
+  if (state.mode === "direct") return { ...state, working: state.info.working };
+  if (ui.view === "exploration") return { ...state, working: null };
   const t = ui.cursor;
   const entries = state.entries.filter(item => item.entry.born <= t).map(item => {
     const e = { ...item.entry };
@@ -250,8 +369,10 @@ function atCursor(state) {
     if (!decided) return { ...item, entry: e, status: "en_attente", waiting: "decision", draft: null, issue: null };
     return { ...item, entry: e, status: decided.kind === "ecarter" ? "ecartee" : item.status };
   });
-  const chapters = state.chapters.filter(c => c.start <= t).map(c => ({ ...c, end: c.end != null && c.end > t ? null : c.end }));
-  return { ...state, entries, chapters };
+  const seen = visibleSteps(state.steps, true, t);
+  const chapters = state.chapters.filter(c => c.start <= t && seen.steps.some(s => s.first_start >= c.start - 0.5))
+    .map(c => ({ ...c, end: c.end != null && c.end > t ? null : c.end }));
+  return { ...state, entries, chapters, steps: seen.steps, working: seen.working };
 }
 function setCursor(seconds) {
   ui.cursor = Math.max(0, Math.min(seconds, duration(ui.raw)));
@@ -259,80 +380,222 @@ function setCursor(seconds) {
   ui.focusAt = null;
   render(ui.raw);
 }
-function currentChapter(state) { return state.chapters.length ? state.chapters[state.chapters.length - 1].id : null; }
-function shownChapter(state) { return state.chapters.find(c => c.id === ui.chapter) ? ui.chapter : currentChapter(state); }
-function alive(item) { return item.status !== "ecartee" && ["ouverte", "fermee"].includes(item.entry.state); }
-
-function renderThread(state) {
-  const total = duration(state), shown = shownChapter(state);
-  fill($("chapters"), state.chapters.map((chapter, index) => {
-    const end = chapter.end ?? total, entries = state.entries.filter(item => item.entry.chapter === chapter.id && alive(item));
-    const button = h("button", { "aria-pressed": String(chapter.id === shown), on: { click: () => { ui.chapter = chapter.id; ui.entry = null; isLive() ? render(ui.raw) : setCursor(chapter.start); } } },
-      h("span", { class: "small muted" }, stamp(chapter.start) + (chapter.end == null ? " · en cours" : "")),
-      h("strong", {}, chapter.title),
-      h("span", { class: "small muted" }, entries.length ? `${entries.length} relevé${entries.length > 1 ? "s" : ""}` : "rien relevé"));
-    button.style.flexGrow = Math.max(end - chapter.start, total / 20);
-    return button;
-  }));
-  const position = isLive() ? (state.info.position ?? total) : ui.cursor;
-  fill($("track"),
-    h("div", { class: "rail" }),
-    Object.assign(h("div", { class: "played" }), { style: `width:${Math.min(100, position / total * 100)}%` }),
-    state.entries.map(item => {
-      const e = item.entry;
-      const mark = h("button", { class: `mark ${e.type}${alive(item) ? "" : " gone"}`, title: `${e.id.slice(1)} · ${TYPES[e.type]} · ${e.text}`,
-        "aria-label": `${TYPES[e.type]} ${e.id.slice(1)} à ${stamp(e.at)}`, on: { click: () => selectEntry(state, e.id) } });
-      mark.style.left = `${Math.min(100, e.at / total * 100)}%`;
-      return mark;
-    }),
-    Object.assign(h("div", { class: "head" }), { style: `left:${Math.min(100, position / total * 100)}%` }));
+// A finished meeting has no chapter « en cours »: the last one ends with it.
+const endOf = (state, chapter) => chapter.end != null ? stamp(chapter.end) : state.info.finished ? stamp(duration(state)) : "en cours";
+const chapterAt = (state, t) => state.chapters.filter(c => c.start <= t + 0.5).pop() || state.chapters[0] || null;
+const stepAt = (state, t) => state.steps.filter(s => s.first_start <= t + 0.5).pop() || null;
+const selectedStep = state => ui.sub == null ? null : state.steps.find(s => s.first_start === ui.sub) || null;
+function shownChapter(state) {
+  const sub = selectedStep(state);
+  if (sub) return chapterAt(state, sub.first_start)?.id ?? null;
+  if (isLive()) return state.chapters.find(c => c.id === ui.chapter) ? ui.chapter : (state.chapters.length ? state.chapters[state.chapters.length - 1].id : null);
+  return chapterAt(state, ui.cursor)?.id ?? null;
 }
-const raw_sound = state => state.has_sound ? "Le son et le transcript sont déjà là," : "Le transcript est déjà là,";
-function renderProcessing(state) {
-  const total = duration(state), place = (node, from, to) => { node.style.left = `${Math.min(100, from / total * 100)}%`; node.style.width = `${Math.max(0.3, Math.min(100, (to - from) / total * 100))}%`; return node; };
-  const heard = state.info.transcribed_until ?? state.duration ?? 0;
-  const analysed = state.steps.length ? state.steps[state.steps.length - 1].last_end : 0;
-  fill($("lane-heard"), place(h("div", { class: "heard" }), 0, heard));
-  const working = state.info.working, failed = state.info.failed || [];
-  fill($("lane-analysed"),
-    state.steps.map(step => place(h("button", { class: "step" + (step.applied ? "" : " empty"), title: `Morceau ${stamp(step.first_start)} → ${stamp(step.last_end)} · ${Math.round(step.seconds)} s d'analyse · ${step.applied} appliquée(s), ${step.refused} refusée(s)`,
-      "aria-label": `Morceau analysé de ${stamp(step.first_start)} à ${stamp(step.last_end)}`, on: { click: () => openCall(step.call) } }), step.first_start, step.last_end)),
-    working && place(h("div", { class: "working", title: "Morceau en cours d'analyse" }), working[0], working[1]),
-    failed.map(span => place(h("div", { class: "failed", title: "Morceau dont l'analyse a échoué" }), span[0], span[1])));
-  const waiting = Math.max(0, heard - Math.max(analysed, working ? working[1] : 0));
-  $("processing-text").textContent = `Piste de traitement — transcrit jusqu'à ${stamp(heard)} · analysé jusqu'à ${stamp(analysed)}`
-    + (working ? ` · un morceau en cours (${stamp(working[0])} → ${stamp(working[1])})` : "") + (waiting > 1 ? ` · ${stamp(waiting)} en attente d'analyse` : "")
-    + (failed.length ? ` · ${failed.length} en échec` : "") + ". Cliquez un morceau pour voir l'appel au modèle.";
-  const notice = $("not-analysed"), behind = !isLive() && ui.cursor > analysed + 1 && !state.info.finished;
-  notice.hidden = !behind;
-  if (behind) notice.textContent = `L'analyse n'est pas encore arrivée ici : elle en est à ${stamp(analysed)}. ${raw_sound(state)} les entrées arriveront.`;
+function alive(item) { return item.status !== "ecartee" && ["ouverte", "fermee"].includes(item.entry.state); }
+const newestFirst = items => [...items].sort((a, b) => b.entry.at - a.entry.at);
+const subTitle = step => (step.topic && step.topic.title) || "Sans titre";
+function subNote(step) {
+  const topic = step.topic || {};
+  return !topic.change ? "" : topic.cut ? "le modèle y voit un nouveau sujet : un chapitre commence ici"
+    : "le modèle y voyait un nouveau sujet, refusé : le chapitre en cours était trop récent pour être coupé";
+}
+
+function chooseChapter(chapter) {
+  ui.chapter = chapter.id; ui.sub = null; ui.entry = null; ui.focusAt = null;
+  isLive() ? render(ui.raw) : setCursor(chapter.start);
+}
+function chooseSub(step) {
+  ui.sub = ui.sub === step.first_start ? null : step.first_start;
+  ui.subAll = false; ui.entry = null; ui.focusAt = null;
+  render(ui.raw);
 }
 function selectEntry(state, id) {
   const item = state.entries.find(i => i.entry.id === id);
   if (!item) return;
-  ui.chapter = item.entry.chapter; ui.entry = id; ui.focusAt = item.entry.at;
+  ui.chapter = item.entry.chapter; ui.entry = id; ui.focusAt = item.entry.at; ui.sub = null;
   render(ui.raw);
   document.querySelector(`.card[data-id="${id}"]`)?.scrollIntoView({ block: "center" });
 }
 function step(direction) {
-  const list = ui.state.entries.filter(alive), index = list.findIndex(i => i.entry.id === ui.entry);
+  const list = ui.state.entries.filter(alive).sort((a, b) => a.entry.at - b.entry.at), index = list.findIndex(i => i.entry.id === ui.entry);
   const next = list[index < 0 ? (direction > 0 ? 0 : list.length - 1) : index + direction];
-  if (next) selectEntry(ui.state, next.entry.id);
+  if (next) { selectEntry(ui.state, next.entry.id); if (!isLive()) setCursor(next.entry.at); }
 }
 
-// ---- what is being said
+// ---- the band
+
+function renderBand(state) {
+  const info = state.info, live = isLive(), now = here(state);
+  document.title = state.title;
+  $("band").className = live ? "live" : "replay";
+  $("band-live").hidden = !live; $("band-replay").hidden = live;
+  const chapter = chapterAt(state, now), sub = stepAt(state, now);
+  const crumb = [chapter && h("strong", {}, chapter.title), sub && h("span", {}, subTitle(sub))];
+  fill($("alerts"), (info.alerts || []).map(text => h("p", { class: "alert" }, text)));
+  const voice = info.voice;
+  fill($("voice"), voice && h("p", { class: "heard", style: "color: var(--ink)" }, h("strong", {}, "Ordre entendu : "), `« ${voice.heard} » — `, h("strong", {}, voice.done)));
+  if (!live) return renderPlayer(state, crumb);
+
+  $("live-pill").className = "live-pill" + (info.finished ? " over" : "");
+  $("live-pill").textContent = info.finished ? `Réunion terminée · ${stamp(now)}` : `● En direct · ${stamp(now)}`;
+  fill($("crumb"), h("span", {}, state.title), crumb);
+  const last = ui.turns[ui.turns.length - 1];
+  $("who-now").textContent = last ? `${stamp(last.start)} · ${last.speaker}` : "";
+  $("sentence").textContent = last ? ending(last.text, 180) : "Rien n'a encore été dit.";
+  fill($("audio"), Object.entries(info.audio || {}).map(([name, level]) => h("span", { class: "pill" }, `${name} · ${level.silent ? "aucun son" : Math.round(level.db) + " dB"}`)));
+  const pending = state.entries.filter(item => item.waiting === "decision" && alive(item)).length;
+  $("pending-count").textContent = pending ? `${pending} à relire` : "Tout est relu";
+
+  const analysed = state.steps.length ? state.steps[state.steps.length - 1].last_end : 0, working = state.working;
+  const newest = [...state.entries].filter(alive).sort((a, b) => b.entry.born - a.entry.born)[0];
+  fill($("ai"), h("h2", {}, "Où en est l'IA"),
+    h("p", {}, "Analysé jusqu'à ", h("strong", {}, stamp(analysed))),
+    working ? h("p", { class: "working" }, `Analyse en cours : ${stamp(working[0])} → ${stamp(working[1])}, depuis ${lasted(state.behind)}`)
+      : h("p", {}, info.finished ? "Analyse terminée" : state.steps.length ? "Rien en cours d'analyse" : "En attente du premier morceau à analyser"),
+    !info.finished && h("p", {}, `Retard sur la réunion : ${lasted(now - analysed)}`),
+    info.error && h("p", { class: "error" }, info.error),
+    newest && h("p", { class: "last" }, "Dernière entrée : ", h("strong", {}, `${newest.entry.id.slice(1)} · ${TYPES[newest.entry.type]}`),
+      `, il y a ${lasted(now - newest.entry.born)} `, h("button", { class: "link", on: { click: () => selectEntry(ui.state, newest.entry.id) } }, "voir")));
+}
+function renderPlayer(state, crumb) {
+  const info = state.info, film = state.mode === "film", total = duration(state);
+  $("title").textContent = state.title;
+  $("mode").textContent = film ? "Film" : "Rejeu";
+  const analysed = ui.raw.steps.length ? ui.raw.steps[ui.raw.steps.length - 1].last_end : 0;
+  $("status").textContent = (film ? "Le journal relu tel quel, vos clics compris · rien ne s'y modifie"
+    : `Retraité depuis ${state.header.from === "transcription" ? "le son" : "le transcript"} · ${info.finished ? "analyse terminée" : `analyse en cours, à ${stamp(analysed)}`} · aucune issue n'est créée`)
+    + (state.header.reconstructed ? " · journal reconstruit depuis le transcript : heures estimées" : "");
+  fill($("crumb-replay"), crumb);
+  $("cursor-time").textContent = stamp(ui.cursor);
+  $("total-time").textContent = `/ ${stamp(total)}`;
+  $("pause").textContent = ui.playing ? "❚❚" : "▶";
+  $("pause").setAttribute("aria-label", ui.playing ? "Pause" : "Lire");
+  $("seek").max = Math.ceil(total);
+  if (document.activeElement !== $("seek")) $("seek").value = ui.cursor;
+  $("view-exploration").setAttribute("aria-pressed", String(ui.view === "exploration"));
+  $("view-direct").setAttribute("aria-pressed", String(ui.view === "direct"));
+  if (!$("speeds").children.length) fill($("speeds"), SPEEDS.map(speed => h("button", { class: "quiet toggle", "data-speed": speed, on: { click: () => setSpeed(speed) } }, `×${String(speed).replace(".", ",")}`)));
+  $("speeds").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(Number(b.dataset.speed) === ui.speed)));
+  if (state.has_sound && !sound().src) { sound().src = `/audio?token=${TOKEN}`; sound().addEventListener("loadedmetadata", () => { ui.soundReady = true; sound().currentTime = ui.cursor; }); }
+}
+function setSpeed(speed) { ui.speed = speed; if (ui.soundReady) sound().playbackRate = speed; render(ui.raw); }
+
+// ---- the thread: every row on the same axis
+
+function renderThread(state) {
+  const total = axisEnd(state), shown = shownChapter(state), sub = selectedStep(state), live = isLive();
+  const signature = JSON.stringify([Math.round(total), state.chapters, state.steps.map(s => [s.first_start, s.topic, s.applied]), state.working, state.info.failed,
+    state.entries.map(i => [i.entry.id, i.entry.at, i.entry.type, alive(i)]), ui.turns.length, shown, ui.sub, ui.entry, ui.view,
+    asLive(state) ? Math.floor(ui.cursor / 5) : 0, live ? Math.floor((state.info.transcribed_until ?? 0) / 5) : 0]);
+  const frise = $("frise");
+  if (frise.dataset.signature !== signature) {
+    frise.dataset.signature = signature;
+    const focused = document.activeElement?.dataset?.key;
+    buildThread(state, total, shown, sub);
+    if (focused) frise.parentElement.querySelector(`[data-key="${focused}"]`)?.focus();
+  }
+  const now = frise.querySelector(".now");
+  if (now) {
+    now.style.left = `${span(here(state), here(state), total).left}%`;
+    now.firstChild.textContent = live ? "maintenant" : stamp(ui.cursor);
+  }
+}
+function buildThread(state, total, shown, sub) {
+  const live = isLive(), end = openEnd(state), until = live || asLive(state) ? here(state) : total;
+  let line = 0;  // every row is placed by hand: the overlay spans them all and would push auto-placed ones aside
+  const row = (label, cls, children, attrs) => (line++, [h("div", { class: "lab", style: `grid-area: ${line} / 1` }, label),
+    h("div", { class: `trk ${cls}`, ...attrs, style: `grid-area: ${line} / 2;${attrs?.style || ""}` }, children)]);
+  const step = tickStep(total), ticks = [];
+  for (let t = 0; t <= total - step * 0.4; t += step) ticks.push(Object.assign(h("span", {}, `${t / 60} min`), { style: `left:${t / total * 100}%` }));
+  const chapters = state.chapters.map(c => place(h("button", { class: "chap", "data-key": `c-${c.id}`, "aria-pressed": String(c.id === shown),
+    title: `${c.title} · ${stamp(c.start)} → ${endOf(state, c)}`, on: { click: () => chooseChapter(c) } },
+    h("span", {}, stamp(c.start) + (c.end == null && live ? " · en cours" : "")), h("strong", {}, c.title)), c.start, c.end ?? end, total));
+  const subs = state.steps.map(s => {
+    const inside = chapterAt(state, s.first_start)?.id === shown, note = subNote(s);
+    return place(h("button", { class: `sub${inside ? " in" : ""}`, "data-key": `s-${s.first_start}`, "aria-pressed": String(s === sub),
+      "aria-label": `Sous-section ${subTitle(s)}, de ${stamp(s.first_start)} à ${stamp(s.last_end)}`,
+      title: `${subTitle(s)} · ${stamp(s.first_start)} → ${stamp(s.last_end)}${note ? " · " + note : ""}`, on: { click: () => chooseSub(s) } }, subTitle(s)), s.first_start, s.last_end, total);
+  });
+  const working = state.working && place(h("div", { class: "sub working", title: "Morceau en cours d'analyse" }, "en cours"), state.working[0], Math.max(state.working[1], state.working[0] + total / 200), total);
+  const bars = speaker => speech(ui.turns, speaker, total, until, 120).map((share, i) => share > 0.02 &&
+    Object.assign(h("div", { class: `bar ${speaker === "moi" ? "me" : "others"}` }), { style: `left:${i / 1.2}%;width:calc(${1 / 1.2}% - 1px);height:${Math.round(share * 100)}%` }));
+  const marks = state.entries.map(item => {
+    const e = item.entry;
+    const mark = h("button", { class: `mark ${e.type}${alive(item) ? "" : " gone"}`, "data-key": `e-${e.id}`, "aria-pressed": String(e.id === ui.entry),
+      title: `${e.id.slice(1)} · ${TYPES[e.type]} · ${e.text}`, "aria-label": `${TYPES[e.type]} ${e.id.slice(1)} à ${stamp(e.at)}`, on: { click: () => selectEntry(state, e.id) } });
+    mark.style.left = `${span(e.at, e.at, total).left}%`;
+    return mark;
+  });
+  const heard = live ? (state.info.transcribed_until ?? state.duration ?? 0) : until;
+  const lane = [place(h("div", { class: "heard" }), 0, heard, total),
+    state.steps.map(s => place(h("div", { class: "step" + (s.applied ? "" : " empty"), title: `Morceau ${stamp(s.first_start)} → ${stamp(s.last_end)} · ${Math.round(s.seconds)} s d'analyse · ${s.applied} appliquée(s), ${s.refused} refusée(s). Cliquer pour voir l'appel au modèle.`,
+      on: { click: () => openCall(s.call) } }), s.first_start, s.last_end, total)),
+    state.working && place(h("div", { class: "working" }), state.working[0], state.working[1], total),
+    live && (state.info.failed || []).map(f => place(h("div", { class: "failed", title: "Morceau dont l'analyse a échoué" }), f[0], f[1], total))];
+  const axis = row("", "axis", ticks, live ? {} : { on: { click: event => { const box = event.currentTarget.getBoundingClientRect(); setCursor((event.clientX - box.left) / box.width * total); } }, title: "Cliquer pour placer le curseur", style: "cursor: pointer" });
+  fill($("frise"), axis,
+    row("Chapitres", "chapters", chapters, { role: "group", "aria-label": "Chapitres" }),
+    row(h("span", {}, "Sous-sections", h("br"), h("span", { class: "small" }, "le sujet de chaque morceau")), "subs", [subs, working], { role: "group", "aria-label": "Sous-sections" }),
+    row("Parole · moi", "speech", bars("moi"), { "aria-hidden": "true" }),
+    row("Parole · les autres", "speech", bars("les autres"), { "aria-hidden": "true" }),
+    row("Entrées", "entries", marks, { role: "group", "aria-label": "Entrées relevées" }),
+    row("Analyse de l'IA", "ai-lane", lane, { "aria-hidden": "true" }),
+    h("div", { class: "overlay", "aria-hidden": "true" },
+      state.chapters.slice(1).map(c => Object.assign(h("div", { class: "cut" }), { style: `left:${span(c.start, c.start, total).left}%` })),
+      h("div", { class: "now" }, h("span", {}, ""))));
+  renderPills(state, shown, sub);
+}
+function renderPills(state, shown, sub) {
+  const chapter = state.chapters.find(c => c.id === shown);
+  if (!chapter) return fill($("pills"), h("span", { class: "small muted" }, "Les sous-sections apparaîtront ici, une par morceau analysé."));
+  const steps = state.steps.filter(s => chapterAt(state, s.first_start)?.id === shown);
+  const working = state.working && chapterAt(state, state.working[0])?.id === shown;
+  fill($("pills"), h("span", { class: "small muted" }, `${chapter.title} · ${stamp(chapter.start)} → ${endOf(state, chapter)}`),
+    steps.map(s => h("button", { "aria-pressed": String(s === sub), "data-key": `p-${s.first_start}`, title: subNote(s) || null, on: { click: () => chooseSub(s) } }, `${stamp(s.first_start)} · ${subTitle(s)}`)),
+    working && h("span", { class: "working" }, `${stamp(state.working[0])} · en cours d'analyse…`));
+}
+function renderProcessing(state) {
+  const live = isLive(), raw = ui.raw;
+  $("thread-hint").textContent = live ? "Tout est sur le même axe de temps. Cliquez un chapitre ou une sous-section pour y aller."
+    : "Cliquez une sous-section pour filtrer les phrases et les entrées ci-dessous ; Échap lève le filtre.";
+  if (!$("legend").children.length) fill($("legend"), Object.entries(TYPES).map(([type, label]) => h("span", {}, h("span", { class: `mark ${type}` }), label)));
+  const text = $("processing-text"), notice = $("not-analysed");
+  text.hidden = live; notice.hidden = true;
+  if (live) return;
+  const heard = raw.info.transcribed_until ?? raw.duration ?? 0, analysed = raw.steps.length ? raw.steps[raw.steps.length - 1].last_end : 0;
+  text.textContent = `Transcrit jusqu'à ${stamp(heard)} · analysé jusqu'à ${stamp(analysed)} · ${raw.steps.length} morceaux. Cliquez un morceau de la ligne « Analyse de l'IA » pour voir l'appel au modèle.`;
+  const behind = ui.cursor > analysed + 1 && !raw.info.finished;
+  notice.hidden = !behind;
+  if (behind) notice.textContent = `L'analyse n'est pas encore arrivée ici : elle en est à ${stamp(analysed)}. Les entrées arriveront.`;
+}
+
+// ---- what is being said, the most recent first
 
 function renderTurns(state) {
-  let turns;
-  if (ui.focusAt != null) {
-    const index = Math.max(0, ui.turns.findLastIndex(t => t.start <= ui.focusAt + 0.5));
-    turns = ui.turns.slice(Math.max(0, index - 2), index + Math.max(2, ui.shown - 2));
-  } else if (!isLive()) {  // in a replay, « now » is the cursor
-    const index = ui.turns.findLastIndex(t => t.start <= ui.cursor + 0.2);
-    turns = ui.turns.slice(Math.max(0, index + 1 - ui.shown), index + 1);
-  } else turns = ui.turns.slice(-ui.shown);
-  $("follow").hidden = ui.focusAt == null;
-  $("less").hidden = ui.shown <= 4;
+  const sub = selectedStep(state);
+  let turns, title = "En ce moment", hint = "le plus récent en haut";
+  if (sub) {
+    const inside = ui.turns.filter(t => t.start >= sub.first_start - 0.5 && t.start <= sub.last_end && (!asLive(state) || t.start <= ui.cursor));
+    turns = inside.slice().sort((a, b) => b.start - a.start).slice(0, ui.subAll ? inside.length : 4);
+    title = subTitle(sub); hint = `${stamp(sub.first_start)} → ${stamp(sub.last_end)} · le plus récent en haut`;
+    fill($("now-actions"), inside.length > 4 && h("button", { on: { click: () => { ui.subAll = !ui.subAll; renderTurns(ui.state); } } }, ui.subAll ? "Réduire" : `Toute la sous-section, ${inside.length} phrases`),
+      h("button", { on: { click: () => openCall(sub.call) } }, "Voir l'appel au modèle"));
+  } else {
+    if (ui.focusAt != null) {
+      const index = Math.max(0, ui.turns.findLastIndex(t => t.start <= ui.focusAt + 0.5));
+      turns = ui.turns.slice(Math.max(0, index - 2), index + Math.max(2, ui.shown - 2));
+    } else if (!isLive()) {  // in a replay, « now » is the cursor
+      const index = ui.turns.findLastIndex(t => t.start <= ui.cursor + 0.2);
+      turns = ui.turns.slice(Math.max(0, index + 1 - ui.shown), index + 1);
+    } else turns = ui.turns.slice(-ui.shown);
+    turns = turns.slice().sort((a, b) => b.start - a.start);
+    fill($("now-actions"), h("button", { on: { click: () => { ui.shown += 12; renderTurns(ui.state); } } }, "Afficher 12 phrases de plus"),
+      ui.shown > 4 && h("button", { on: { click: () => { ui.shown = 4; renderTurns(ui.state); } } }, "Réduire"));
+  }
+  $("now-title").textContent = title; $("now-hint").textContent = hint;
+  $("follow").hidden = ui.focusAt == null && !sub && !(isLive() && ui.chapter);
+  $("follow").textContent = isLive() ? "Revenir au direct" : "Revenir au curseur";
+  $("order").hidden = state.mode === "film";
   const container = $("turns"), signature = JSON.stringify([turns.map(t => [t.index, t.text]), ui.focusAt, ui.entry]);
   if (container.dataset.signature === signature) return;
   container.dataset.signature = signature;
@@ -341,10 +604,11 @@ function renderTurns(state) {
 function turnNode(turn) {
   const focused = ui.focusAt != null && Math.abs(turn.start - ui.focusAt) < 0.5;
   const said = h("p", { class: "said" }, turn.text);
+  const film = ui.raw.mode === "film";
   const node = h("div", { class: `turn${turn.speaker === "moi" ? " me" : ""}${focused ? " flash" : ""}` },
     h("div", { class: "who" }, h("span", {}, `${stamp(turn.start)} · ${turn.speaker}${turn.edited ? " · corrigé" : ""}`),
-      h("button", { class: "link small", on: { click: () => correct(turn, node, said) } }, "Corriger"),
-      ui.entry && h("button", { class: "link small", on: { click: () => edit({ kind: "rattacher", entry: ui.entry, index: turn.index }, node) } }, `Rattacher à l'entrée ${ui.entry.slice(1)}`)),
+      !film && h("button", { class: "link small", on: { click: () => correct(turn, node, said) } }, "Corriger"),
+      !film && ui.entry && h("button", { class: "link small", on: { click: () => edit({ kind: "rattacher", entry: ui.entry, index: turn.index }, node) } }, `Rattacher à l'entrée ${ui.entry.slice(1)}`)),
     said);
   return node;
 }
@@ -362,11 +626,12 @@ function correct(turn, node, said) {
   box.focus();
 }
 
-// ---- the chapter and its entries
+// ---- the chapter, the chunk chosen in it, and their entries
 
 function renderChapter(state) {
-  const id = shownChapter(state), chapter = state.chapters.find(c => c.id === id), head = $("chapter-head");
-  const signature = JSON.stringify([chapter, state.chapters.length, state.summary]);
+  const id = shownChapter(state), chapter = state.chapters.find(c => c.id === id), head = $("chapter-head"), sub = selectedStep(state);
+  const film = state.mode === "film", current = chapter && chapter.end == null;
+  const signature = JSON.stringify([chapter, state.chapters.length, state.summary, film]);
   if (head.dataset.signature !== signature) {
     head.dataset.signature = signature;
     if (!chapter) fill(head, h("p", { class: "muted" }, "L'analyse n'a pas encore traité de morceau : les chapitres apparaîtront ici."));
@@ -374,21 +639,30 @@ function renderChapter(state) {
       const title = h("input", { type: "text", value: chapter.title, "aria-label": "Titre du chapitre" });
       const first = state.chapters[0].id === chapter.id;
       fill(head,
-        h("span", { class: "small muted" }, `Chapitre · ${stamp(chapter.start)} → ${chapter.end == null ? "en cours" : stamp(chapter.end)}`),
-        h("div", { class: "row" }, title,
+        h("div", { class: "row" }, h("span", { class: "small muted" }, `${current && isLive() ? "Chapitre en cours" : "Chapitre"} · ${stamp(chapter.start)} → ${endOf(state, chapter)}`),
+          h("h2", { style: "font-size: 1.15rem" }, chapter.title)),
+        !film && h("details", {}, h("summary", {}, "Modifier le chapitre"), h("div", { class: "row", style: "margin-top: 8px" }, title,
           h("button", { class: "quiet", on: { click: () => edit({ kind: "renommer_chapitre", chapter: chapter.id, title: title.value }, head) } }, "Renommer"),
           !first && h("button", { class: "quiet", on: { click: () => edit({ kind: "fusionner_chapitre", chapter: chapter.id }, head) } }, "Fusionner avec le précédent"),
-          h("button", { class: "quiet", on: { click: () => edit({ kind: "couper_chapitre", at: ui.focusAt ?? (isLive() ? (state.info.position ?? duration(state)) : ui.cursor), title: "" }, head) } },
-            ui.focusAt != null ? `Nouveau sujet à ${stamp(ui.focusAt)}` : "Nouveau sujet maintenant")),
-        chapter.end == null && state.summary && h("details", {}, h("summary", {}, "Résumé de la réunion jusqu'ici"), h("p", { class: "small muted" }, state.summary)));
+          h("button", { class: "quiet", on: { click: () => edit({ kind: "couper_chapitre", at: ui.focusAt ?? here(state), title: "" }, head) } },
+            ui.focusAt != null ? `Nouveau sujet à ${stamp(ui.focusAt)}` : isLive() ? "Nouveau sujet maintenant" : `Nouveau sujet à ${stamp(ui.cursor)}`))),
+        current && state.summary && h("details", {}, h("summary", {}, "Résumé de la réunion jusqu'ici"), h("p", { class: "small muted" }, state.summary)));
     }
   }
-  const inside = state.entries.filter(item => item.entry.chapter === id);
+  $("understood").hidden = !sub;
+  if (sub) fill($("understood"), understood(state, sub));
   const open = state.entries.filter(item => alive(item) && item.entry.type === "question" && item.entry.state === "ouverte");
-  $("suspended").hidden = !open.length;
+  $("suspended").hidden = !open.length || !!sub;
   fill($("suspended"), h("h3", {}, `Questions en suspens (${open.length})`),
-    open.map(item => h("p", {}, h("button", { class: "link", on: { click: () => selectEntry(state, item.entry.id) } }, `${item.entry.id.slice(1)}.`), ` ${item.entry.text}`)));
-  sync($("cards"), inside.filter(alive));
+    newestFirst(open).map(item => h("p", {}, h("button", { class: "link", on: { click: () => selectEntry(state, item.entry.id) } }, `${item.entry.id.slice(1)}.`), ` ${item.entry.text}`,
+      h("span", { class: "small muted" }, ` · ${state.chapters.find(c => c.id === item.entry.chapter)?.title || ""}, ${stamp(item.entry.at)}`))));
+  let inside;
+  if (sub) {
+    const born = new Set(sub.outcomes.filter(o => o.applied && o.op === "creer").map(o => o.entry));
+    inside = state.entries.filter(item => born.has(item.entry.id) || (item.entry.at >= sub.first_start - 0.5 && item.entry.at <= sub.last_end + 0.5));
+  } else inside = state.entries.filter(item => item.entry.chapter === id);
+  $("cards-title").textContent = sub ? "Relevé dans cette sous-section, le plus récent en haut" : "Relevé dans ce chapitre, le plus récent en haut";
+  sync($("cards"), newestFirst(inside.filter(alive)), sub ? "Rien de relevé dans cette sous-section." : "Rien de relevé dans ce chapitre pour l'instant.");
   const gone = inside.filter(item => !alive(item));
   $("gone").hidden = !gone.length;
   fill($("gone").querySelector("div"), gone.map(item => h("p", {},
@@ -397,11 +671,21 @@ function renderChapter(state) {
   fill($("references"), h("h3", {}, "Références citées"),
     state.references.map(r => h("p", {}, h("a", { href: r.url, target: "_blank", rel: "noopener" }, `#${r.number}`), ` ${r.title} — ${r.state}`)));
 }
-function sync(container, items) {
+function understood(state, sub) {
+  const chapter = chapterAt(state, sub.first_start), note = subNote(sub);
+  return [h("p", { class: "small muted" }, "Ce que l'IA a compris de ce morceau"),
+    h("p", {}, "Sous-section ", h("strong", {}, subTitle(sub)), chapter ? `, dans le chapitre « ${chapter.title} »` : "",
+      ` · ${sub.applied} opération${sub.applied > 1 ? "s" : ""} appliquée${sub.applied > 1 ? "s" : ""}, ${sub.refused} refusée${sub.refused > 1 ? "s" : ""}`,
+      ` · ${Math.round(sub.seconds)} s d'analyse · visible à ${stamp(sub.ready)}, soit ${lasted(sub.ready - sub.last_end)} après la fin du passage.`),
+    note && h("p", { class: "small" }, note[0].toUpperCase() + note.slice(1) + "."),
+    sub.outcomes.length ? h("ul", { class: "outcomes small" }, sub.outcomes.map(o => h("li", {}, h("strong", {}, o.applied ? "Appliquée" : "Refusée"),
+      ` · ${OPS[o.op] || o.op}${o.entry ? " · entrée " + o.entry.slice(1) : ""} · ${o.reason}`))) : h("p", { class: "small muted" }, "Aucune opération demandée.")];
+}
+function sync(container, items, empty) {
   const wanted = new Set(items.map(item => item.entry.id));
   for (const node of [...container.querySelectorAll(".card")]) if (!wanted.has(node.dataset.id)) node.remove();
   container.querySelector(".empty")?.remove();
-  if (!items.length) container.append(h("p", { class: "muted empty" }, "Rien de relevé dans ce chapitre pour l'instant."));
+  if (!items.length) container.append(h("p", { class: "muted empty" }, empty));
   let previous = null;
   for (const item of items) {
     const signature = JSON.stringify([item, ui.state.repo, ui.state.effects]);
@@ -410,9 +694,10 @@ function sync(container, items) {
     if (!node || node.dataset.signature !== signature) {
       const fresh = card(item);
       fresh.dataset.signature = signature;
-      node ? node.replaceWith(fresh) : (previous ? previous.after(fresh) : container.prepend(fresh));
+      node ? node.replaceWith(fresh) : null;
       node = fresh;
     }
+    if (previous ? previous.nextElementSibling !== node : container.firstElementChild !== node) previous ? previous.after(node) : container.prepend(node);
     node.classList.toggle("selected", item.entry.id === ui.entry);
     previous = node;
   }
@@ -424,37 +709,38 @@ function card(item) {
   const security = h("input", { type: "checkbox", id: `sec-${id}`, on: { change: event => { if (!pending) edit({ kind: "securite", entry: id, value: event.target.checked }, node); } } });
   security.checked = e.security;
   const note = h("input", { type: "text", placeholder: "Ajouter une note", "aria-label": "Note à ajouter" });
+  const film = ui.raw.mode === "film";
   return fill(node,
     h("div", { class: "row" },
       h("button", { class: "link num", title: "Sélectionner cette entrée", on: { click: () => selectEntry(ui.state, id) } }, `${id.slice(1)}`),
       h("span", { class: `chip ${e.type}` }, TYPES[e.type]),
-      h("span", { class: "small muted" }, `${stamp(e.at)} · confiance ${Math.round(e.confidence * 100)} %`),
+      h("span", { class: "small muted" }, `${stamp(e.at)} · apparue à ${stamp(e.born)} · confiance ${Math.round(e.confidence * 100)} %`),
       e.state === "fermee" && h("span", { class: "pill" }, "Fermée"),
       item.status === "validee" && h("span", { class: "ok small" }, "Validée"),
       !pending && item.status === "en_attente" && h("span", { class: "small muted" }, "à relire"),
       h("span", { class: "row small right" }, security, h("label", { for: `sec-${id}` }, "sécurité"))),
-    pending ? proposal : h("p", { class: "text" }, e.text),
+    pending && !film ? proposal : h("p", { class: "text" }, e.text),
     e.answer && h("p", {}, h("strong", {}, "Réponse : "), e.answer),
     e.changed && e.state === "ouverte" && h("p", { class: "small muted" }, `Précisée par l'analyse : ${e.changed}`),
     e.proposal && h("div", { class: "heard col" }, h("span", { class: "small" }, `L'analyse propose une mise à jour (${e.proposal.why}) :`), h("strong", {}, e.proposal.text),
-      h("div", { class: "row" }, h("button", { class: "quiet primary", on: { click: () => edit({ kind: "proposition", entry: id, accept: true }, node) } }, "Accepter"),
+      !film && h("div", { class: "row" }, h("button", { class: "quiet primary", on: { click: () => edit({ kind: "proposition", entry: id, accept: true }, node) } }, "Accepter"),
         h("button", { class: "quiet", on: { click: () => edit({ kind: "proposition", entry: id, accept: false }, node) } }, "Garder mon texte"))),
     e.passages.map((p, index) => h("div", { class: "passage" },
-      h("button", { class: "link small", on: { click: () => { ui.focusAt = p.at; render(ui.raw); } } }, stamp(p.at)),
+      h("button", { class: "link small", on: { click: () => { ui.focusAt = p.at; ui.sub = null; render(ui.raw); } } }, stamp(p.at)),
       h("span", {}, `${p.speaker} · ${p.text}`, p.found ? "" : h("em", { class: "muted" }, " (citation approximative)")),
-      h("button", { class: "link small", "aria-label": "Détacher ce passage", on: { click: () => edit({ kind: "detacher", entry: id, passage: index }, node) } }, "Détacher"))),
+      !film && h("button", { class: "link small", "aria-label": "Détacher ce passage", on: { click: () => edit({ kind: "detacher", entry: id, passage: index }, node) } }, "Détacher"))),
     e.attachments.map(a => a.kind === "capture" ? h("img", { class: "capture", alt: "Capture d'écran jointe", src: `/files/captures/${a.value}?token=${TOKEN}` })
       : a.kind === "lien" ? h("p", { class: "small" }, "Lien : ", h("a", { href: a.value, target: "_blank", rel: "noopener" }, a.value)) : h("p", { class: "small" }, `Note : ${a.value}`)),
-    h("details", {}, h("summary", {}, e.versions.length > 1 ? `Enrichir · historique (${e.versions.length} versions)` : "Enrichir"),
+    h("details", {}, h("summary", {}, film ? `Historique (${e.versions.length} version${e.versions.length > 1 ? "s" : ""})` : e.versions.length > 1 ? `Enrichir · historique (${e.versions.length} versions)` : "Enrichir"),
       h("div", { class: "col", style: "margin-top: 8px" },
-        h("div", { class: "row" }, note,
+        !film && h("div", { class: "row" }, note,
           h("button", { class: "quiet", on: { click: () => edit({ kind: "note", entry: id, value: note.value }, node) } }, "Noter"),
           h("button", { class: "quiet", on: { click: () => edit({ kind: "lien", entry: id }, node) } }, "Lien copié"),
           h("button", { class: "quiet", on: { click: () => edit({ kind: "capture", entry: id }, node) } }, "Capture d'écran")),
-        h("p", { class: "small muted" }, "Pour rattacher une phrase : sélectionnez cette entrée par son numéro, puis « Rattacher » sur la phrase."),
+        !film && h("p", { class: "small muted" }, "Pour rattacher une phrase : sélectionnez cette entrée par son numéro, puis « Rattacher » sur la phrase."),
         e.versions.map(v => h("p", { class: "small" }, `${stamp(v.at)} · ${v.by} · ${v.why} : ${v.text}`)))),
     h("div", { class: "row" }, h("button", { class: "link small", on: { click: () => lineage(id) } }, "Lignée : d'où vient cette entrée")),
-    ui.raw.mode !== "film" && controls(item, node, proposal, security),
+    !film && controls(item, node, proposal, security),
     item.error && h("p", { class: "error" }, item.error));
 }
 function controls(item, node, proposal, security) {
@@ -483,46 +769,15 @@ function controls(item, node, proposal, security) {
   ];
 }
 
-// ---- the header, and the page
+// ---- the page
 
-function renderHeader(state) {
-  const info = state.info, live = state.mode === "direct";
-  document.title = $("title").textContent = state.title;
-  $("mode").textContent = live ? (info.finished ? "Réunion terminée" : "Direct") : (info.finished ? "Rejeu terminé" : "Rejeu");
-  $("intro").hidden = live;
-  $("position").textContent = info.duration ? `${stamp(info.position || 0)} sur ${stamp(info.duration)}` : stamp(info.position || duration(state));
-  fill($("audio"), Object.entries(info.audio || {}).map(([name, level]) => h("span", { class: "pill" }, `${name} : ${level.silent ? "aucun son" : Math.round(level.db) + " dB"}`)));
-  const analysis = $("analysis");
-  analysis.className = "small right" + (info.error ? " error" : "");
-  analysis.textContent = info.error ? info.error
-    : state.behind > 90 ? `Analyse en retard de ${Math.round(state.behind)} s`
-    : state.behind > 0 ? "Analyse en cours…"
-    : state.chapters.length ? "Analyse à jour" : "En attente du premier morceau à analyser";
-  fill($("alerts"), (info.alerts || []).map(text => h("p", { class: "alert" }, text)));
-  const voice = info.voice;
-  fill($("voice"), voice && h("p", { class: "heard" }, h("strong", {}, "Ordre entendu : "), `« ${voice.heard} » — `, h("strong", {}, voice.done)));
-  $("order-label").textContent = `Donner un ordre (à la voix : « ${state.wake_word}, … »)`;
-  const pending = state.entries.filter(item => item.waiting === "decision" && alive(item)).length;
-  $("pending-count").textContent = pending ? `${pending} à relire` : "Tout est relu";
-  $("mode").textContent = state.mode === "film" ? "Film de la réunion" : $("mode").textContent;
-  $("intro").innerHTML = state.mode === "film"
-    ? "Ceci est le <strong>film</strong> de la réunion : son journal est relu tel quel, vos clics compris. Rien n'est recalculé et rien ne s'y modifie."
-    : "Ceci est le <strong>rejeu</strong> d'une réunion passée : elle est retraitée en tâche de fond, aussi vite que le modèle le permet, pendant que vous l'écoutez ou la parcourez. Aucune issue n'est créée et le compte rendu de la réunion n'est pas modifié."
-      + (state.header.reconstructed ? " Son journal a été reconstruit depuis le transcript : les heures sont estimées." : "");
-  $("position").textContent = live ? stamp(info.position || duration(state)) : `${stamp(ui.cursor)} sur ${stamp(duration(state))}`;
-  $("replay").hidden = live;
-  $("pause").textContent = ui.playing ? "Pause" : "Lire";
-  $("seek").max = Math.ceil(duration(state));
-  if (document.activeElement !== $("seek")) $("seek").value = ui.cursor;
-  $("sound-state").textContent = state.has_sound ? "Avec le son de la réunion." : "Sans son : cette réunion n'a plus d'audio.";
-  if (state.has_sound && !sound().src) { sound().src = `/audio?token=${TOKEN}`; sound().addEventListener("loadedmetadata", () => { ui.soundReady = true; sound().currentTime = ui.cursor; }); }
-  if (!$("legend").children.length) fill($("legend"), Object.entries(TYPES).map(([type, label]) => h("span", { class: `chip ${type}` }, label)));
-}
 function render(raw) {
   ui.raw = raw;
-  if (ui.view == null) { ui.view = raw.mode === "film" ? "direct" : "exploration"; $("view").value = ui.view; }
+  if (ui.view == null) ui.view = raw.mode === "film" ? "direct" : "exploration";
   const state = ui.state = atCursor(raw);
-  renderHeader(state); renderThread(state); renderProcessing(raw); renderTurns(state); renderChapter(state);
+  if (ui.sub != null && !selectedStep(state)) ui.sub = null;  // the chosen chunk is not visible at this moment
+  $("order-label").textContent = `Donner un ordre (à la voix : « ${state.wake_word}, … »)`;
+  renderBand(state); renderThread(state); renderProcessing(state); renderTurns(state); renderChapter(state);
 }
 
 // ---- the replay's clock: the sound when there is one, a timer otherwise
@@ -595,19 +850,20 @@ async function refresh() {
     if (state.turn_count < ui.turns.length) ui.turns = [];
     ui.turns.push(...state.turns);
     render(state);
-  } catch (error) { $("analysis").textContent = `Tableau de bord déconnecté : ${error.message}`; $("analysis").className = "small right error"; }
+  } catch (error) { fill($("alerts"), h("p", { class: "alert" }, `Tableau de bord déconnecté : ${error.message}`)); }
 }
-$("more").addEventListener("click", () => { ui.shown += 12; renderTurns(ui.state); });
-$("less").addEventListener("click", () => { ui.shown = 4; renderTurns(ui.state); });
-$("follow").addEventListener("click", () => { ui.focusAt = null; ui.chapter = null; ui.entry = null; render(ui.raw); });
+$("follow").addEventListener("click", () => { ui.focusAt = null; ui.chapter = null; ui.entry = null; ui.sub = null; render(ui.raw); });
 $("previous").addEventListener("click", () => step(-1));
 $("next").addEventListener("click", () => step(1));
 $("pause").addEventListener("click", () => play(!ui.playing));
-$("speed").addEventListener("change", event => { ui.speed = Number(event.target.value); if (ui.soundReady) sound().playbackRate = ui.speed; });
-$("view").addEventListener("change", event => { ui.view = event.target.value; render(ui.raw); });
+$("view-exploration").addEventListener("click", () => { ui.view = "exploration"; render(ui.raw); });
+$("view-direct").addEventListener("click", () => { ui.view = "direct"; render(ui.raw); });
 $("seek").addEventListener("input", event => setCursor(Number(event.target.value)));
 $("event-type").addEventListener("change", event => loadEvents({ type: event.target.value }));
 $("event-refresh").addEventListener("click", () => loadEvents({ type: $("event-type").value }));
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && ui.sub != null && !event.target.closest?.("textarea, input")) { ui.sub = null; render(ui.raw); }
+});
 requestAnimationFrame(clock);
 $("order").addEventListener("submit", event => { event.preventDefault(); const box = $("order-text"); if (box.value.trim()) send("/api/order", { text: box.value }, $("order")); box.value = ""; });
 refresh();
