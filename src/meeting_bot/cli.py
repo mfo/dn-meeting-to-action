@@ -137,6 +137,7 @@ def transcribe_again(meeting_dir):
     identity = meeting_dir / "meeting.json"
     known = json.loads(identity.read_text()) if identity.is_file() else {}
     started_at = datetime.fromisoformat(known["started_at"]) if known else datetime.fromtimestamp(meeting_dir.stat().st_mtime)
+    config.LANGUAGE = known.get("language", config.LANGUAGE)  # an imported recording may be in another language
     process(meeting_dir, known.get("name", meeting_dir.name), started_at)
 
 
@@ -164,6 +165,11 @@ def main():
     compare.add_argument("b", help="second réglage")
     again = commands.add_parser("transcribe", help="retranscrit une réunion dont l'audio existe encore, puis rédige")
     again.add_argument("dir", type=Path, help="dossier de la réunion")
+    imported = commands.add_parser("import", help="fabrique une réunion d'entraînement à partir d'un fichier audio")
+    imported.add_argument("file", type=Path, help="fichier audio ou vidéo, pour la piste des autres")
+    imported.add_argument("name", help="nom de la réunion")
+    imported.add_argument("--me", type=Path, help="second fichier, pour votre piste (sinon un léger bruit de fond)")
+    imported.add_argument("--language", help="langue parlée, si ce n'est pas celle par défaut (fr, en…)")
     commands.add_parser("watch", help=argparse.SUPPRESS)
     commands.add_parser("status", help="indique si une capture est en cours")
     args = parser.parse_args()
@@ -205,6 +211,9 @@ def main():
         compare_settings(args.dir.expanduser().resolve(), args.a, args.b)
     elif args.command == "transcribe":
         transcribe_again(args.dir.expanduser().resolve())
+    elif args.command == "import":
+        meeting_dir = capture.import_audio(args.file.expanduser(), args.name, args.language, args.me and args.me.expanduser())
+        print(f"Réunion d'entraînement prête : {meeting_dir}\nPour la transcrire et rédiger : meeting transcribe {meeting_dir}")
     elif args.command == "watch":
         watch()
     elif args.command == "live":

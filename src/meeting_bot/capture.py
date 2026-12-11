@@ -136,6 +136,33 @@ def start(name, assistant=False):
     return meeting_dir
 
 
+def import_audio(source, name, language=None, mine=None):
+    """Make a meeting folder out of an audio file, as if it had been captured: for practice and for tests.
+
+    The file becomes the others' track. Mine is a second file, or a faint room noise so that the track is not empty.
+    """
+    now = datetime.now()
+    meeting_dir = config.HOME / f"{now:%Y-%m-%d}-{slugify(name)}"
+    if meeting_dir.exists():
+        raise SystemExit(f"{meeting_dir} existe déjà.")
+    segment = ["-ac", "1", "-ar", str(config.SAMPLE_RATE), "-c:a", "pcm_s16le",
+               "-f", "segment", "-segment_time", str(config.SEGMENT_SECONDS), "-reset_timestamps", "1"]  # fmt: skip
+    seconds = float(subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(source)],
+        capture_output=True, text=True, check=True,
+    ).stdout)  # fmt: skip
+    noise = ["-f", "lavfi", "-t", str(seconds), "-i", f"anoisesrc=color=white:amplitude=0.0005:sample_rate={config.SAMPLE_RATE}"]
+    for track, source_args in (("others", ["-i", str(source)]), ("me", ["-i", str(mine)] if mine else noise)):
+        (meeting_dir / "audio" / track).mkdir(parents=True)
+        command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", *source_args, *segment]
+        subprocess.run([*command, str(meeting_dir / "audio" / track / "%05d.wav")], check=True)
+    identity = {"name": name, "started_at": now.isoformat(), "imported_from": Path(source).name}
+    if language:
+        identity["language"] = language
+    (meeting_dir / "meeting.json").write_text(json.dumps(identity))
+    return meeting_dir
+
+
 def stop():
     """Stop the capture and return (meeting_dir, name, started_at)."""
     state = current()

@@ -54,6 +54,7 @@ meeting status                # une capture est-elle en cours ?
 meeting live                  # sans assistant : la transcription au fil de l'eau dans le terminal
 meeting stop                  # arrête, transcrit, rédige ; une notification signale la fin
 meeting transcribe ~/meetings/2026-12-10-point-hebdo  # finit une réunion dont l'arrêt a échoué (audio encore là)
+meeting import enregistrement.m4a "Entraînement"       # fabrique une réunion à partir d'un fichier audio
 meeting notes ~/meetings/2026-12-10-point-hebdo       # refait le compte rendu d'une réunion transcrite
 meeting dashboard ~/meetings/2026-12-10-point-hebdo   # rouvre le tableau de bord après la réunion
 ```
