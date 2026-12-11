@@ -111,6 +111,8 @@ class Run:
     def rebuild(self):
         """Replay the log through the graphs. The model and the effects are answered from the log only."""
         self.calls.strict = self.port.replaying = self.rebuilding = True
+        # the graphs take the paths they took live; the port still serves recorded results only, and runs nothing
+        allowed, self.deps.effects = self.deps.effects, True
         recorded = list(self.log.events)
         calls = [event for event in recorded if event["type"] == "model_call"]
         for event in recorded:
@@ -134,15 +136,19 @@ class Run:
             except Exception:
                 continue  # what failed when it happened fails the same way again
         self.calls.strict = self.rebuilding = False
+        self.deps.effects = allowed
         self.free_at = max([step["ready"] for step in self.steps], default=0.0)
         self.port.replaying = self.simulated or not self.deps.effects
 
     # --- effects, all through the port
 
     def effect(self, name, key, *args, failures=()):
-        if name not in self.actions:
-            raise Blocked(f"« {name} » n'est pas branché sur ce rejeu.")
-        return self.port.call(name, key, lambda: self.actions[name](*args), failures)
+        def run():  # a recorded result is served before this is ever reached
+            if name not in self.actions:
+                raise Blocked(f"« {name} » n'est pas branché sur ce rejeu.")
+            return self.actions[name](*args)
+
+        return self.port.call(name, key, run, failures)
 
     def lookup(self, number):
         try:

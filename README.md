@@ -19,10 +19,13 @@ Un dossier par réunion dans `~/meetings/<date>-<nom>/` :
 - `transcript-live.md` : le transcript provisoire écrit pendant la réunion ;
 - `entrees.md` : ce que l'assistant a relevé, rangé en validé, non relu et écarté ;
 - `propositions/` : les brouillons d'issue ; `captures/` : les captures d'écran jointes à une entrée ;
-- `assistant/` : l'état du graphe de décision (voir plus bas).
+- `assistant/journal.jsonl` : le journal d'événements de la réunion, d'où tout l'affichage se
+  recalcule (voir plus bas) ;
+- `audio/` : le son des deux pistes, compressé sans perte (flac) ;
+- `replays/` : les retraitements, chacun avec son propre journal et son rapport.
 
-L'audio reste dans `audio/`, une piste par côté : rien ne le supprime, c'est à vous de le faire
-quand vous n'en avez plus besoin.
+Le son est toujours gardé : c'est de lui que repart tout retraitement. Rien ne le supprime, ni
+commande ni délai ; c'est à vous de le faire quand vous n'en avez plus besoin.
 
 ## Prérequis
 
@@ -57,6 +60,8 @@ meeting transcribe ~/meetings/2026-12-10-point-hebdo  # finit une réunion dont 
 meeting import enregistrement.m4a "Entraînement"       # fabrique une réunion à partir d'un fichier audio
 meeting notes ~/meetings/2026-12-10-point-hebdo       # refait le compte rendu d'une réunion transcrite
 meeting dashboard ~/meetings/2026-12-10-point-hebdo   # rouvre le tableau de bord après la réunion
+meeting replay ~/meetings/2026-12-10-point-hebdo      # la rejoue dans le tableau de bord, son compris
+meeting replay ~/meetings/2026-12-10-point-hebdo --film   # la revoit telle qu'elle a été vécue, clics compris
 ```
 
 ### Le tableau de bord
@@ -210,16 +215,16 @@ encore ouvertes, désignées par leur identifiant : `creer`, `preciser`, `fermer
 - **Le modèle juge, le code route.** `analyser` et `interpreter` appellent le modèle, avec une
   sortie bornée par un schéma. Toutes les arêtes sont du code. Ce qu'une entrée peut déclencher
   dépend du chemin qu'elle a suivi, pas d'une réponse du modèle.
-- **Chaque appel au modèle est journalisé** (`journal.sqlite`) : entrée, sortie, modèle, version
-  du prompt, durée. Un rejeu ressert les sorties enregistrées et suit exactement le même chemin.
-- **L'état est sauvegardé à chaque pas** (`graph.sqlite`). Une entrée en attente survit à l'arrêt
-  du programme, et un rejeu interrompu reprend au morceau suivant sans doublon.
+- **Chaque appel au modèle est un événement** : texte envoyé, réponse brute, modèle, version du
+  prompt, durée. Relire le journal ressert ces réponses et suit exactement le même chemin.
+- **Tout changement est un événement**, écrit au journal avant d'être appliqué. Une entrée en
+  attente survit à l'arrêt du programme, et un traitement interrompu reprend au morceau suivant
+  sans doublon.
 - **Les effets de bord sont au bout du graphe, derrière une validation.** Un rejeu ne crée jamais
   d'issue et n'écrit que dans son propre dossier.
-- **Le direct et le rejeu passent par le même point d'entrée** (`replay.Feeder`) : en direct, les
-  prises de parole sont d'abord regroupées en tours comme le fait le transcript final, puis
-  découpées en morceaux par le même code. Les tours ne sont pas identiques pour autant : le
-  transcript final est refait sur les pistes entières.
+- **Le direct et le retraitement passent par la même chaîne** (`process.Pipeline`), du son aux
+  morceaux. `transcript.md`, lui, est refait à l'arrêt sur les pistes entières : ses tours ne sont
+  pas ceux du journal.
 - **Un clic, un ordre tapé et un ordre dicté lancent les mêmes commandes.** `interpreter` traduit
   la phrase en une commande parmi huit ; le code l'exécute comme il exécuterait le clic.
 - **Les prompts sont des fichiers versionnés** (`graph/prompts/`), désignés par un réglage
@@ -243,19 +248,90 @@ dans la page. Les ordres « lien » et « capture » lisent le presse-papiers (u
 et l'écran de cette machine ; rien n'en sort. Chaque branche rend aussi une phrase courte, `said`,
 pensée pour un futur agent qui répondrait à voix haute.
 
-### Rejouer et comparer
+### Le journal d'événements
+
+`journal.jsonl` est la seule source de vérité d'une réunion : un fichier en ajout seul, une ligne
+par événement, avec son type, l'heure réelle, la position dans la réunion et son contenu. Ouvrir
+une réunion, c'est relire son journal à travers les graphes, le modèle et les effets étant
+répondus par le journal lui-même. Il n'y a plus de sauvegarde LangGraph sur disque ni de fichiers
+annexes : l'état des graphes ne vit qu'en mémoire, et l'état à un instant passé se retrouve en
+s'arrêtant à cet endroit du journal.
+
+| Type | Famille | Ce qu'il dit |
+|---|---|---|
+| `meeting` | fait | L'en-tête : réglage, modèles, d'où vient ce journal ; puis la fin d'un retraitement |
+| `segment` | fait | Un segment de son reçu sur une piste |
+| `capture` | fait | Une alerte de capture qui apparaît ou disparaît, avec le niveau des pistes |
+| `order` | fait | Un ordre dicté ou tapé |
+| `action` | fait | Un geste de la personne : valider, écarter, corriger, rattacher, noter, renommer, demander un brouillon ou une création |
+| `utterance` | tiré | Une prise de parole transcrite |
+| `turn` | tiré | Un tour de parole |
+| `chunk` | tiré | Un morceau analysé, écrit au moment où son résultat est apparu |
+| `model_call` | tiré | Un appel au modèle : nœud, prompt, texte envoyé, réponse brute, durée |
+| `operation` | tiré | Une opération demandée par le modèle : appliquée ou refusée, et pourquoi |
+| `understood` | tiré | Un ordre interprété et ce qui en a été fait |
+| `effect` | tiré | Le résultat d'un effet de bord, ou son échec |
+
+Le format porte un numéro de version (`v`). Un type inconnu ou une ligne tronquée par un arrêt
+brutal sont ignorés. La reconstruction suit l'ordre du journal, pas les fichiers du moment : un
+journal se relit même si le glossaire ou un prompt a changé depuis.
+
+### Les étages
+
+Son → prises de parole → tours → morceaux → opérations → état. Le direct et tout retraitement
+passent par le même code (`process.py`), qui ne regarde que le temps de la réunion, jamais
+l'horloge : retranscrire le même son à pleine vitesse redonne les mêmes tours et les mêmes
+morceaux. L'en-tête d'un journal note ce dont il dépend : modèle de transcription, réglage du
+graphe, prompt, modèle, étage de départ et journal d'origine.
 
 ```sh
-meeting replay ~/meetings/2026-12-10-point-hebdo                   # écrit replays/base/rapport.md
-meeting replay ~/meetings/2026-12-10-point-hebdo --dashboard --speed 60   # déroule le rejeu à l'écran
-meeting compare ~/meetings/2026-12-10-point-hebdo base autre       # ce que chaque réglage relève
+meeting reprocess ~/meetings/2026-12-10-point-hebdo                      # depuis les tours déjà transcrits
+meeting reprocess ~/meetings/2026-12-10-point-hebdo --from transcription # depuis le son
+meeting reprocess ~/meetings/2026-12-10-point-hebdo --setting autre      # avec un autre réglage du graphe
+meeting evaluate ~/meetings/2026-12-10-point-hebdo autre                 # contre ce que vous avez validé ou écarté
 ```
 
-Un rejeu écrit dans `<réunion>/replays/<réglage>/` et ne modifie ni le transcript ni le compte
-rendu. Son rapport donne, par chapitre, les entrées et leurs passages, et en tête : le nombre de
-précisions, de questions fermées, de doublons probables, de citations retrouvées, la durée
-d'analyse et le retard qu'elle aurait eu en direct. À l'écran, le rejeu se met en pause, change de
-vitesse et se parcourt d'une entrée à l'autre. `bench/graph-settings.md` garde les mesures.
+Un retraitement écrit dans `replays/<réglage>-<étage>/` : son journal, son rapport, et
+`evaluation.md`. Repartir de l'analyse ne refait pas la transcription. Vos clics de la réunion
+d'origine y sont rejoués quand leur cible existe ; les autres sont comptés. Le rapport donne le
+délai entre une phrase et l'apparition de son entrée, et la vitesse d'écoute soutenable : le
+rapport entre la durée de la réunion et le temps passé par le modèle. L'évaluation compte les
+entrées que vous aviez validées et qui sont retrouvées, celles que vous aviez écartées et qui
+sont reproposées, et les nouvelles.
+
+Une réunion enregistrée avant le journal en reçoit un, reconstruit depuis son transcript et
+marqué comme tel : ses heures sont estimées, ses délais ne sont pas des mesures, et elle n'a pas
+de clics. `meeting import fichier.m4a "Nom"` fabrique une réunion d'entraînement à partir d'un
+fichier audio.
+
+### Le port des effets
+
+Tout ce qui touche l'extérieur passe par un seul endroit (`log.Port`) : `gh` en lecture et en
+écriture, le presse-papiers, la capture d'écran, et la rédaction par `pi`. En direct, l'effet
+s'exécute et son résultat est écrit au journal. En rejeu, en film ou en retraitement, ce qui sort
+de la machine ou dépend de l'instant n'est jamais exécuté : son résultat enregistré est resservi,
+ou l'effet est refusé. `pi` et le modèle, locaux, peuvent être rappelés. Les notifications de
+macOS ne passent pas par le port : elles ne partent que des commandes `start`, `stop` et de la
+surveillance de la capture, jamais d'un rejeu.
+
+### Rejouer
+
+`meeting replay <dossier>` ouvre le tableau de bord sur un retraitement. Le traitement avance en
+tâche de fond, depuis le début, aussi vite que le modèle le permet ; la lecture n'est qu'un
+curseur. Le son se joue dans la page (pistes mêlées, de ×0,5 à ×16), synchronisé avec le
+transcript et les entrées. Sauter en arrière est immédiat. Sauter en avant dans une zone pas
+encore analysée montre le transcript et le dit ; les entrées arrivent quand le traitement y
+parvient.
+
+- **La piste de traitement**, sous le fil : ce qui est transcrit, et l'analyse morceau par
+  morceau (fait, en cours, en échec, en attente). Cliquer un morceau ouvre son appel au modèle.
+- **Deux affichages** : « exploration » montre tout ce qui est traité ; « comme en direct » ne
+  montre que ce qui était visible à l'instant du curseur, entrées dans leur version d'alors.
+- **Le journal des événements**, en bas : filtrable par type. Un appel au modèle montre le texte
+  exact envoyé, la réponse brute, la durée, et ce que le code en a fait, opérations refusées et
+  raisons comprises. « Lignée » sur une entrée liste tout ce qui lui est arrivé.
+- **Le film** (`--film`) relit le journal de la réunion elle-même, vos clics compris, sans rien
+  recalculer, en lecture seule.
 
 ### Pour un agent qui parlerait dans la réunion
 
@@ -277,7 +353,7 @@ participants pour une voix de synthèse. Les phrases `said` des branches sont le
 - Tous les autres participants partagent une piste : le transcript ne les distingue pas entre eux.
 - Les deux pistes peuvent être décalées de quelques dixièmes de seconde l'une par rapport à l'autre.
 - Si aucune parole n'est captée, aucun compte rendu n'est écrit.
-- L'audio conservé n'est pas compressé : environ 230 Mo par heure de réunion pour les deux pistes.
+- Le son conservé pèse de l'ordre de 100 Mo par heure de réunion pour les deux pistes.
 
 ## Ce qui n'a pas été vérifié
 

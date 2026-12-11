@@ -129,6 +129,8 @@ class Port:
                 raise Blocked(f"Rejeu : « {name} » n'est pas exécuté et n'a pas de résultat enregistré.")
         try:
             result = run()
+        except Blocked:
+            raise  # nothing was attempted: there is nothing to record
         except Exception as error:
             self.emit("effect", name=name, key=key, error=str(error), failure=type(error).__name__)
             raise

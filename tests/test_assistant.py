@@ -195,6 +195,7 @@ def test_the_state_is_rebuilt_from_the_log_alone_without_model_or_effect(tmp_pat
         output.write("{not json\n")  # a line cut short by a crash
     never = Forbidden()
     again = Run(tmp_path, SETTING, effects=True, chat=never, draft=never, publish=never, is_private=never)
+    assert Run(tmp_path, SETTING).snapshot()["entries"] == expected["entries"]  # nothing wired at all: the film
 
     rebuilt = again.snapshot()
     assert rebuilt["entries"] == expected["entries"] and rebuilt["chapters"] == expected["chapters"]
