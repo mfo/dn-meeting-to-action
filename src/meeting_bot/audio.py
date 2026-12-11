@@ -13,10 +13,26 @@ MAX_UTTERANCE_SECONDS = 28.0
 PADDING_SECONDS = 0.15
 
 
+def segments(track_dir):
+    """The track's segment files in order, as recorded (wav) or once compressed (flac)."""
+    return sorted(path for path in track_dir.iterdir() if path.suffix in (".wav", ".flac")) if track_dir.is_dir() else []
+
+
+def compress(track_dir):
+    """Rewrite the wav segments as flac: lossless, so a later transcription hears exactly the same sound."""
+    for path in sorted(track_dir.glob("*.wav")):
+        try:
+            samples, rate = sf.read(path, dtype="int16")
+        except sf.LibsndfileError:
+            continue
+        sf.write(path.with_suffix(".flac"), samples, rate, format="FLAC")
+        path.unlink()
+
+
 def load_track(track_dir):
     """Concatenate the track's segments. A segment ffmpeg could not finalize is skipped."""
     chunks = []
-    for path in sorted(track_dir.glob("*.wav")):
+    for path in segments(track_dir):
         try:
             samples, rate = sf.read(path, dtype="float32")
         except sf.LibsndfileError:
@@ -95,3 +111,22 @@ def coverage_warning(samples, speaker, rate=config.SAMPLE_RATE):
     if silent.mean() >= 0.3:
         return f"La piste « {speaker} » n'a reçu aucun son pendant {round(silent.mean() * 100)} % de la réunion."
     return None
+
+
+def listening_file(meeting_dir):
+    """One compressed file of both tracks mixed, for the dashboard's player. Built once, then reused. None without sound."""
+    import subprocess
+
+    target = meeting_dir / "audio" / "ecoute.m4a"
+    tracks = [segments(meeting_dir / "audio" / track) for track in config.TRACKS.values()]
+    if target.is_file() or not all(tracks):
+        return target if target.is_file() else None
+    inputs = []
+    for index, paths in enumerate(tracks):
+        listing = meeting_dir / "audio" / f".ecoute-{index}.txt"
+        listing.write_text("".join(f"file '{path}'\n" for path in paths))
+        inputs += ["-f", "concat", "-safe", "0", "-i", str(listing)]
+    command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y", *inputs,
+               "-filter_complex", "amix=inputs=2:normalize=0", "-ac", "1", "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart", str(target)]  # fmt: skip
+    subprocess.run(command, check=True)
+    return target

@@ -1,0 +1,125 @@
+"""The meeting's event log: the one source of truth, append-only, from which everything shown is rebuilt.
+
+Two families of events. Facts come from outside and cannot be recomputed. Derived events are what the
+system made of them, stage by stage; they are kept to be read, replayed and inspected.
+"""
+import hashlib
+import json
+import threading
+import time
+import urllib.request
+from collections import defaultdict, deque
+
+from .. import config
+
+VERSION = 1
+FACTS = ("meeting", "segment", "capture", "order", "action")
+DERIVED = ("utterance", "turn", "chunk", "model_call", "operation", "understood", "effect")
+# effects that leave the machine or depend on the moment: a replay never runs them
+OUTGOING = ("publish", "lookup", "is_private", "clipboard", "capture", "notify")
+
+
+class EventLog:
+    def __init__(self, path):
+        self.path = path
+        self.lock = threading.Lock()
+        self.events = []
+        if path.is_file():
+            for line in path.read_text().splitlines():
+                try:
+                    self.events.append(json.loads(line))
+                except json.JSONDecodeError:
+                    continue  # a line cut short by a crash is lost, the rest of the log is not
+
+    def append(self, kind, pos, /, **data):
+        with self.lock:
+            event = {"v": VERSION, "n": len(self.events), "type": kind, "at": time.time(), "pos": round(float(pos), 3), **data}
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with self.path.open("a") as output:
+                output.write(json.dumps(event, ensure_ascii=False) + "\n")
+            self.events.append(event)
+        return event
+
+    def of(self, *kinds):
+        return [event for event in self.events if event["type"] in kinds]
+
+    def header(self):
+        return next(iter(self.of("meeting")), {})
+
+
+class Missing(Exception):
+    """A replay asked the model something the log never recorded."""
+
+
+class Blocked(Exception):
+    """A replay reached an effect that leaves the machine and has no recorded result."""
+
+
+def ollama_chat(model, think, system, user, schema):
+    body = {
+        "model": model, "stream": False, "format": schema, "think": think, "options": {"temperature": 0},
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+    }  # fmt: skip
+    request = urllib.request.Request(
+        config.OLLAMA_URL + "/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"}
+    )
+    with urllib.request.urlopen(request, timeout=600) as response:
+        return json.load(response)["message"]["content"]
+
+
+class ModelCalls:
+    """Every model call is an event. While a log is being replayed, calls are answered from it and nothing else."""
+
+    def __init__(self, emit, recorded=(), chat=ollama_chat):
+        self.emit, self.chat, self.strict = emit, chat, False
+        self.known = {event["key"]: event for event in recorded}
+
+    def call(self, node, setting, user, schema, prompt=None):
+        """The model's parsed answer, the seconds it took when first asked, and the number of its event."""
+        prompt = prompt or setting.prompt
+        system = setting.prompt_text(prompt)
+        identity = [node, setting.model, prompt, setting.think, system, user, schema]
+        key = hashlib.sha256(json.dumps(identity, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        event = self.known.get(key)
+        if event is None:
+            if self.strict:
+                raise Missing(f"No recorded call for node {node} with this input.")
+            started = time.monotonic()
+            output = self.chat(setting.model, setting.think, system, user, schema)
+            json.loads(output)  # an unparsable answer must fail before it is recorded
+            call = dict(key=key, node=node, model=setting.model, prompt=prompt, input=user, output=output, seconds=time.monotonic() - started)
+            event = self.known[key] = self.emit("model_call", **call) or call
+        return json.loads(event["output"]), event["seconds"], event.get("n")
+
+
+class Port:
+    """The only way out of the process: gh, the clipboard, the screen, notifications, and pi.
+
+    Live, an effect runs and its result is recorded. In a replay, what leaves the machine or depends on
+    the moment is never run: its recorded result is served again, or it is refused. pi is local and may run.
+    """
+
+    def __init__(self, emit, recorded=()):
+        self.emit, self.replaying = emit, False
+        self.recorded = defaultdict(deque)
+        for event in recorded:
+            self.recorded[(event["name"], json.dumps(event["key"], ensure_ascii=False))].append(event)
+
+    def call(self, name, key, run, failures=()):
+        """failures: exception classes to give back as they were, by name, when a recorded failure is served."""
+        served = self.recorded[(name, json.dumps(key, ensure_ascii=False))]
+        if self.replaying:
+            if served:
+                event = served.popleft()
+                if "error" in event:
+                    raise next((f for f in failures if f.__name__ == event["failure"]), RuntimeError)(event["error"])
+                return event["result"]
+            if name in OUTGOING:
+                raise Blocked(f"Rejeu : « {name} » n'est pas exécuté et n'a pas de résultat enregistré.")
+        try:
+            result = run()
+        except Exception as error:
+            self.emit("effect", name=name, key=key, error=str(error), failure=type(error).__name__)
+            raise
+        self.emit("effect", name=name, key=key, result=result)
+        return result

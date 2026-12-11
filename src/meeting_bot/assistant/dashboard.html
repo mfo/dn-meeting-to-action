@@ -59,6 +59,19 @@
   .mark.action { background: var(--action); transform: none; border-radius: 50%; }
   .mark.question { background: var(--panel); border: 4px solid var(--question); transform: none; border-radius: 50%; }
   .mark.gone { opacity: .3; }
+  .lane { position: relative; height: 12px; background: var(--soft); border-radius: 3px; }
+  .lane > * { position: absolute; top: 0; height: 12px; min-height: 0; padding: 0; border: 0; border-radius: 2px; }
+  .lane .heard { background: var(--muted); opacity: .55; padding: 0; }
+  .lane .step { background: var(--accent); border-right: 2px solid var(--panel); cursor: pointer; }
+  .lane .step.empty { opacity: .45; }
+  .lane .working { background: var(--action); }
+  .lane .failed { background: var(--danger); }
+  #seek { width: 100%; }
+  #event-list { margin: 0; padding: 0; list-style: none; flex: 1 1 320px; max-height: 340px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; }
+  #event-list button { width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; min-height: 0; padding: 5px 9px; font-size: .82rem; background: none; }
+  #event-list button[aria-pressed=true] { background: var(--mark); }
+  #event-detail { flex: 2 1 420px; min-width: 0; }
+  pre { margin: 0; padding: 9px 11px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font: .8rem/1.4 ui-monospace, monospace; white-space: pre-wrap; word-break: break-word; max-height: 300px; overflow-y: auto; }
   #layout { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
   #now { flex: 1 1 340px; min-width: 0; }
   #work { flex: 2 1 520px; min-width: 0; }
@@ -108,12 +121,25 @@
     </div>
     <div id="chapters"></div>
     <div id="track"></div>
-    <div class="row" id="replay" hidden>
-      <button id="previous">Entrée précédente</button>
-      <button id="next">Entrée suivante</button>
-      <button id="pause">Pause</button>
-      <label class="small" for="speed">Vitesse</label>
-      <select id="speed"><option value="1">×1</option><option value="10">×10</option><option value="30">×30</option><option value="60">×60</option><option value="300">×300</option></select>
+    <div class="col" id="processing-box">
+      <div class="lane" id="lane-heard" aria-hidden="true"></div>
+      <div class="lane" id="lane-analysed"></div>
+      <p class="small muted" id="processing-text"></p>
+    </div>
+    <div class="col" id="replay" hidden>
+      <input type="range" id="seek" min="0" max="1" step="1" value="0" aria-label="Position dans la réunion">
+      <div class="row">
+        <button id="pause" class="primary">Lire</button>
+        <button id="previous">Entrée précédente</button>
+        <button id="next">Entrée suivante</button>
+        <label class="small" for="speed">Vitesse</label>
+        <select id="speed"><option value="0.5">×0,5</option><option value="1" selected>×1</option><option value="1.5">×1,5</option><option value="2">×2</option><option value="4">×4</option><option value="8">×8</option><option value="16">×16</option></select>
+        <label class="small" for="view">Affichage</label>
+        <select id="view"><option value="exploration">Exploration : tout ce qui est traité</option><option value="direct">Comme en direct : ce qui était visible à cet instant</option></select>
+        <span class="small muted" id="sound-state"></span>
+      </div>
+      <p class="alert" id="not-analysed" hidden></p>
+      <audio id="sound" preload="metadata"></audio>
     </div>
   </section>
 
@@ -137,11 +163,37 @@
       <div class="panel col" id="references" hidden></div>
     </section>
   </div>
+
+  <section class="panel col" id="inspector" aria-label="Journal des événements">
+    <div class="row">
+      <h2>Journal des événements</h2>
+      <label class="small" for="event-type">Montrer</label>
+      <select id="event-type">
+        <option value="model_call,operation,order,understood,action,effect">Appels au modèle, opérations, ordres, clics, effets</option>
+        <option value="model_call">Appels au modèle</option>
+        <option value="operation">Opérations appliquées ou refusées</option>
+        <option value="action,order,understood">Clics et ordres</option>
+        <option value="effect">Effets de bord</option>
+        <option value="turn,utterance">Tours et prises de parole</option>
+        <option value="meeting,segment,capture">Capture et son</option>
+        <option value="">Tout</option>
+      </select>
+      <button class="quiet" id="event-refresh">Actualiser</button>
+      <span class="small muted" id="event-count"></span>
+    </div>
+    <div class="row" style="align-items: flex-start">
+      <ol id="event-list"></ol>
+      <div id="event-detail" class="col"><p class="muted small">Cliquez un événement, un morceau de la piste d'analyse ou « Lignée » sur une entrée.</p></div>
+    </div>
+  </section>
 </main>
 <script>
 const TOKEN = "__TOKEN__";
 const TYPES = { decision: "Décision", action: "Action", question: "Question", ticket: "Ticket" };
-const ui = { turns: [], shown: 4, chapter: null, entry: null, focusAt: null, state: null };
+const ui = { turns: [], shown: 4, chapter: null, entry: null, focusAt: null, state: null, raw: null,
+  cursor: 0, playing: false, speed: 1, view: null, lastTick: 0, lastPaint: 0, soundReady: false };
+const sound = () => document.getElementById("sound");
+const isLive = () => !ui.raw || ui.raw.mode === "direct";
 
 function h(tag, attrs, ...children) {
   const node = document.createElement(tag);
@@ -170,6 +222,7 @@ async function api(path, body) {
   return data;
 }
 async function send(path, body, holder) {
+  if (!isLive()) body = { ...body, at: ui.cursor };  // in a replay, a click happens where the viewer is
   try { const result = await api(path, body); await refresh(); return result; }
   catch (error) { if (holder) holder.append(h("p", { class: "error" }, error.message)); }
 }
@@ -180,7 +233,31 @@ const edit = (body, holder) => send("/api/edit", body, holder);
 
 function duration(state) {
   const last = ui.turns.length ? ui.turns[ui.turns.length - 1].end : 0;
-  return Math.max(state.info.duration || 0, state.info.position || 0, last, 1);
+  return Math.max(state.duration || 0, last, isLive() ? 1 : (sound().duration || 0), 1);
+}
+// What was on screen at the cursor: entries born by then, in their version of then, with the clicks made by then.
+function atCursor(state) {
+  if (state.mode === "direct" || ui.view === "exploration") return state;
+  const t = ui.cursor;
+  const entries = state.entries.filter(item => item.entry.born <= t).map(item => {
+    const e = { ...item.entry };
+    const versions = e.versions.filter(v => v.pos <= t);
+    e.versions = versions.length ? versions : e.versions.slice(0, 1);
+    e.text = e.versions[e.versions.length - 1].text;
+    if (e.closed != null && e.closed > t) { e.state = "ouverte"; delete e.answer; delete e.changed; }
+    if (e.proposal && e.proposal.pos > t) delete e.proposal;
+    const decided = item.clicks.filter(c => c.pos <= t && (c.kind === "valider" || c.kind === "ecarter")).pop();
+    if (!decided) return { ...item, entry: e, status: "en_attente", waiting: "decision", draft: null, issue: null };
+    return { ...item, entry: e, status: decided.kind === "ecarter" ? "ecartee" : item.status };
+  });
+  const chapters = state.chapters.filter(c => c.start <= t).map(c => ({ ...c, end: c.end != null && c.end > t ? null : c.end }));
+  return { ...state, entries, chapters };
+}
+function setCursor(seconds) {
+  ui.cursor = Math.max(0, Math.min(seconds, duration(ui.raw)));
+  if (ui.soundReady) sound().currentTime = ui.cursor;
+  ui.focusAt = null;
+  render(ui.raw);
 }
 function currentChapter(state) { return state.chapters.length ? state.chapters[state.chapters.length - 1].id : null; }
 function shownChapter(state) { return state.chapters.find(c => c.id === ui.chapter) ? ui.chapter : currentChapter(state); }
@@ -190,14 +267,14 @@ function renderThread(state) {
   const total = duration(state), shown = shownChapter(state);
   fill($("chapters"), state.chapters.map((chapter, index) => {
     const end = chapter.end ?? total, entries = state.entries.filter(item => item.entry.chapter === chapter.id && alive(item));
-    const button = h("button", { "aria-pressed": String(chapter.id === shown), on: { click: () => { ui.chapter = chapter.id; ui.entry = null; render(state); } } },
+    const button = h("button", { "aria-pressed": String(chapter.id === shown), on: { click: () => { ui.chapter = chapter.id; ui.entry = null; isLive() ? render(ui.raw) : setCursor(chapter.start); } } },
       h("span", { class: "small muted" }, stamp(chapter.start) + (chapter.end == null ? " · en cours" : "")),
       h("strong", {}, chapter.title),
       h("span", { class: "small muted" }, entries.length ? `${entries.length} relevé${entries.length > 1 ? "s" : ""}` : "rien relevé"));
     button.style.flexGrow = Math.max(end - chapter.start, total / 20);
     return button;
   }));
-  const position = state.info.position ?? total;
+  const position = isLive() ? (state.info.position ?? total) : ui.cursor;
   fill($("track"),
     h("div", { class: "rail" }),
     Object.assign(h("div", { class: "played" }), { style: `width:${Math.min(100, position / total * 100)}%` }),
@@ -210,11 +287,30 @@ function renderThread(state) {
     }),
     Object.assign(h("div", { class: "head" }), { style: `left:${Math.min(100, position / total * 100)}%` }));
 }
+function renderProcessing(state) {
+  const total = duration(state), place = (node, from, to) => { node.style.left = `${Math.min(100, from / total * 100)}%`; node.style.width = `${Math.max(0.3, Math.min(100, (to - from) / total * 100))}%`; return node; };
+  const heard = state.info.transcribed_until ?? state.duration ?? 0;
+  const analysed = state.steps.length ? state.steps[state.steps.length - 1].last_end : 0;
+  fill($("lane-heard"), place(h("div", { class: "heard" }), 0, heard));
+  const working = state.info.working, failed = state.info.failed || [];
+  fill($("lane-analysed"),
+    state.steps.map(step => place(h("button", { class: "step" + (step.applied ? "" : " empty"), title: `Morceau ${stamp(step.first_start)} → ${stamp(step.last_end)} · ${Math.round(step.seconds)} s d'analyse · ${step.applied} appliquée(s), ${step.refused} refusée(s)`,
+      "aria-label": `Morceau analysé de ${stamp(step.first_start)} à ${stamp(step.last_end)}`, on: { click: () => openCall(step.call) } }), step.first_start, step.last_end)),
+    working && place(h("div", { class: "working", title: "Morceau en cours d'analyse" }), working[0], working[1]),
+    failed.map(span => place(h("div", { class: "failed", title: "Morceau dont l'analyse a échoué" }), span[0], span[1])));
+  const waiting = Math.max(0, heard - Math.max(analysed, working ? working[1] : 0));
+  $("processing-text").textContent = `Piste de traitement — transcrit jusqu'à ${stamp(heard)} · analysé jusqu'à ${stamp(analysed)}`
+    + (working ? ` · un morceau en cours (${stamp(working[0])} → ${stamp(working[1])})` : "") + (waiting > 1 ? ` · ${stamp(waiting)} en attente d'analyse` : "")
+    + (failed.length ? ` · ${failed.length} en échec` : "") + ". Cliquez un morceau pour voir l'appel au modèle.";
+  const notice = $("not-analysed"), behind = !isLive() && ui.cursor > analysed + 1 && !state.info.finished;
+  notice.hidden = !behind;
+  if (behind) notice.textContent = `L'analyse n'est pas encore arrivée ici : elle en est à ${stamp(analysed)}. Le son et le transcript sont déjà là, les entrées arriveront.`;
+}
 function selectEntry(state, id) {
   const item = state.entries.find(i => i.entry.id === id);
   if (!item) return;
   ui.chapter = item.entry.chapter; ui.entry = id; ui.focusAt = item.entry.at;
-  render(state);
+  render(ui.raw);
   document.querySelector(`.card[data-id="${id}"]`)?.scrollIntoView({ block: "center" });
 }
 function step(direction) {
@@ -230,6 +326,9 @@ function renderTurns(state) {
   if (ui.focusAt != null) {
     const index = Math.max(0, ui.turns.findLastIndex(t => t.start <= ui.focusAt + 0.5));
     turns = ui.turns.slice(Math.max(0, index - 2), index + Math.max(2, ui.shown - 2));
+  } else if (!isLive()) {  // in a replay, « now » is the cursor
+    const index = ui.turns.findLastIndex(t => t.start <= ui.cursor + 0.2);
+    turns = ui.turns.slice(Math.max(0, index + 1 - ui.shown), index + 1);
   } else turns = ui.turns.slice(-ui.shown);
   $("follow").hidden = ui.focusAt == null;
   $("less").hidden = ui.shown <= 4;
@@ -278,7 +377,7 @@ function renderChapter(state) {
         h("div", { class: "row" }, title,
           h("button", { class: "quiet", on: { click: () => edit({ kind: "renommer_chapitre", chapter: chapter.id, title: title.value }, head) } }, "Renommer"),
           !first && h("button", { class: "quiet", on: { click: () => edit({ kind: "fusionner_chapitre", chapter: chapter.id }, head) } }, "Fusionner avec le précédent"),
-          h("button", { class: "quiet", on: { click: () => edit({ kind: "couper_chapitre", at: ui.focusAt ?? state.info.position ?? duration(state), title: "" }, head) } },
+          h("button", { class: "quiet", on: { click: () => edit({ kind: "couper_chapitre", at: ui.focusAt ?? (isLive() ? (state.info.position ?? duration(state)) : ui.cursor), title: "" }, head) } },
             ui.focusAt != null ? `Nouveau sujet à ${stamp(ui.focusAt)}` : "Nouveau sujet maintenant")),
         chapter.end == null && state.summary && h("p", { class: "small muted" }, state.summary));
     }
@@ -340,7 +439,7 @@ function card(item) {
       h("div", { class: "row" }, h("button", { class: "quiet primary", on: { click: () => edit({ kind: "proposition", entry: id, accept: true }, node) } }, "Accepter"),
         h("button", { class: "quiet", on: { click: () => edit({ kind: "proposition", entry: id, accept: false }, node) } }, "Garder mon texte"))),
     e.passages.map((p, index) => h("div", { class: "passage" },
-      h("button", { class: "link small", on: { click: () => { ui.focusAt = p.at; render(ui.state); } } }, stamp(p.at)),
+      h("button", { class: "link small", on: { click: () => { ui.focusAt = p.at; render(ui.raw); } } }, stamp(p.at)),
       h("span", {}, `${p.speaker} · ${p.text}`, p.found ? "" : h("em", { class: "muted" }, " (citation approximative)")),
       h("button", { class: "link small", "aria-label": "Détacher ce passage", on: { click: () => edit({ kind: "detacher", entry: id, passage: index }, node) } }, "Détacher"))),
     e.attachments.map(a => a.kind === "capture" ? h("img", { class: "capture", alt: "Capture d'écran jointe", src: `/files/captures/${a.value}?token=${TOKEN}` })
@@ -353,7 +452,8 @@ function card(item) {
           h("button", { class: "quiet", on: { click: () => edit({ kind: "capture", entry: id }, node) } }, "Capture d'écran")),
         h("p", { class: "small muted" }, "Pour rattacher une phrase : sélectionnez cette entrée par son numéro, puis « Rattacher » sur la phrase."),
         e.versions.map(v => h("p", { class: "small" }, `${stamp(v.at)} · ${v.by} · ${v.why} : ${v.text}`)))),
-    controls(item, node, proposal, security),
+    h("div", { class: "row" }, h("button", { class: "link small", on: { click: () => lineage(id) } }, "Lignée : d'où vient cette entrée")),
+    ui.raw.mode !== "film" && controls(item, node, proposal, security),
     item.error && h("p", { class: "error" }, item.error));
 }
 function controls(item, node, proposal, security) {
@@ -403,30 +503,111 @@ function renderHeader(state) {
   $("order-label").textContent = `Donner un ordre (à la voix : « ${state.wake_word}, … »)`;
   const pending = state.entries.filter(item => item.waiting === "decision" && alive(item)).length;
   $("pending-count").textContent = pending ? `${pending} à relire` : "Tout est relu";
+  $("mode").textContent = state.mode === "film" ? "Film de la réunion" : $("mode").textContent;
+  $("intro").innerHTML = state.mode === "film"
+    ? "Ceci est le <strong>film</strong> de la réunion : son journal est relu tel quel, vos clics compris. Rien n'est recalculé et rien ne s'y modifie."
+    : "Ceci est le <strong>rejeu</strong> d'une réunion passée : elle est retraitée en tâche de fond, aussi vite que le modèle le permet, pendant que vous l'écoutez ou la parcourez. Aucune issue n'est créée et le compte rendu de la réunion n'est pas modifié."
+      + (state.header.reconstructed ? " Son journal a été reconstruit depuis le transcript : les heures sont estimées." : "");
+  $("position").textContent = live ? stamp(info.position || duration(state)) : `${stamp(ui.cursor)} sur ${stamp(duration(state))}`;
   $("replay").hidden = live;
-  $("pause").textContent = info.paused ? "Reprendre" : "Pause";
-  if (document.activeElement !== $("speed") && info.speed) $("speed").value = String(info.speed);
+  $("pause").textContent = ui.playing ? "Pause" : "Lire";
+  $("seek").max = Math.ceil(duration(state));
+  if (document.activeElement !== $("seek")) $("seek").value = ui.cursor;
+  $("sound-state").textContent = state.has_sound ? "Avec le son de la réunion." : "Sans son : cette réunion n'a plus d'audio.";
+  if (state.has_sound && !sound().src) { sound().src = `/audio?token=${TOKEN}`; sound().addEventListener("loadedmetadata", () => { ui.soundReady = true; sound().currentTime = ui.cursor; }); }
   if (!$("legend").children.length) fill($("legend"), Object.entries(TYPES).map(([type, label]) => h("span", { class: `chip ${type}` }, label)));
 }
-function render(state) {
-  ui.state = state;
-  renderHeader(state); renderThread(state); renderTurns(state); renderChapter(state);
+function render(raw) {
+  ui.raw = raw;
+  if (ui.view == null) { ui.view = raw.mode === "film" ? "direct" : "exploration"; $("view").value = ui.view; }
+  const state = ui.state = atCursor(raw);
+  renderHeader(state); renderThread(state); renderProcessing(raw); renderTurns(state); renderChapter(state);
+}
+
+// ---- the replay's clock: the sound when there is one, a timer otherwise
+
+function clock(now) {
+  if (!isLive() && ui.playing) {
+    if (ui.soundReady) ui.cursor = sound().currentTime;
+    else ui.cursor = Math.min(ui.cursor + (now - ui.lastTick) / 1000 * ui.speed, duration(ui.raw));
+    if (ui.cursor >= duration(ui.raw) - 0.05) ui.playing = false;
+    if (now - ui.lastPaint > 400) { ui.lastPaint = now; render(ui.raw); }
+  }
+  ui.lastTick = now;
+  requestAnimationFrame(clock);
+}
+function play(on) {
+  ui.playing = on;
+  if (ui.soundReady) { sound().playbackRate = ui.speed; on ? sound().play().catch(() => { ui.playing = false; }) : sound().pause(); }
+  render(ui.raw);
+}
+
+// ---- the event log
+
+function eventLine(e) {
+  const about = e.type === "model_call" ? `${e.node} · ${Math.round(e.seconds)} s`
+    : e.type === "operation" ? `${e.op}${e.entry ? " " + e.entry.slice(1) : ""} · ${e.applied ? "appliquée" : "refusée"} · ${e.reason}`
+    : e.type === "action" ? `${e.kind}${e.entry ? " · entrée " + e.entry.slice(1) : ""}`
+    : e.type === "order" ? `« ${e.text} »` : e.type === "understood" ? `${e.commande} · ${e.done}`
+    : e.type === "effect" ? `${e.name} · ${e.error ? "échec" : "fait"}` : e.type === "turn" ? `${e.turn.speaker}` : e.type === "utterance" ? e.speaker
+    : e.type === "capture" ? (e.alerts || []).join(" ") || "capture saine" : e.type === "segment" ? `${e.track} n° ${e.index}` : "";
+  return `${stamp(e.pos)} · ${e.type}${about ? " · " + about : ""}`;
+}
+async function loadEvents(query) {
+  const events = await api(`/api/events?${new URLSearchParams(query)}`);
+  $("event-count").textContent = `${events.length} événement(s)`;
+  fill($("event-list"), events.slice(-400).map(e => h("li", {}, h("button", { "data-n": e.n, "aria-pressed": "false", on: { click: () => openEvent(e.n) } }, eventLine(e)))));
+  return events;
+}
+async function openEvent(n) {
+  const e = await api(`/api/events/${n}`), detail = $("event-detail");
+  document.querySelectorAll("#event-list button").forEach(b => b.setAttribute("aria-pressed", String(Number(b.dataset.n) === n)));
+  if (e.type !== "model_call") return fill(detail, h("h3", {}, eventLine(e)), h("pre", {}, JSON.stringify(e, null, 2)));
+  const operations = (await api("/api/events?type=operation")).filter(o => o.call === n);
+  let answer = e.output;
+  try { answer = JSON.stringify(JSON.parse(e.output), null, 2); } catch (error) {}
+  fill(detail,
+    h("h3", {}, `Appel au modèle · ${e.node} · ${e.model} · prompt ${e.prompt} · ${e.seconds.toFixed(1)} s`),
+    h("p", { class: "small muted" }, "Ce que le code en a fait"),
+    operations.length ? operations.map(o => h("p", { class: "small" }, h("strong", {}, o.applied ? "Appliquée" : "Refusée"), ` · ${o.op}${o.entry ? " · entrée " + o.entry.slice(1) : ""} · ${o.reason}`, o.text ? ` — ${o.text}` : ""))
+      : h("p", { class: "small" }, "Aucune opération demandée."),
+    h("p", { class: "small muted" }, "Texte envoyé au modèle"), h("pre", {}, e.input),
+    h("p", { class: "small muted" }, "Réponse brute du modèle"), h("pre", {}, answer));
+}
+async function openCall(n) {
+  if (n == null) return;
+  $("event-type").value = "model_call";
+  await loadEvents({ type: "model_call" });
+  await openEvent(n);
+  $("inspector").scrollIntoView({ block: "start" });
+}
+async function lineage(id) {
+  const events = await loadEvents({ entry: id, type: "operation,action,effect" });
+  fill($("event-detail"), h("h3", {}, `Lignée de l'entrée ${id.slice(1)}`),
+    events.map(e => h("p", { class: "small" }, eventLine(e), e.call != null && h("button", { class: "link small", style: "margin-left: 8px", on: { click: () => openCall(e.call) } }, "voir l'appel au modèle"))));
+  $("inspector").scrollIntoView({ block: "start" });
 }
 async function refresh() {
   try {
     const state = await api(`/api/state?from=${ui.turns.length}`);
+    if (!ui.raw) loadEvents({ type: $("event-type").value }).catch(() => {});
     if (state.turn_count < ui.turns.length) ui.turns = [];
     ui.turns.push(...state.turns);
-    render(state);
+    render(ui.raw);
   } catch (error) { $("analysis").textContent = `Tableau de bord déconnecté : ${error.message}`; $("analysis").className = "small right error"; }
 }
 $("more").addEventListener("click", () => { ui.shown += 12; renderTurns(ui.state); });
 $("less").addEventListener("click", () => { ui.shown = 4; renderTurns(ui.state); });
-$("follow").addEventListener("click", () => { ui.focusAt = null; ui.chapter = null; ui.entry = null; render(ui.state); });
+$("follow").addEventListener("click", () => { ui.focusAt = null; ui.chapter = null; ui.entry = null; render(ui.raw); });
 $("previous").addEventListener("click", () => step(-1));
 $("next").addEventListener("click", () => step(1));
-$("pause").addEventListener("click", () => send("/api/replay", { paused: !ui.state.info.paused }));
-$("speed").addEventListener("change", event => send("/api/replay", { speed: Number(event.target.value) }));
+$("pause").addEventListener("click", () => play(!ui.playing));
+$("speed").addEventListener("change", event => { ui.speed = Number(event.target.value); if (ui.soundReady) sound().playbackRate = ui.speed; });
+$("view").addEventListener("change", event => { ui.view = event.target.value; render(ui.raw); });
+$("seek").addEventListener("input", event => setCursor(Number(event.target.value)));
+$("event-type").addEventListener("change", event => loadEvents({ type: event.target.value }));
+$("event-refresh").addEventListener("click", () => loadEvents({ type: $("event-type").value }));
+requestAnimationFrame(clock);
 $("order").addEventListener("submit", event => { event.preventDefault(); const box = $("order-text"); if (box.value.trim()) send("/api/order", { text: box.value }, $("order")); box.value = ""; });
 refresh();
 setInterval(refresh, 1500);

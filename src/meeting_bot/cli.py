@@ -1,12 +1,13 @@
 import argparse
 import json
-import sys
-import time
 import subprocess
+import sys
+import threading
+import time
 from datetime import datetime
 from pathlib import Path
 
-from . import capture, config, live, notes, transcribe
+from . import audio, capture, config, live, notes, transcribe
 
 
 def notify(message):
@@ -18,9 +19,13 @@ def process(meeting_dir, name, started_at):
     print(f"Transcription ({config.ASR_MODEL})…", flush=True)
     turns = transcribe.transcribe_meeting(meeting_dir, name, started_at)
     print(f"  {meeting_dir / 'transcript.md'} : {turns} tours de parole")
+    # the sound is kept, compressed without loss: it is what every later reprocessing starts from
+    for track in config.TRACKS.values():
+        audio.compress(meeting_dir / "audio" / track)
+    print(f"  Son conservé dans {meeting_dir / 'audio'}")
     if turns == 0:
         notify(f"{name} : aucune parole captée, pas de compte rendu.")
-        raise SystemExit(f"Aucune parole captée. L'audio est conservé dans {meeting_dir / 'audio'} pour diagnostic.")
+        raise SystemExit("Aucune parole captée : pas de compte rendu.")
     write_notes(meeting_dir, name)
 
 
@@ -55,32 +60,95 @@ def follow_live():
     print(f"Capture terminée. Transcript provisoire : {path}")
 
 
-def replay_meeting(meeting_dir, setting_name, with_dashboard=False, speed=30.0):
-    from .assistant import assist as assistant, replay, settings
+def has_sound(meeting_dir):
+    return all(audio.segments(meeting_dir / "audio" / track) for track in config.TRACKS.values())
 
-    if not (meeting_dir / "transcript.md").is_file():
-        raise SystemExit(f"Pas de transcript.md dans {meeting_dir}.")
+
+def language_of(meeting_dir):
+    identity = meeting_dir / "meeting.json"
+    return json.loads(identity.read_text()).get("language", config.LANGUAGE) if identity.is_file() else config.LANGUAGE
+
+
+def reprocess(meeting_dir, setting_name, stage, run_options=None):
+    """Recompute a meeting from a stage down, in a log of its own, and write its report."""
+    from .assistant import process as stages, settings
+
     setting = settings.load(setting_name)
-    if not with_dashboard:
-        run = replay.replay(meeting_dir, setting)
-        print(f"Rapport : {replay.write_report(meeting_dir, setting, run)}")
-        return
-    run = replay.fresh_run(meeting_dir, setting)
-    assistant.wire(run, run.directory)  # a replay drafts inside its own folder and never publishes
-    run.info.update(speed=speed, paused=False)
-    print(f"Tableau de bord : {assistant.serve(run, meeting_dir.name, 'rejeu')}\nCtrl+C pour arrêter.", flush=True)
-    replay.replay(meeting_dir, setting, speed=speed, run=run)
+    stages.reconstruct(meeting_dir, setting)
+    stage = stage or ("transcription" if has_sound(meeting_dir) and not stages.read_events(stages.source_log(meeting_dir))[1:] else "analyse")
+    model = None
+    if stage == "transcription":
+        if not has_sound(meeting_dir):
+            raise SystemExit(f"{meeting_dir} n'a plus de son : seul `--from analyse` est possible.")
+        config.LANGUAGE = language_of(meeting_dir)
+        print(f"Chargement du modèle de transcription ({config.ASR_MODEL})…", flush=True)
+        model = transcribe.load_model()
+    return stages.reprocess(meeting_dir, setting, stage, model, **(run_options or {}))
+
+
+def reprocess_meeting(meeting_dir, setting_name, stage):
+    from .assistant import process as stages
+
+    run = reprocess(meeting_dir, setting_name, stage)
+    print(f"Rapport : {stages.write_report(run, meeting_dir.name)}")
+    return run
+
+
+def evaluate_meeting(meeting_dir, setting_name):
+    from .assistant import assist as assistant, process as stages
+
+    candidate = reprocess(meeting_dir, setting_name, "analyse")
+    stages.write_report(candidate, meeting_dir.name)
+    reference = assistant.open_run(meeting_dir, effects=False).snapshot()
+    text = stages.evaluation(reference, candidate.snapshot(), meeting_dir.name)
+    (candidate.directory / "evaluation.md").write_text(text)
+    print(f"{text}\nÉvaluation : {candidate.directory / 'evaluation.md'}")
+
+
+def replay_meeting(meeting_dir, setting_name, stage, film):
+    """Open the dashboard on a meeting's past: the film of its own log, or a reprocessing running in the background."""
+    from .assistant import assist as assistant, process as stages, settings
+
+    setting = settings.load(setting_name)
+    stages.reconstruct(meeting_dir, setting)
+    if film:
+        run = assistant.open_run(meeting_dir, effects=False)
+        run.info["finished"] = True
+        print(f"Tableau de bord : {assistant.serve(run, meeting_dir.name, 'film', meeting_dir)}\nCtrl+C pour arrêter.", flush=True)
+        return stay_up()
+    from .assistant.run import Run
+
+    stage = stage or "analyse"
+    header = {"source": str(stages.source_log(meeting_dir)), "from": stage, "name": meeting_dir.name}
+    source = stages.read_events(stages.source_log(meeting_dir))
+    header["reconstructed"] = bool(source and source[0].get("reconstructed"))
+    run = assistant.wire(Run(stages.reprocess_dir(meeting_dir, setting, stage), setting, simulated=True, header=header), meeting_dir / "replays")
+    print(f"Tableau de bord : {assistant.serve(run, meeting_dir.name, 'rejeu', meeting_dir)}\nCtrl+C pour arrêter.", flush=True)
+
+    def background():  # the processing runs ahead on its own, as fast as the model goes, wherever the viewer listens
+        try:
+            clicks = stages.Clicks(run, source)
+            if stage == "transcription":
+                config.LANGUAGE = language_of(meeting_dir)
+                stages.process_audio(run, meeting_dir, transcribe.load_model(), clicks)
+            else:
+                stages.process_turns(run, [stages.events.Turn(**event["turn"]) for event in source if event["type"] == "turn"], clicks)
+            stages.write_report(run, meeting_dir.name)
+        except Exception as error:
+            run.info["error"] = f"Le retraitement s'est arrêté : {error}"
+
+    threading.Thread(target=background, daemon=True).start()
     stay_up()
 
 
 def reopen_dashboard(meeting_dir):
-    from .assistant import assist as assistant
+    from .assistant import assist as assistant, process as stages
 
-    if not (meeting_dir / assistant.RUN_DIR / "graph.sqlite").is_file():
-        raise SystemExit(f"{meeting_dir} n'a pas été enregistrée avec l'assistant.")
+    if not stages.source_log(meeting_dir).is_file():
+        raise SystemExit(f"{meeting_dir} n'a pas de journal. `meeting replay {meeting_dir}` en reconstruit un.")
     run = assistant.open_run(meeting_dir)
     run.info["finished"] = True
-    print(f"Tableau de bord : {assistant.serve(run, meeting_dir.name, 'direct')}\nCtrl+C pour arrêter.", flush=True)
+    print(f"Tableau de bord : {assistant.serve(run, meeting_dir.name, 'direct', meeting_dir)}\nCtrl+C pour arrêter.", flush=True)
     stay_up()
 
 
@@ -102,19 +170,6 @@ def assist():
         stay_up()
 
 
-def compare_settings(meeting_dir, name_a, name_b):
-    from .assistant import replay, settings
-
-    a, b = settings.load(name_a), settings.load(name_b)
-    runs = [replay.replay(meeting_dir, setting) for setting in (a, b)]
-    for setting, run in zip((a, b), runs):
-        replay.write_report(meeting_dir, setting, run)
-    text = replay.comparison(meeting_dir, a, b, runs[0].snapshot(), runs[1].snapshot())
-    path = meeting_dir / "replays" / f"comparaison-{a.name}-{b.name}.md"
-    path.write_text(text)
-    print(f"{text}\nComparaison : {path}")
-
-
 def watch():
     """Started by `meeting start`: checks the capture every half minute and notifies each new problem once."""
     state = capture.current()
@@ -132,7 +187,7 @@ def watch():
 
 def transcribe_again(meeting_dir):
     """Finish a meeting whose `stop` failed halfway: its audio is still there."""
-    if not any((meeting_dir / "audio").glob("*/*.wav")):
+    if not has_sound(meeting_dir):
         raise SystemExit(f"Pas d'audio dans {meeting_dir} : il n'y a rien à retranscrire.")
     identity = meeting_dir / "meeting.json"
     known = json.loads(identity.read_text()) if identity.is_file() else {}
@@ -147,22 +202,23 @@ def main():
     start = commands.add_parser("start", help="démarre la capture des deux pistes")
     start.add_argument("name", help="nom de la réunion")
     start.add_argument("--no-assistant", action="store_true", help="capture seule, sans analyse ni tableau de bord")
-    stop = commands.add_parser("stop", help="arrête la capture, transcrit et rédige le compte rendu")
+    commands.add_parser("stop", help="arrête la capture, transcrit et rédige le compte rendu")
     redo = commands.add_parser("notes", help="rédige à nouveau le compte rendu d'une réunion déjà transcrite")
     redo.add_argument("dir", type=Path, help="dossier de la réunion")
     commands.add_parser("live", help="affiche la transcription de la capture en cours, au fil de l'eau")
-    replay = commands.add_parser("replay", help="rejoue une réunion transcrite dans le graphe de décision")
-    replay.add_argument("dir", type=Path, help="dossier de la réunion")
-    replay.add_argument("--setting", default="base", help="réglage du graphe (graph/settings/<nom>.json)")
-    replay.add_argument("--dashboard", action="store_true", help="ouvre le tableau de bord et déroule le rejeu à l'écran")
-    replay.add_argument("--speed", type=float, default=30.0, help="vitesse du rejeu à l'écran (1 = temps réel)")
+    for name, text in (("replay", "rejoue une réunion dans le tableau de bord, son compris"), ("reprocess", "recalcule une réunion à partir d'un étage, sans tableau de bord")):
+        command = commands.add_parser(name, help=text)
+        command.add_argument("dir", type=Path, help="dossier de la réunion")
+        command.add_argument("--setting", default=config.GRAPH_SETTING, help="réglage du graphe (graph/settings/<nom>.json)")
+        command.add_argument("--from", dest="stage", choices=("transcription", "analyse"), help="étage d'où repartir : le son, ou les tours déjà transcrits")
+        if name == "replay":
+            command.add_argument("--film", action="store_true", help="revoir la réunion telle qu'elle a été vécue, clics compris, sans rien recalculer")
+    judge = commands.add_parser("evaluate", help="compare un retraitement à ce que vous avez validé ou écarté")
+    judge.add_argument("dir", type=Path, help="dossier de la réunion")
+    judge.add_argument("setting", help="réglage du graphe à évaluer")
     board = commands.add_parser("dashboard", help="rouvre le tableau de bord d'une réunion enregistrée avec l'assistant")
     board.add_argument("dir", type=Path, help="dossier de la réunion")
     commands.add_parser("assist", help=argparse.SUPPRESS)
-    compare = commands.add_parser("compare", help="rejoue une réunion avec deux réglages et montre ce qui diffère")
-    compare.add_argument("dir", type=Path, help="dossier de la réunion")
-    compare.add_argument("a", help="premier réglage")
-    compare.add_argument("b", help="second réglage")
     again = commands.add_parser("transcribe", help="retranscrit une réunion dont l'audio existe encore, puis rédige")
     again.add_argument("dir", type=Path, help="dossier de la réunion")
     imported = commands.add_parser("import", help="fabrique une réunion d'entraînement à partir d'un fichier audio")
@@ -175,6 +231,7 @@ def main():
     args = parser.parse_args()
 
     config.HOME.mkdir(parents=True, exist_ok=True)
+    folder = args.dir.expanduser().resolve() if hasattr(args, "dir") else None
     if args.command == "start":
         warning = capture.output_warning()
         meeting_dir = capture.start(args.name, assistant=not args.no_assistant)
@@ -183,7 +240,7 @@ def main():
             notify(warning)
         if not args.no_assistant:
             print(f"Tableau de bord : http://127.0.0.1:{config.DASHBOARD_PORT}/ (prêt dès que le modèle de transcription est chargé)")
-        print(f"Capture en cours dans {meeting_dir}\nPrévenez les participants que la réunion est transcrite.")
+        print(f"Capture en cours dans {meeting_dir}\nPrévenez les participants que la réunion est transcrite et que le son est conservé dans ce dossier.")
     elif args.command == "stop":
         from .assistant import assist as assistant
 
@@ -193,31 +250,31 @@ def main():
         try:
             process(meeting_dir, name, started_at)
         except Exception as error:
-            if (meeting_dir / "audio").is_dir():
-                print(f"La suite a échoué ({error}). L'audio est conservé : relancez avec `meeting transcribe {meeting_dir}`.")
+            print(f"La suite a échoué ({error}). Le son est conservé : relancez avec `meeting transcribe {meeting_dir}`.")
             raise
     elif args.command == "notes":
-        meeting_dir = args.dir.expanduser().resolve()
-        if not (meeting_dir / "transcript.md").is_file():
-            raise SystemExit(f"Pas de transcript.md dans {meeting_dir}.")
-        write_notes(meeting_dir, meeting_dir.name)
+        if not (folder / "transcript.md").is_file():
+            raise SystemExit(f"Pas de transcript.md dans {folder}.")
+        write_notes(folder, folder.name)
+    elif args.command == "live":
+        follow_live()
     elif args.command == "replay":
-        replay_meeting(args.dir.expanduser().resolve(), args.setting, args.dashboard, args.speed)
+        replay_meeting(folder, args.setting, args.stage, args.film)
+    elif args.command == "reprocess":
+        reprocess_meeting(folder, args.setting, args.stage)
+    elif args.command == "evaluate":
+        evaluate_meeting(folder, args.setting)
     elif args.command == "dashboard":
-        reopen_dashboard(args.dir.expanduser().resolve())
+        reopen_dashboard(folder)
     elif args.command == "assist":
         assist()
-    elif args.command == "compare":
-        compare_settings(args.dir.expanduser().resolve(), args.a, args.b)
     elif args.command == "transcribe":
-        transcribe_again(args.dir.expanduser().resolve())
+        transcribe_again(folder)
     elif args.command == "import":
         meeting_dir = capture.import_audio(args.file.expanduser(), args.name, args.language, args.me and args.me.expanduser())
         print(f"Réunion d'entraînement prête : {meeting_dir}\nPour la transcrire et rédiger : meeting transcribe {meeting_dir}")
     elif args.command == "watch":
         watch()
-    elif args.command == "live":
-        follow_live()
     elif args.command == "status":
         state = capture.current()
         if state:

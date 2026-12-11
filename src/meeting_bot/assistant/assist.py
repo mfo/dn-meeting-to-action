@@ -9,35 +9,33 @@ from datetime import datetime
 from pathlib import Path
 
 from .. import capture, config, live
-from . import actions, events, graphs, settings
-from .replay import Feeder
+from . import actions, events, graphs, process, settings
 from .run import Run
 from .server import Dashboard
 
 STATE = config.HOME / ".assistant.json"
 RUN_DIR = "assistant"
 SILENT_DB = -80.0
-MAX_WAIT_SECONDS = 60  # a chunk is analysed after this long even if it is still small
-TURN_IDLE_SECONDS = 3  # a turn nobody adds to for this long is over
 CHECK_SECONDS = 30
 LABELS = {"decision": "Décision", "action": "Action", "question": "Question", "ticket": "Sujet de ticket"}
 
 
 def wire(run, parent):
-    """Give a run its actions. Drafts go under parent/propositions, screenshots under parent/captures."""
-    run.drafts_dir = parent / "propositions"
-    deps = run.deps
-    deps.lookup, deps.publish, deps.is_private = actions.lookup, actions.publish, actions.is_private
-    deps.clipboard, deps.capture = actions.clipboard, actions.screen_capture(parent / "captures")
-    deps.draft = actions.drafter(run, run.drafts_dir)
-    run.captures_dir = parent / "captures"
-    run.redraft_in_background = True
+    """Give a run what its port may reach. Drafts go under parent/propositions, screenshots under parent/captures."""
+    run.drafts_dir, run.captures_dir = parent / "propositions", parent / "captures"
+    run.actions.update(
+        lookup=actions.lookup, publish=actions.publish, is_private=actions.is_private,
+        clipboard=actions.clipboard, capture=actions.screen_capture(run.captures_dir), draft=actions.drafter(run, run.drafts_dir),
+    )  # fmt: skip
+    run.deps.lookup = run.lookup
+    run.follow_drafts = True
     return run
 
 
-def open_run(meeting_dir):
-    """The run of a meeting recorded with the assistant: the only kind allowed to create an issue."""
-    return wire(Run(meeting_dir / RUN_DIR, settings.load(config.GRAPH_SETTING), effects=True), meeting_dir)
+def open_run(meeting_dir, effects=True):
+    """The run of a meeting recorded with the assistant, rebuilt from its log. Only a live one may create an issue."""
+    run = Run(meeting_dir / RUN_DIR, settings.load(config.GRAPH_SETTING), effects=effects, header={"name": meeting_dir.name})
+    return wire(run, meeting_dir)
 
 
 def stop_previous():
@@ -50,11 +48,11 @@ def stop_previous():
         STATE.unlink(missing_ok=True)
 
 
-def serve(run, title, mode):
+def serve(run, title, mode, meeting_dir=None):
     stop_previous()
-    dashboard = Dashboard(run, title, mode)
+    dashboard = Dashboard(run, title, mode, meeting_dir=meeting_dir)
     url = dashboard.start()
-    STATE.write_text(json.dumps({"pid": os.getpid(), "url": url, "dir": str(run.directory.parent)}))
+    STATE.write_text(json.dumps({"pid": os.getpid(), "url": url, "dir": str(meeting_dir or run.directory.parent)}))
     return url
 
 
@@ -87,47 +85,37 @@ def follow_capture(state):
     """Run until the capture stops and everything said has been analysed; the dashboard stays up after that."""
     meeting_dir, started_at = Path(state["dir"]), datetime.fromisoformat(state["started_at"])
     run = open_run(meeting_dir)
-    serve(run, state["name"], "direct")
+    run.clock = lambda: (datetime.now() - started_at).total_seconds()
+    serve(run, state["name"], "direct", meeting_dir)
     items = queue.Queue()
     threading.Thread(target=work_forever, args=(run, items), daemon=True).start()
-
-    feeder = Feeder(run, lambda chunk: items.put(("chunk", chunk, time.time())), lambda order, at: items.put(("order", order, at, time.time())))
-    merger = events.TurnMerger()
-    clock = {"turn": time.monotonic(), "chunk": time.monotonic(), "check": 0.0}
-
-    def heard(line):
-        clock["turn"] = time.monotonic()
-        closed = merger.add(events.Turn(line.start, line.end, line.speaker, line.text))
-        if closed:
-            feeder.turn(closed)
+    pipeline = process.Pipeline(run, lambda chunk: items.put(("chunk", chunk, time.time())), lambda order, at: items.put(("order", order, at, time.time())))
+    seen = {"check": 0.0, "segments": {}, "alerts": None}
 
     def tick(tracks):
-        now = time.monotonic()
-        run.info["position"] = (datetime.now() - started_at).total_seconds()
+        for track in tracks:  # each segment of sound received is a fact of the log
+            for index in range(seen["segments"].get(track.speaker, len([e for e in run.log.of("segment") if e["track"] == track.speaker])), track.consumed):
+                run.emit("segment", track=track.speaker, index=index)
+            seen["segments"][track.speaker] = track.consumed
         run.info["audio"] = {
             track.speaker: {"db": float(track.level), "silent": bool(track.level < SILENT_DB)}
             for track in tracks if track.level is not None
         }  # fmt: skip
-        if merger.current and now - clock["turn"] > TURN_IDLE_SECONDS:
-            feeder.turn(merger.flush())
-        if feeder.chunker.pending and now - clock["chunk"] > MAX_WAIT_SECONDS:
-            feeder.flush()
-        if not feeder.chunker.pending:
-            clock["chunk"] = now
-        if now - clock["check"] > CHECK_SECONDS:
-            clock["check"] = now
+        pipeline.frontier(process.track_frontier(tracks))
+        if time.monotonic() - seen["check"] > CHECK_SECONDS:
+            seen["check"] = time.monotonic()
             current = capture.current()
-            run.info["alerts"] = capture.problems(current) if current and current["dir"] == state["dir"] else []
+            alerts = capture.problems(current) if current and current["dir"] == state["dir"] else []
+            if alerts != seen["alerts"]:
+                run.emit("capture", alerts=alerts, audio=run.info["audio"])
+            run.info["alerts"] = seen["alerts"] = alerts
 
     def running():
         now = capture.current()
         return bool(now) and now["dir"] == state["dir"] and capture.alive(now["pid"])
 
-    live.run(meeting_dir, state["name"], started_at, running, heard=heard, tick=tick)
-    last = merger.flush()
-    if last:
-        feeder.turn(last)
-    feeder.flush()
+    live.run(meeting_dir, state["name"], started_at, running, heard=pipeline.utterance, tick=tick)
+    pipeline.finish()
     items.join()
     run.info.update(finished=True, alerts=[])
     (run.directory / "finished").write_text("")
@@ -148,11 +136,11 @@ def wait_finished(meeting_dir, timeout=600):
 
 def write_entries(meeting_dir):
     """entrees.md for the notes agent: what the dashboard holds, by review status. None without a run."""
-    if not (meeting_dir / RUN_DIR / "graph.sqlite").is_file():
+    if not process.source_log(meeting_dir).is_file():
         return None
-    run = Run(meeting_dir / RUN_DIR, settings.load(config.GRAPH_SETTING))
-    snapshot = run.snapshot()
-    run.close()
+    snapshot = Run(meeting_dir / RUN_DIR, settings.load(config.GRAPH_SETTING)).snapshot()
+    if not snapshot["steps"]:
+        return None  # a log rebuilt from the transcript holds turns only: nothing was reviewed
     titles = {chapter["id"]: chapter["title"] for chapter in snapshot["chapters"]}
     kept = [item for item in snapshot["entries"] if item["entry"]["state"] in ("ouverte", "fermee")]
     groups = (

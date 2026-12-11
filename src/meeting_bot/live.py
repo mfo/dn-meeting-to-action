@@ -23,7 +23,7 @@ class Track:
 
     def read_next(self, capture_over):
         """Append the next closed segment. The last file is still being written while the capture runs."""
-        paths = sorted(self.directory.glob("*.wav"))
+        paths = audio.segments(self.directory)
         closed = paths if capture_over else paths[:-1]
         if self.consumed >= len(closed):
             return False
@@ -81,7 +81,8 @@ def follow(meeting_dir, model, running, emit, poll_seconds=1.0, tick=None):
         if not any(read):
             if capture_over:
                 return
-            time.sleep(poll_seconds)
+            if poll_seconds:
+                time.sleep(poll_seconds)
 
 
 def run(meeting_dir, name, started_at, running, heard=None, tick=None):

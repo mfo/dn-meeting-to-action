@@ -36,6 +36,9 @@ class MeetingState(TypedDict, total=False):
     turns_done: int
     seconds: float
     touched: list
+    outcomes: list
+    ready: float
+    call: int
     understood: dict
 
 
@@ -158,8 +161,12 @@ def analysis_input(state, glossary):
     ])  # fmt: skip
 
 
-def apply_operations(state, min_confidence):
-    """Apply the model's operations with the rules it cannot bend. Returns entries, chapters and the ids touched."""
+def apply_operations(state, min_confidence, pos=0.0):
+    """Apply the model's operations with the rules it cannot bend.
+
+    Returns entries, chapters and one outcome per operation: what was asked, whether it was applied, and
+    if not, why. `pos` is when the result became visible in the meeting; entries and versions keep it.
+    """
     entries = [dict(entry) for entry in state.get("entries", [])]
     chapters = [dict(chapter) for chapter in state.get("chapters", [])]
     turns = state["chunk"]["turns"]
@@ -174,74 +181,95 @@ def apply_operations(state, min_confidence):
 
     allowed = {entry["id"] for entry in editable({**state, "chapters": chapters})}
     by_id = {entry["id"]: entry for entry in entries}
-    touched = []
+    outcomes = []
+
+    def refuse(operation, reason, entry=None):
+        outcomes.append({"op": operation["op"], "entry": entry or operation["id"] or None, "applied": False, "reason": reason, "text": operation["texte"]})
+
+    def accept(operation, entry):
+        outcomes.append({"op": operation["op"], "entry": entry, "applied": True, "reason": operation["raison"], "text": operation["texte"]})
+
     for operation in state["operations"]:
         kind, text = operation["op"], operation["texte"].strip()
         passage = find_passage(operation["citation"], operation["tour"], turns)
         if kind == "creer":
-            if operation["confiance"] < min_confidence or not text:
-                continue
-            if any(same(text, entry["text"]) for entry in entries if entry["state"] != "retiree"):
-                continue
-            entry = {
-                "id": f"e{len(entries) + 1}", "chapter": chapter, "type": operation["type"], "text": text,
-                "security": operation["securite"], "confidence": operation["confiance"], "at": passage["at"],
-                "state": "ouverte", "frozen": False, "passages": [passage], "attachments": [],
-                "versions": [{"text": text, "at": passage["at"], "by": "analyse", "why": "relevé"}],
-            }  # fmt: skip
-            entries.append(entry)
-            by_id[entry["id"]] = entry
-            touched.append(entry["id"])
+            twin = next((entry for entry in entries if entry["state"] != "retiree" and same(text, entry["text"])), None)
+            if not text:
+                refuse(operation, "texte vide")
+            elif operation["confiance"] < min_confidence:
+                refuse(operation, f"confiance {operation['confiance']:.2f} sous le seuil de {min_confidence:.2f}")
+            elif twin:
+                refuse(operation, f"déjà relevé : entrée {twin['id'][1:]}", twin["id"])
+            else:
+                entry = {
+                    "id": f"e{len(entries) + 1}", "chapter": chapter, "type": operation["type"], "text": text,
+                    "security": operation["securite"], "confidence": operation["confiance"], "at": passage["at"],
+                    "born": pos, "state": "ouverte", "frozen": False, "passages": [passage], "attachments": [],
+                    "versions": [{"text": text, "at": passage["at"], "pos": pos, "by": "analyse", "why": "relevé"}],
+                }  # fmt: skip
+                entries.append(entry)
+                by_id[entry["id"]] = entry
+                accept(operation, entry["id"])
             continue
 
         target = by_id.get(operation["id"])
-        if not target or target["id"] not in allowed:
-            continue
-        if kind == "preciser":
+        if not target:
+            refuse(operation, "entrée inconnue")
+        elif target["id"] not in allowed:
+            refuse(operation, "entrée hors de portée : chapitre clos ou entrée déjà fermée")
+        elif kind == "preciser":
             if not text or ratio(text, target["text"]) >= SAME_TEXT_RATIO:
-                continue
-            if target["frozen"]:  # a human has been there: the model may only suggest
-                target["proposal"] = {"text": text, "why": operation["raison"], "passage": passage}
+                refuse(operation, "reformulation sans changement de fond")
+            elif target["frozen"]:  # a human has been there: the model may only suggest
+                target["proposal"] = {"text": text, "why": operation["raison"], "passage": passage, "pos": pos}
+                outcomes.append({"op": kind, "entry": target["id"], "applied": False, "reason": "entrée relue : proposée, pas appliquée", "text": text})
             else:
-                target["text"] = text
-                target["changed"] = operation["raison"]
-                target["versions"] = target["versions"] + [{"text": text, "at": passage["at"], "by": "analyse", "why": operation["raison"]}]
+                target["text"], target["changed"] = text, operation["raison"]
+                target["versions"] = target["versions"] + [{"text": text, "at": passage["at"], "pos": pos, "by": "analyse", "why": operation["raison"]}]
                 target["passages"] = target["passages"] + [passage]
-        elif kind == "fermer" and target["type"] == "question":
-            target["state"], target["answer"] = "fermee", text or operation["raison"]
-            target["passages"] = target["passages"] + [passage]
-        elif kind == "fusionner" and not target["frozen"]:
+                accept(operation, target["id"])
+        elif kind == "fermer":
+            if target["type"] != "question":
+                refuse(operation, "seule une question se ferme")
+            else:
+                target["state"], target["answer"], target["closed"] = "fermee", text or operation["raison"], pos
+                target["passages"] = target["passages"] + [passage]
+                accept(operation, target["id"])
+        elif target["frozen"]:
+            refuse(operation, "entrée relue : ni fusionnée ni retirée par l'analyse")
+        elif kind == "fusionner":
             into = by_id.get(operation["avec"])
             if not into or into is target or into["id"] not in allowed:
-                continue
-            target["state"], target["into"] = "fusionnee", into["id"]
-            into["passages"] = into["passages"] + target["passages"]
-            touched.append(into["id"])
-        elif kind == "retirer" and not target["frozen"]:
-            target["state"], target["changed"] = "retiree", operation["raison"]
+                refuse(operation, "entrée de destination inconnue ou hors de portée")
+            else:
+                target["state"], target["into"], target["closed"] = "fusionnee", into["id"], pos
+                into["passages"] = into["passages"] + target["passages"]
+                accept(operation, target["id"])
         else:
-            continue
-        touched.append(target["id"])
-    return entries, chapters, touched
+            target["state"], target["changed"], target["closed"] = "retiree", operation["raison"], pos
+            accept(operation, target["id"])
+    return entries, chapters, outcomes
 
 
 def build_meeting_graph(deps, checkpointer):
-    """deps: journal, setting, glossary, lookup(number) or None when no repository is configured."""
+    """deps: calls, setting, glossary, ready(last_end, seconds) -> position, lookup(number) or None."""
 
     def quoi(state):
         return "interpreter" if state["chunk"].get("command") else "analyser"
 
     def analyser(state):
         schema = analysis_schema(len(state["chunk"]["turns"]), [entry["id"] for entry in editable(state)])
-        answer, seconds = deps.journal.call("analyser", deps.setting, analysis_input(state, deps.glossary), schema)
-        return {"operations": answer["operations"], "topic": answer["sujet"], "summary": answer["resume"], "seconds": seconds}
+        answer, seconds, call = deps.calls.call("analyser", deps.setting, analysis_input(state, deps.glossary), schema)
+        return {"operations": answer["operations"], "topic": answer["sujet"], "summary": answer["resume"], "seconds": seconds, "call": call}
 
     def appliquer(state):
-        entries, chapters, touched = apply_operations(state, deps.setting.min_confidence)
+        pos = deps.ready(state["chunk"]["turns"][-1]["end"], state["seconds"])
+        entries, chapters, outcomes = apply_operations(state, deps.setting.min_confidence, pos)
+        touched = [outcome["entry"] for outcome in outcomes if outcome["applied"]]
         numbers = {int(n) for turn in state["chunk"]["turns"] for n in REFERENCE.findall(turn["text"])}
         seen = {reference["number"] for reference in state.get("references", [])}
         return {
-            "entries": entries, "chapters": chapters, "touched": touched,
+            "entries": entries, "chapters": chapters, "touched": touched, "outcomes": outcomes, "ready": pos,
             "wanted": sorted(numbers - seen), "turns_done": state["chunk"]["through"],
         }  # fmt: skip
 
@@ -266,7 +294,7 @@ def build_meeting_graph(deps, checkpointer):
         }
         listing = "\n".join(f"- {e['id'][1:]} · {e['type']} · {e['text']}" for e in state.get("entries", []) if e["state"] != "retiree")
         user = f"## Entrées, par numéro\n\n{listing or 'Aucune.'}\n\n## Ordre dicté\n\n{state['chunk']['command']}"
-        answer, seconds = deps.journal.call("interpreter", deps.setting, user, schema, prompt=deps.setting.command_prompt)
+        answer, seconds, _ = deps.calls.call("interpreter", deps.setting, user, schema, prompt=deps.setting.command_prompt)
         return {"understood": {**answer, "heard": state["chunk"]["command"], "at": state["chunk"]["at"]}, "seconds": seconds, "touched": []}
 
     graph = StateGraph(MeetingState)

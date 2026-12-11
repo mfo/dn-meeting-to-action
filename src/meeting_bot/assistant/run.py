@@ -1,34 +1,40 @@
-"""One run of the graphs over one meeting: its folder holds the checkpoints, the journal and the turns."""
-import json
-import sqlite3
+"""One run of the graphs over one meeting, driven by its event log.
+
+Every change goes through an event: it is written to the log, then applied. Opening a run replays its
+log through the same code, with the model and the effects answered from the log: nothing else is stored.
+"""
 import threading
+import time
 from dataclasses import dataclass
 from typing import Callable
 
-from langgraph.checkpoint.sqlite import SqliteSaver
+from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import Command
 
 from .. import config
 from . import graphs
-from .journal import Journal
+from .log import Blocked, EventLog, ModelCalls, Port
 
 MEETING_THREAD = {"configurable": {"thread_id": "reunion"}}
 COMPLETE_SECONDS = 45  # « complète avec ce que je viens de dire » : how far back that reaches
+LOG_NAME = "journal.jsonl"
+DECISIONS = ("valider", "ecarter")
+REQUESTS = ("preparer", "reprendre", "editer", "creer")
+INNER = ("model_call", "effect", "operation", "understood")  # written even inside an event already written
 
 
 @dataclass
 class Deps:
-    journal: Journal
+    calls: ModelCalls
     setting: object
     glossary: str
     effects: bool
     entry: Callable
+    ready: Callable
     lookup: Callable | None = None
     draft: Callable | None = None
     publish: Callable | None = None
     is_private: Callable | None = None
-    clipboard: Callable | None = None
-    capture: Callable | None = None
 
 
 def entry_thread(entry_id):
@@ -36,26 +42,113 @@ def entry_thread(entry_id):
 
 
 class Run:
-    def __init__(self, directory, setting, effects=False, chat=None, strict=False, drafts_dir=None, **actions):
+    """actions: lookup, draft, publish, is_private, clipboard, capture — what the port may run when live."""
+
+    def __init__(self, directory, setting, effects=False, chat=None, header=None, simulated=False, known_calls=(), **actions):
         self.directory = directory
-        directory.mkdir(parents=True, exist_ok=True)
-        self.drafts_dir = drafts_dir or directory / "propositions"
-        journal = Journal(directory / "journal.sqlite", strict=strict, **({"chat": chat} if chat else {}))
+        self.setting = setting
+        self.log = EventLog(directory / LOG_NAME)
+        self.actions = actions
+        self.drafts_dir = directory / "propositions"
+        self.simulated, self.free_at = simulated, 0.0  # a reprocessing computes when each result would have shown
+        self.started = time.time()
+        self.lock = threading.RLock()  # one writer at a time on the meeting thread and on the log's order
+        self.busy, self.busy_lock = set(), threading.Lock()
+        self.recording, self.rebuilding, self.local = False, False, threading.local()
+        self.clock, self.cursor = None, None  # live: seconds since the meeting started; replay: where the viewer is
+        self.follow_drafts = False  # live and on-screen runs let a draft follow its entry
+        self.info, self.turn_list, self.edits, self.steps, self.orders = {}, [], {}, [], []
+        self.calls = ModelCalls(self.emit, [*known_calls, *self.log.of("model_call")], **({"chat": chat} if chat else {}))
+        self.port = Port(self.emit, self.log.of("effect"))
         glossary = config.GLOSSARY.read_text() if config.GLOSSARY.is_file() else ""
-        self.deps = Deps(journal=journal, setting=setting, glossary=glossary, effects=effects, entry=self.content, **actions)
-        self.db = sqlite3.connect(directory / "graph.sqlite", check_same_thread=False)
-        checkpointer = SqliteSaver(self.db)
+        self.deps = Deps(
+            calls=self.calls, setting=setting, glossary=glossary, effects=effects, entry=self.content, ready=self.ready,
+            lookup=self.lookup if "lookup" in actions else None, draft=self.draft, publish=self.publish, is_private=self.is_private,
+        )  # fmt: skip
+        checkpointer = MemorySaver()  # the graphs' state lives in memory only: the log rebuilds it
         self.meeting = graphs.build_meeting_graph(self.deps, checkpointer)
         self.entries = graphs.build_entry_graph(self.deps, checkpointer)
-        self.turns_path = directory / "turns.jsonl"
-        self.steps_path = directory / "steps.jsonl"
-        self.edits_path = directory / "corrections.json"
-        self.lock = threading.RLock()  # one writer at a time on the meeting thread
-        self.busy = set()  # entries whose graph is running: a second click must not resume them twice
-        self.busy_lock = threading.Lock()
-        self.redraft_in_background = False  # live and on-screen replays let a draft follow its entry
-        self.info = {}  # what the source reports for the dashboard: audio levels, progress, errors
-        self.open_entries()
+        if not self.log.events:
+            self.recording = True
+            self.emit("meeting", 0.0, setting=setting.name, prompt=setting.prompt, model=setting.model, asr=config.ASR_MODEL, **(header or {}))
+            self.recording = False
+        self.rebuild()
+        self.recording = True
+
+    # --- the log
+
+    @property
+    def depth(self):
+        return getattr(self.local, "depth", 0)
+
+    @depth.setter
+    def depth(self, value):
+        self.local.depth = value  # per thread: a draft being written elsewhere must not hide this thread's events
+
+    def position(self):
+        """Where in the meeting an event happens, to the millisecond, as the log will keep it."""
+        if self.rebuilding:
+            return self.replayed_pos
+        if self.cursor is not None:
+            return round(self.cursor, 3)
+        if self.clock:
+            return round(self.clock(), 3)
+        return round(self.free_at if self.simulated else time.time() - self.started, 3)
+
+    def ready(self, last_end, seconds):
+        """When an analysis result shows up in the meeting: now when live, computed when reprocessing at full speed."""
+        if self.simulated and not self.rebuilding:
+            self.free_at = round(max(self.free_at, last_end) + seconds, 3)
+            return self.free_at
+        return self.position()
+
+    def emit(self, kind, pos=None, /, **data):
+        """Write an event, unless the log is being replayed or this is the inner step of an event already written."""
+        if self.recording and (self.depth == 0 or kind in INNER):
+            return self.log.append(kind, self.position() if pos is None else pos, **data)
+        return None
+
+    def rebuild(self):
+        """Replay the log through the graphs. The model and the effects are answered from the log only."""
+        self.calls.strict = self.port.replaying = self.rebuilding = True
+        for event in list(self.log.events):
+            self.replayed_pos = event["pos"]
+            try:
+                if event["type"] == "turn":
+                    self.turn_list.append(event["turn"])
+                elif event["type"] == "chunk":
+                    self.feed(event["chunk"])
+                elif event["type"] == "order":
+                    self.command(event["text"], event["said_at"])
+                elif event["type"] == "action":
+                    self.act(event["kind"], event.get("entry"), **event["params"])
+            except Exception:
+                continue  # what failed when it happened fails the same way again
+        self.calls.strict = self.rebuilding = False
+        self.free_at = max([step["ready"] for step in self.steps], default=0.0)
+        self.port.replaying = self.simulated or not self.deps.effects
+
+    # --- effects, all through the port
+
+    def effect(self, name, key, *args, failures=()):
+        if name not in self.actions:
+            raise Blocked(f"« {name} » n'est pas branché sur ce rejeu.")
+        return self.port.call(name, key, lambda: self.actions[name](*args), failures)
+
+    def lookup(self, number):
+        try:
+            return self.effect("lookup", number, number)
+        except Blocked:
+            return None
+
+    def is_private(self, repo):
+        return self.effect("is_private", repo, repo)
+
+    def publish(self, title, body, repo):
+        return self.effect("publish", [repo, title], title, body, repo, failures=(graphs.Uncertain,))
+
+    def draft(self, entry_id, instruction, previous):
+        return self.effect("draft", [entry_id, instruction, len(previous)], entry_id, instruction, previous)
 
     # --- the meeting graph
 
@@ -72,42 +165,50 @@ class Run:
 
     def turns(self):
         """Turns heard so far, each with its index, with the corrections typed in the dashboard applied."""
-        if not self.turns_path.exists():
-            return []
-        edits = json.loads(self.edits_path.read_text()) if self.edits_path.exists() else {}
-        turns = [json.loads(line) for line in self.turns_path.read_text().splitlines()]
-        return [{**turn, "index": i, "text": edits.get(str(i), turn["text"]), "edited": str(i) in edits} for i, turn in enumerate(turns)]
+        return [{**turn, "index": i, "text": self.edits.get(i, turn["text"]), "edited": i in self.edits} for i, turn in enumerate(self.turn_list)]
 
     def heard(self, turn):
         """A turn reached the transcript; it is shown at once, whenever its chunk gets analysed."""
-        with self.turns_path.open("a") as output:
-            output.write(json.dumps(turn, ensure_ascii=False) + "\n")
+        self.emit("turn", turn=turn)
+        self.turn_list.append(turn)
 
     def feed(self, chunk):
         """Run the meeting graph over a chunk, then open a thread for each entry it raised."""
+        span = [chunk["turns"][0]["start"], chunk["turns"][-1]["end"]]
         with self.lock:
-            values = self.meeting.invoke({"chunk": chunk}, MEETING_THREAD)
+            self.info["working"] = span  # the dashboard's processing track shows it while the model thinks
+            try:
+                values = self.meeting.invoke({"chunk": chunk}, MEETING_THREAD)
+            except Exception:
+                if not self.rebuilding:
+                    self.info["failed"] = self.info.get("failed", []) + [span]
+                raise
+            finally:
+                self.info["working"] = None
+            # written once analysed, at the moment its result shows: replaying it gives the same moment back
+            self.emit("chunk", values["ready"], chunk=chunk)
             step = {
-                "through": chunk["through"], "last_end": chunk["turns"][-1]["end"], "seconds": values["seconds"],
-                "touched": values["touched"], "operations": [operation["op"] for operation in values["operations"]],
+                "first_start": chunk["turns"][0]["start"], "last_end": chunk["turns"][-1]["end"], "through": chunk["through"],
+                "seconds": values["seconds"], "ready": values["ready"], "call": values.get("call"),
+                "touched": values["touched"], "outcomes": values["outcomes"],
             }  # fmt: skip
-            with self.steps_path.open("a") as output:
-                output.write(json.dumps(step) + "\n")
+            for outcome in values["outcomes"]:
+                self.emit("operation", values["ready"], call=values.get("call"), **outcome)
+            self.steps.append(step)
         self.open_entries()
-        if self.redraft_in_background:
+        if self.follow_drafts and self.recording:
             for entry_id in set(step["touched"]):
                 threading.Thread(target=self.follow_draft, args=(entry_id,), daemon=True).start()
         return step
 
     def open_entries(self):
-        """Start the thread of every entry that has none: also repairs a run stopped between the two graphs."""
         for entry in self.values().get("entries", []):
             thread = entry_thread(entry["id"])
             if not self.entries.get_state(thread).values:
                 self.entries.invoke({"entry_id": entry["id"], "status": "en_attente"}, thread)
 
     def change(self, edit):
-        """Apply edit(entries, chapters) to the meeting state. Every hand edit goes through here."""
+        """Apply edit(entries, chapters) to the meeting state."""
         with self.lock:
             values = self.values()
             entries = [dict(entry) for entry in values.get("entries", [])]
@@ -118,25 +219,15 @@ class Run:
         return result
 
     def change_entry(self, entry_id, edit):
-        def apply(entries, chapters):
-            return edit(next(entry for entry in entries if entry["id"] == entry_id))
+        return self.change(lambda entries, chapters: edit(next(entry for entry in entries if entry["id"] == entry_id)))
 
-        return self.change(apply)
+    # --- what a person does, from the page or by voice: one event each
 
-    # --- what a person does to an entry, from the page or by voice
-
-    def freeze(self, entry_id, text=None, security=None):
-        """A human took this entry: from now on the model may only suggest changes to it."""
-
-        def edit(entry):
-            entry["frozen"] = True
-            if security is not None:
-                entry["security"] = bool(security)
-            if text and text.strip() and text.strip() != entry["text"]:
-                entry["text"] = text.strip()
-                entry["versions"] = entry["versions"] + [{"text": entry["text"], "at": entry["at"], "by": "moi", "why": "corrigé à la main"}]
-
-        self.change_entry(entry_id, edit)
+    def act(self, kind, entry_id=None, **params):
+        """The single entrance for a person's action. Raises ValueError or KeyError when it cannot apply."""
+        if kind in DECISIONS + REQUESTS:
+            return self.resume(entry_id, {"action": kind, **params})
+        return self.edit(kind, entry_id, **params)
 
     def resume(self, entry_id, payload):
         thread = entry_thread(entry_id)
@@ -145,15 +236,32 @@ class Run:
                 raise ValueError(f"Entry {entry_id} is not waiting for anything.")
             self.busy.add(entry_id)
         try:
-            if payload["action"] in ("valider", "ecarter"):
-                self.freeze(entry_id, payload.get("text"), payload.get("security"))
+            pos = self.position()
+            self.emit("action", pos, kind=payload["action"], entry=entry_id, params={k: v for k, v in payload.items() if k != "action"})
+            self.depth += 1
+            if payload["action"] in DECISIONS:
+                self.freeze(entry_id, pos, payload.get("text"), payload.get("security"))
             values = self.entries.invoke(Command(resume=payload), thread)
-            if values.get("draft"):  # the state is the truth; the file is its readable copy
+            if values.get("draft") and self.recording:  # the log is the truth; the file is its readable copy
                 self.drafts_dir.mkdir(parents=True, exist_ok=True)
                 (self.drafts_dir / f"{entry_id}.md").write_text(values["draft"])
         finally:
+            self.depth -= 1
             self.busy.discard(entry_id)
         return self.entry(entry_id)
+
+    def freeze(self, entry_id, pos, text=None, security=None):
+        """A human took this entry: from now on the model may only suggest changes to it."""
+
+        def edit(entry):
+            entry["frozen"] = True
+            if security is not None:
+                entry["security"] = bool(security)
+            if text and text.strip() and text.strip() != entry["text"]:
+                entry["text"] = text.strip()
+                entry["versions"] = entry["versions"] + [{"text": entry["text"], "at": entry["at"], "pos": pos, "by": "moi", "why": "corrigé à la main"}]
+
+        self.change_entry(entry_id, edit)
 
     def follow_draft(self, entry_id):
         """The entry gained context: its draft is written again, unless a person already edited it."""
@@ -161,18 +269,24 @@ class Run:
         waiting = [interruption.value["attend"] for interruption in state.interrupts]
         if state.values.get("draft") and not state.values.get("draft_edited") and waiting == ["demande"]:
             try:
-                self.resume(entry_id, {"action": "reprendre", "instruction": "Intègre le contexte ajouté à l'entrée depuis ce brouillon."})
+                self.resume(entry_id, {"action": "reprendre", "instruction": "Intègre le contexte ajouté à l'entrée depuis ce brouillon.", "by": "suivi"})
             except ValueError:
                 pass  # someone clicked first
 
     def edit(self, kind, entry_id=None, **params):
-        """The hand edits of the dashboard. Raises KeyError or ValueError on a target that does not exist."""
-        result = self.apply_edit(kind, entry_id, **params)
-        if self.redraft_in_background and kind in ("rattacher", "note", "lien"):
+        with self.lock:
+            pos = self.position()
+            self.emit("action", pos, kind=kind, entry=entry_id, params=params)
+            self.depth += 1
+            try:
+                result = self.apply_edit(kind, entry_id, pos, **params)
+            finally:
+                self.depth -= 1
+        if self.follow_drafts and self.recording and kind in ("rattacher", "note", "lien"):
             threading.Thread(target=self.follow_draft, args=(entry_id,), daemon=True).start()
         return result
 
-    def apply_edit(self, kind, entry_id=None, **params):
+    def apply_edit(self, kind, entry_id, pos, **params):
         turns = self.turns()
 
         def passage(index):
@@ -180,17 +294,16 @@ class Run:
             return {"at": turn["start"], "speaker": turn["speaker"], "text": turn["text"][:400], "found": True, "by": "moi"}
 
         if kind == "corriger_tour":
-            edits = json.loads(self.edits_path.read_text()) if self.edits_path.exists() else {}
             before = turns[int(params["index"])]["text"]
-            edits[str(int(params["index"]))] = params["text"]
-            self.edits_path.write_text(json.dumps(edits, ensure_ascii=False))
+            self.edits[int(params["index"])] = params["text"]
             return {"before": before, "after": params["text"]}
         if kind == "rattacher":
             return self.change_entry(entry_id, lambda e: e.update(passages=e["passages"] + [passage(params["index"])]))
         if kind == "detacher":
             return self.change_entry(entry_id, lambda e: e.update(passages=[p for i, p in enumerate(e["passages"]) if i != int(params["passage"])]))
         if kind in ("note", "lien", "capture"):
-            value = params.get("value") or (self.deps.clipboard() if kind == "lien" else self.deps.capture(entry_id) if kind == "capture" else "")
+            self.content(entry_id)  # an unknown entry must fail before the clipboard or the screen is read
+            value = params.get("value") or (self.effect("clipboard", entry_id) if kind == "lien" else self.effect("capture", entry_id, entry_id) if kind == "capture" else "")
             if not value:
                 raise ValueError("Nothing to attach.")
             return self.change_entry(entry_id, lambda e: e.update(attachments=e["attachments"] + [{"kind": kind, "value": value}]))
@@ -201,7 +314,7 @@ class Run:
                 proposal = entry.pop("proposal")
                 if params["accept"]:
                     entry["text"] = proposal["text"]
-                    entry["versions"] = entry["versions"] + [{"text": proposal["text"], "at": proposal["passage"]["at"], "by": "analyse", "why": proposal["why"]}]
+                    entry["versions"] = entry["versions"] + [{"text": proposal["text"], "at": proposal["passage"]["at"], "pos": pos, "by": "analyse", "why": proposal["why"]}]
                     entry["passages"] = entry["passages"] + [proposal["passage"]]
 
             return self.change_entry(entry_id, settle)
@@ -218,17 +331,21 @@ class Run:
     def command(self, text, at):
         """Have the graph interpret a spoken order, then do what a click would have done."""
         with self.lock:
-            done = self.turns_done
-            understood = self.meeting.invoke({"chunk": {"command": text, "at": at, "turns": [], "through": done}}, MEETING_THREAD)["understood"]
-        entry_id = f"e{understood['entree']}" if understood["entree"] else None
-        self.info["voice"] = {**understood, "done": "Compris, en cours…"}  # shown before anything is done
-        try:
-            understood["done"] = self.execute(understood["commande"], entry_id, understood["texte"], at)
-        except (ValueError, KeyError, StopIteration) as error:
-            understood["done"] = f"Impossible : {error}"
+            self.emit("order", text=text, said_at=at)
+            self.depth += 1
+            try:
+                understood = self.meeting.invoke({"chunk": {"command": text, "at": at, "turns": [], "through": self.turns_done}}, MEETING_THREAD)["understood"]
+                entry_id = f"e{understood['entree']}" if understood["entree"] else None
+                self.info["voice"] = {**understood, "done": "Compris, en cours…"}  # shown before anything is done
+                try:
+                    understood["done"] = self.execute(understood["commande"], entry_id, understood["texte"], at)
+                except (ValueError, KeyError, StopIteration, Blocked) as error:
+                    understood["done"] = f"Impossible : {error}"
+                self.emit("understood", **understood)
+            finally:
+                self.depth -= 1
         self.info["voice"] = understood
-        with (self.directory / "commands.jsonl").open("a") as output:
-            output.write(json.dumps(understood, ensure_ascii=False) + "\n")
+        self.orders.append(understood)
         return understood
 
     def execute(self, command, entry_id, text, at):
@@ -238,14 +355,14 @@ class Run:
         if command == "inconnue" or not entry_id:
             return "Ordre non compris : rien n'a été fait."
         number = entry_id[1:]
-        if command in ("valider", "ecarter"):
+        if command in DECISIONS:
             self.resume(entry_id, {"action": command})
             return f"Entrée {number} {'validée' if command == 'valider' else 'écartée'}."
         if command == "preparer_issue":
             if self.entry(entry_id)["waiting"] == "decision":
                 self.resume(entry_id, {"action": "valider"})
-            threading.Thread(target=self.resume, args=(entry_id, {"action": "preparer"}), daemon=True).start()
-            return f"Brouillon d'issue demandé pour l'entrée {number}."
+            self.resume(entry_id, {"action": "preparer"})
+            return f"Brouillon d'issue préparé pour l'entrée {number}."
         if command == "completer":
             recent = [turn for turn in self.turns() if at - COMPLETE_SECONDS <= turn["start"] < at]
             for turn in recent:
@@ -271,20 +388,24 @@ class Run:
     def snapshot(self):
         """Everything the dashboard and the reports show."""
         values = self.values()
-        steps = [json.loads(line) for line in self.steps_path.read_text().splitlines()] if self.steps_path.exists() else []
+        clicks = {}
+        for event in self.log.of("action"):
+            if event.get("entry"):
+                clicks.setdefault(event["entry"], []).append({"pos": event["pos"], "kind": event["kind"]})
+        entries = [{**self.entry(entry["id"]), "clicks": clicks.get(entry["id"], [])} for entry in values.get("entries", [])]
         return {
             "summary": values.get("summary", ""),
             "chapters": values.get("chapters", []),
-            "entries": [self.entry(entry["id"]) for entry in values.get("entries", [])],
+            "entries": entries,
             "references": values.get("references", []),
             "turns": self.turns(),
-            "steps": steps,
+            "steps": self.steps,
             "info": self.info,
+            "header": self.log.header(),
         }
 
     def close(self):
-        self.db.close()
-        self.deps.journal.db.close()
+        pass
 
 
 def split_chapter(entries, chapters, at, title):

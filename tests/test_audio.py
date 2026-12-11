@@ -72,3 +72,21 @@ def test_a_track_that_received_nothing_is_reported():
     assert "est vide" in audio.coverage_warning(nothing, "les autres")
     assert "2 premières minutes" in audio.coverage_warning(np.concatenate((nothing, noise)), "les autres")
     assert "40 %" in audio.coverage_warning(np.concatenate((noise[: rate * 30], nothing[: rate * 60], noise[: rate * 60])), "les autres")
+
+
+def test_compressing_keeps_every_sample_and_every_segment(tmp_path):
+    import numpy as np
+    import soundfile as sf
+
+    from meeting_bot import audio
+
+    samples = (0.2 * np.random.default_rng(1).standard_normal(16000 * 5)).astype("float32")
+    for index in range(3):
+        sf.write(tmp_path / f"{index:05d}.wav", samples, 16000, subtype="PCM_16")
+    before = audio.load_track(tmp_path)
+
+    audio.compress(tmp_path)
+
+    assert [path.name for path in audio.segments(tmp_path)] == ["00000.flac", "00001.flac", "00002.flac"]
+    assert np.array_equal(audio.load_track(tmp_path), before)  # lossless: a later transcription hears the same sound
+    assert sum(path.stat().st_size for path in tmp_path.iterdir()) < 3 * 16000 * 5 * 2

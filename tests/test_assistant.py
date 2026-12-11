@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from meeting_bot.assistant import events, graphs, journal, settings
+from meeting_bot.assistant import events, graphs, log, process, settings
 from meeting_bot.assistant.run import Run
 
 SETTING = settings.load("base")
@@ -169,19 +169,107 @@ def test_chapters_are_renamed_cut_and_merged_by_hand(tmp_path):
 # --- replay, journal, resume
 
 
-def test_a_replay_from_the_journal_is_identical_and_asks_the_model_nothing(tmp_path):
-    first = run_with(tmp_path / "a", CREATE)
-    first.feed(FIRST), first.feed(SECOND)
-    expected = first.snapshot()["entries"]
-    first.close()
+class Forbidden:
+    """A model, a pi and a gh that must never be reached."""
 
-    (tmp_path / "b").mkdir()
-    (tmp_path / "b" / "journal.sqlite").write_bytes((tmp_path / "a" / "journal.sqlite").read_bytes())
-    again = Run(tmp_path / "b", SETTING, strict=True)  # strict: no model behind it
-    again.feed(FIRST), again.feed(SECOND)
-    assert again.snapshot()["entries"] == expected
-    with pytest.raises(journal.Missing):
-        again.feed(chunk(turn(20, "moi", "Tout autre chose."), through=4))
+    def __call__(self, *args, **kwargs):
+        raise AssertionError("reached during a replay")
+
+
+def test_the_state_is_rebuilt_from_the_log_alone_without_model_or_effect(tmp_path):
+    world = World()
+    first = run_with(tmp_path, CREATE, {"ops": [op("preciser", "Passer l'export en asynchrone, avec un écran d'attente.", id="e1", quote="Avec un écran d'attente.")]},
+                     effects=True, draft=world.draft, publish=world.publish, is_private=lambda repo: True)  # fmt: skip
+    heard(first, turn(0, "les autres", "Il faut passer en asynchrone."))
+    first.feed(FIRST), first.feed(SECOND)
+    first.resume("e2", {"action": "ecarter"})
+    first.resume("e1", {"action": "valider", "text": "Rendre l'export asynchrone."})
+    first.resume("e1", {"action": "preparer"})
+    first.resume("e1", {"action": "creer", "repo": "equipe/prive"})
+    first.edit("renommer_chapitre", chapter="c1", title="Export")
+    expected = first.snapshot()
+    assert expected["entries"][0]["status"] == "issue_creee" and len(world.published) == 1
+
+    with (tmp_path / "journal.jsonl").open("a") as output:
+        output.write(json.dumps({"v": 9, "n": 999, "type": "hologramme", "at": 0, "pos": 0}) + "\n")  # a type from the future
+        output.write("{not json\n")  # a line cut short by a crash
+    never = Forbidden()
+    again = Run(tmp_path, SETTING, effects=True, chat=never, draft=never, publish=never, is_private=never)
+
+    rebuilt = again.snapshot()
+    assert rebuilt["entries"] == expected["entries"] and rebuilt["chapters"] == expected["chapters"]
+    assert rebuilt["turns"] == expected["turns"] and rebuilt["steps"] == expected["steps"]
+    assert len(world.published) == 1  # reopening did not publish again
+
+
+def test_no_replay_can_publish_whatever_its_log_says(tmp_path):
+    published = []
+    forged = run_with(tmp_path, CREATE, effects=True, draft=lambda *a: "# Brouillon", publish=lambda *a: published.append(a) or "url", is_private=lambda repo: True)
+    forged.feed(FIRST)
+    forged.resume("e1", {"action": "valider"}), forged.resume("e1", {"action": "preparer"})
+    with (tmp_path / "journal.jsonl").open("a") as output:  # a creation request with no recorded result behind it
+        output.write(json.dumps({"v": 1, "n": 99, "type": "action", "at": 0, "pos": 50, "kind": "creer", "entry": "e1", "params": {"repo": "equipe/public"}}) + "\n")
+
+    Run(tmp_path, SETTING, effects=True, publish=lambda *a: published.append(a) or "url", draft=Forbidden(), is_private=lambda repo: True)
+    replay = Run(tmp_path, SETTING, effects=False, publish=lambda *a: published.append(a) or "url", draft=lambda *a: "# B", is_private=lambda repo: True)
+    replay.resume("e1", {"action": "creer", "repo": "equipe/public"})
+    assert published == []
+
+
+def test_why_an_operation_was_refused_is_recorded(tmp_path):
+    again = {"ops": [op("creer", "Passer l'export en asynchrone", quote="x"), op("creer", "Peut-être revoir le cache.", confidence=0.3),
+                     op("preciser", "Autre chose.", id="e1", quote="x"), op("fermer", "Oui.", id="e1", quote="x")]}  # fmt: skip
+    run = run_with(tmp_path, CREATE, again)
+    run.feed(FIRST)
+    run.resume("e1", {"action": "valider"})
+    run.feed(SECOND)
+
+    recorded = [(e["op"], e["applied"], e["reason"]) for e in run.log.of("operation")][2:]
+    assert recorded == [
+        ("creer", False, "déjà relevé : entrée 1"),
+        ("creer", False, "confiance 0.30 sous le seuil de 0.60"),
+        ("preciser", False, "entrée relue : proposée, pas appliquée"),
+        ("fermer", False, "seule une question se ferme"),
+    ]
+    assert all(e["call"] is not None for e in run.log.of("operation"))  # each points at the model call it came from
+
+
+def test_reprocessing_from_the_analysis_reuses_the_turns_and_replays_the_clicks(tmp_path, monkeypatch):
+    meeting = tmp_path / "reunion"
+    original = Run(meeting / "assistant", SETTING, chat=Model(CREATE))
+    for said in (turn(0, "les autres", "Bonjour. L'export est trop lent. Il faut passer en asynchrone."), turn(5, "moi", "Est-ce qu'on prévient par courriel ?")):
+        original.heard(vars(said))
+    original.feed(FIRST)
+    original.resume("e1", {"action": "valider"}), original.resume("e2", {"action": "ecarter"})
+
+    def no_sound(*args, **kwargs):
+        raise AssertionError("the transcription stage ran again")
+
+    monkeypatch.setattr(process, "process_audio", no_sound)
+    only_question = {"ops": [op("creer", "Prévient-on par courriel ?", type="question", quote="Est-ce qu'on prévient par courriel ?", tour=2)]}
+    again = process.reprocess(meeting, SETTING, chat=Model(only_question))
+
+    snapshot = again.snapshot()
+    assert [t["text"] for t in snapshot["turns"]] == [t["text"] for t in original.snapshot()["turns"]]
+    assert not again.log.of("utterance") and again.log.header()["from"] == "analyse"
+    assert snapshot["info"]["orphan_clicks"] == 1  # the click on the ticket has no ticket to land on here
+    result = process.evaluate(original.snapshot(), snapshot)
+    assert (result["validated"], result["validated_found"], result["discarded"], result["discarded_again"]) == (1, 0, 1, 1)
+    assert "## Validées, non retrouvées" in process.evaluation(original.snapshot(), snapshot, "essai")
+    assert "Vitesse d'écoute soutenable" in process.write_report(again, "essai").read_text()
+
+
+def test_a_meeting_without_a_log_gets_one_rebuilt_from_its_transcript(tmp_path):
+    lines = ["Il faut passer en asynchrone, c'est important pour tout le monde."] * 3
+    transcript = "# Transcript\n\n" + "\n\n".join(f"**[00:00:{i * 10:02d}] moi** : {text}" for i, text in enumerate(lines))
+    (tmp_path / "transcript.md").write_text(transcript)
+
+    assert process.reconstruct(tmp_path, SETTING) and not process.reconstruct(tmp_path, SETTING)
+    header, *turns = process.read_events(process.source_log(tmp_path))
+    assert header["reconstructed"] and [e["type"] for e in turns] == ["turn"] * 3
+    assert (tmp_path / "transcript.md").read_text() == transcript
+    run = process.reprocess(tmp_path, SETTING, chat=Model({"ops": [op("creer", "Passer l'export en asynchrone.", quote="Il faut passer en asynchrone")]}))
+    assert len(run.snapshot()["entries"]) == 1 and run.snapshot()["header"]["reconstructed"]
 
 
 def test_an_interrupted_run_resumes_without_duplicates(tmp_path):
@@ -189,7 +277,6 @@ def test_an_interrupted_run_resumes_without_duplicates(tmp_path):
     run = Run(tmp_path, SETTING, chat=model)
     run.feed(FIRST)
     run.resume("e2", {"action": "ecarter"})
-    run.close()
 
     resumed = Run(tmp_path, SETTING, chat=model)
     assert resumed.turns_done == 2
@@ -197,34 +284,9 @@ def test_an_interrupted_run_resumes_without_duplicates(tmp_path):
     assert [(e["entry"]["id"], e["status"]) for e in resumed.snapshot()["entries"]] == [("e1", "en_attente"), ("e2", "ecartee")]
 
 
-def test_a_replay_only_writes_under_replays_and_resumes(tmp_path):
-    from meeting_bot.assistant import replay
-
-    lines = ["Il faut passer en asynchrone, c'est important pour tout le monde."] * 3 + ["On met en production jeudi, tout le monde est d'accord ?"] * 20
-    transcript = "# Transcript\n\n" + "\n\n".join(f"**[00:00:{i:02d}] moi** : {text}" for i, text in enumerate(lines))
-    (tmp_path / "transcript.md").write_text(transcript)
-    (tmp_path / "notes.md").write_text("notes")
-    model = Model({"ops": [op("creer", "Passer l'export en asynchrone.", quote="Il faut passer en asynchrone")]})
-
-    run = replay.replay(tmp_path, SETTING, chat=model)
-    report = replay.write_report(tmp_path, SETTING, run).read_text()
-    first_calls, entries = model.calls, run.snapshot()["entries"]
-    run.close()
-
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["notes.md", "replays", "transcript.md"]
-    assert (tmp_path / "transcript.md").read_text() == transcript
-    assert "Passer l'export en asynchrone." in report and "1 sur 1" in report
-    assert first_calls >= 2 and len(entries) == 1
-
-    again = replay.replay(tmp_path, SETTING, chat=model)  # a finished replay has nothing left to analyse
-    assert model.calls == first_calls and again.snapshot()["entries"] == entries
-
-
-def test_lag_accumulates_when_the_analysis_is_slower_than_the_meeting():
-    from meeting_bot.assistant import replay
-
-    steps = [{"last_end": 10, "seconds": 30}, {"last_end": 20, "seconds": 5}, {"last_end": 200, "seconds": 5}]
-    assert replay.lags(steps) == [30, 25, 5]
+def test_a_reprocessing_computes_when_each_result_would_have_shown():
+    steps = [{"last_end": 10, "ready": 40}, {"last_end": 20, "ready": 45}, {"last_end": 200, "ready": 205}]
+    assert process.lags(steps) == [30, 25, 5]
 
 
 # --- the entry graph: what an entry may trigger is set by the path it took
@@ -339,7 +401,7 @@ def heard(run, *turns):
 
 
 def test_the_transcript_and_an_entry_are_enriched_by_hand(tmp_path):
-    run = run_with(tmp_path, CREATE, clipboard=lambda: "https://example.test/doc", capture=lambda entry_id: f"{entry_id}-120000.png")
+    run = run_with(tmp_path, CREATE, effects=True, clipboard=lambda: "https://example.test/doc", capture=lambda entry_id: f"{entry_id}-120000.png")
     heard(run, turn(0, "les autres", "Il faut passer en asynchrone."), turn(5, "moi", "Avec un écran d'attente."))
     run.feed(FIRST)
 
@@ -447,7 +509,7 @@ def fake_gh(tmp_path, monkeypatch):
 def test_a_cited_number_is_looked_up_once_and_only_the_number_leaves(tmp_path, fake_gh):
     from meeting_bot.assistant import actions
 
-    run = Run(tmp_path, SETTING, chat=Model(), lookup=actions.lookup)
+    run = Run(tmp_path, SETTING, effects=True, chat=Model(), lookup=actions.lookup)
     run.feed(chunk(turn(0, "moi", "La PR 14762 est prête, et le secret du client c'est tartempion."), through=1))
     run.feed(chunk(turn(5, "les autres", "Oui la PR 14762, et l'issue 99999 aussi."), through=2))
 
@@ -557,8 +619,7 @@ def test_hand_edits_go_through_the_page(dashboard):
     state = call(dashboard, "/api/state")[1]
     assert state["chapters"][0]["title"] == "Export" and len(by_id(dashboard, "e1")["entry"]["passages"]) == 2
     assert call(dashboard, "/api/edit", {"kind": "rattacher", "entry": "e9", "index": 1})[0] == 409
-    assert call(dashboard, "/api/replay", {"speed": 60, "paused": True})[0] == 200
-    assert call(dashboard, "/api/state")[1]["info"] == {"speed": 60, "paused": True}
+    assert [e["kind"] for e in call(dashboard, "/api/events?type=action")[1]] == ["corriger_tour", "rattacher", "note", "renommer_chapitre", "rattacher"]
 
 
 def test_the_state_reports_errors_and_its_own_failures(dashboard):
@@ -567,6 +628,49 @@ def test_the_state_reports_errors_and_its_own_failures(dashboard):
     dashboard.run.info["audio"] = {"moi": object()}  # something json cannot write
     status, body = call(dashboard, "/api/state")
     assert status == 500 and "error" in body
+
+
+def test_a_click_in_a_replay_happens_where_the_viewer_is(dashboard):
+    call(dashboard, "/api/entries/e1", {"action": "valider", "at": 754.5})
+    entry = by_id(dashboard, "e1")
+    assert entry["clicks"] == [{"pos": 754.5, "kind": "valider"}] and entry["entry"]["born"] <= 754.5
+    assert call(dashboard, "/api/state")[1]["steps"][0]["applied"] == 2
+
+
+def test_the_inspector_shows_a_model_call_and_what_the_code_made_of_it(dashboard):
+    status, events = call(dashboard, "/api/events?type=model_call")
+    assert status == 200 and len(events) == 1 and "input" not in events[0] and events[0]["node"] == "analyser"
+    full = call(dashboard, f"/api/events/{events[0]['n']}")[1]
+    assert "## Nouveau morceau" in full["input"] and json.loads(full["output"])["operations"]
+    operations = [e for e in call(dashboard, "/api/events?type=operation")[1] if e["call"] == events[0]["n"]]
+    assert [(o["op"], o["applied"]) for o in operations] == [("creer", True), ("creer", True)]
+    assert {e["type"] for e in call(dashboard, "/api/events?entry=e1")[1]} == {"operation"}
+    assert call(dashboard, "/api/events/9999")[0] == 404
+
+
+def test_the_film_is_read_only(dashboard):
+    dashboard.mode = "film"
+    assert call(dashboard, "/api/entries/e1", {"action": "valider"})[0] == 409
+    assert call(dashboard, "/api/edit", {"kind": "note", "entry": "e1", "value": "x"})[0] == 409
+    assert by_id(dashboard, "e1")["waiting"] == "decision"
+
+
+def test_the_sound_is_served_in_ranges_and_only_with_the_token(dashboard, tmp_path):
+    meeting = tmp_path / "reunion"
+    (meeting / "audio").mkdir(parents=True)
+    (meeting / "audio" / "ecoute.m4a").write_bytes(bytes(range(200)))
+    dashboard.meeting_dir = meeting
+    import urllib.error
+    import urllib.request
+
+    request = urllib.request.Request(dashboard.url + "audio", headers={"X-Meeting-Token": dashboard.token, "Range": "bytes=10-19"})
+    with urllib.request.urlopen(request) as response:
+        assert response.status == 206 and response.read() == bytes(range(10, 20)) and response.headers["Content-Range"] == "bytes 10-19/200"
+    with urllib.request.urlopen(dashboard.url + f"audio?token={dashboard.token}") as response:
+        assert response.status == 200 and len(response.read()) == 200
+    with pytest.raises(urllib.error.HTTPError):
+        urllib.request.urlopen(dashboard.url + "audio")
+    assert call(dashboard, "/api/state")[1]["has_sound"] is True
 
 
 def test_requests_from_elsewhere_are_refused(dashboard):
@@ -588,7 +692,7 @@ def test_the_analysis_is_only_said_up_to_date_when_nothing_waits(dashboard):
 
 
 def test_an_order_is_run_after_what_was_said_before_it_and_is_not_meeting_content(tmp_path):
-    from meeting_bot.assistant.replay import Feeder
+    from meeting_bot.assistant.process import Feeder
 
     run = run_with(tmp_path, CREATE, {"commande": "valider", "entree": "1", "texte": ""})
     seen = []
