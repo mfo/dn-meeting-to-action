@@ -67,7 +67,8 @@ meeting replay ~/meetings/2026-12-10-point-hebdo --film   # la revoit telle qu'e
 ### Le tableau de bord
 
 `meeting start` affiche son adresse, `http://127.0.0.1:8765/` par défaut. La page n'est servie
-qu'à cette machine et ne charge rien d'extérieur. Deux captures sont dans `docs/captures/`.
+qu'à cette machine et ne charge rien d'extérieur. Une capture du film de la réunion de test est
+dans `docs/captures/`.
 
 - **Le fil de la réunion**, en haut : un chapitre par sujet abordé, dont la largeur suit la durée,
   et un repère par chose relevée. Cliquer un chapitre ou un repère y amène.
@@ -361,33 +362,28 @@ participants pour une voix de synthèse. Les phrases `said` des branches sont le
   synthétique du test de bout en bout, qui dure trois minutes. Le regroupement des morceaux quand
   l'analyse prend du retard et la surveillance continue de la capture n'ont jamais été observés
   en conditions réelles.
-- **Le retard en direct.** L'analyse d'un morceau prend 26 à 41 s en médiane sur les rejeux, 89 s
-  au plus, une partie de ces mesures ayant été prise pendant que d'autres essais occupaient le
-  modèle. S'y ajoute l'attente de la fin du morceau. À mesurer sur une vraie réunion.
-- **La pertinence.** Sur la réunion la plus longue, le nouveau modèle garde 52 entrées ouvertes au
-  lieu de 87, et les précisions que j'ai lues portent sur la bonne entrée. Le reste est à juger en
-  lisant `replays/base/rapport.md` : c'est encore une entrée toutes les trois minutes, aux textes
-  souvent longs (voir `bench/graph-settings.md`).
+- **Le film et l'évaluation sur de vrais clics.** Aucune vraie réunion n'a encore de journal
+  d'origine : les trois du 10 décembre ont un journal reconstruit depuis leur transcript, sans son,
+  sans clics, aux heures estimées. Le film et l'évaluation n'ont tourné que sur la réunion
+  synthétique, avec une poignée de clics.
+- **« Mêmes tours qu'en direct ».** Retraiter le son de la réunion synthétique redonne exactement
+  ses tours. Sur une réunion longue, un décalage entre les deux pistes pendant la capture pourrait
+  fermer un tour à un autre endroit : ce n'est pas mesuré.
+- **La vitesse d'écoute soutenable** n'est mesurée que sur la réunion d'entraînement, 40 minutes à
+  une seule voix sans aucune entrée : ×7. Une réunion dense fera moins.
+- **Le son dans la page.** Le lecteur avance et se cale au bon endroit dans Chromium ; personne ne
+  l'a écouté. Safari et Firefox n'ont pas été essayés.
+- **À l'écran**, ont été vus : le rejeu depuis le son, le saut dans une zone pas encore analysée,
+  la piste de traitement, l'inspecteur ouvert sur un appel au modèle. Un morceau en échec sur la
+  piste, les alertes de capture et la fenêtre de confirmation avant création ne l'ont pas été.
 - **Le mot d'appel avec une vraie voix.** « OK ordinateur » est reconnu 48 fois sur 48 avec des voix
-  de synthèse sur un son propre, et 6 fois sur 6 à travers le périphérique de bouclage du test, où
-  « OK greffier », le premier choix, se faisait déformer. Ce bouclage abîme aussi la suite de la
-  phrase : « valide l'entrée un » y ressort parfois méconnaissable, et l'ordre est alors classé
-  « non compris », sans effet. Je ne sais pas ce qu'il en sera avec votre micro. Sans casque, la
-  voix des autres peut aussi déclencher un ordre.
-- **Les ordres « lien » et « capture d'écran »** ne sont testés qu'avec des doubles : ni le
-  presse-papiers ni `screencapture` n'ont été appelés pour de vrai, et l'affichage d'une capture
-  dans la page n'a pas été vu.
-- **La création réelle d'une issue et la recherche d'un numéro cité.** `gh` n'a tourné que contre
-  un double. La protection contre une double création après un délai dépassé est testée sur le
-  graphe, pas contre GitHub.
-- **La reprise du direct** après un arrêt de l'assistant en pleine réunion. La reprise est testée
-  sur un rejeu ; en direct, l'assistant relancé relit la capture depuis le début et saute ce qui
-  est déjà analysé, ce qui suppose que la transcription redonne les mêmes tours.
-- **Le tableau de bord à l'écran** a été vérifié dans Chromium sur un rejeu synthétique : fil et
-  chapitre, dernières phrases, entrées et passages, ordre exécuté, sélection d'une entrée. Les
-  chapitres multiples, la proposition de mise à jour sur une entrée relue, la correction d'une
-  phrase, l'état du son, les alertes de capture et la fenêtre de confirmation avant création ne
-  l'ont pas été : ils ne sont couverts que par les tests de l'API.
+  de synthèse sur un son propre, et 6 fois sur 6 à travers le périphérique de bouclage du test. Ce
+  bouclage abîme parfois la suite de la phrase : l'ordre est alors classé « non compris », sans
+  effet. Sans casque, la voix des autres peut aussi déclencher un ordre.
+- **Lien du presse-papiers, capture d'écran, création réelle d'une issue, recherche d'un numéro
+  cité** : uniquement contre des doubles.
+- **La pertinence** reste à juger sur une vraie réunion. Le résumé glissant que le modèle tient
+  grossit bien au-delà de ce qui lui est demandé ; seule sa fin lui est redonnée.
 - **Le filtre des mots inventés** sur du bruit n'est toujours pas réglé sur un vrai enregistrement.
 - **L'absence de télémétrie** est assurée par configuration (le traçage LangSmith est désactivé au
   chargement, un test le contrôle) ; le trafic réseau n'a pas été observé.
@@ -404,7 +400,9 @@ macOS, la joue dans BlackHole (les autres) et dans le périphérique « Microsof
 remplace le micro, pour un test silencieux). Pendant la capture, il attend qu'une décision et une
 action apparaissent dans le tableau de bord, valide l'action et fait rédiger son brouillon d'issue,
 puis vérifie qu'un chapitre est titré, qu'une entrée a été précisée par la suite de la discussion
-et que l'ordre « OK ordinateur, valide l'entrée un » dit dans la réunion a été exécuté.
+et que l'ordre « OK ordinateur, valide l'entrée un » dit dans la réunion a été exécuté. Après
+l'arrêt, il vérifie que le son est conservé, que le journal seul redonne l'état final du direct,
+que retraiter le son redonne les mêmes tours, et que le rapport et l'évaluation sont produits.
 Il vérifie ensuite le transcript, le compte rendu et la suppression de l'audio. `gh` y est remplacé
 par une commande qui échoue : rien ne part vers GitHub. Ne le lancez pas pendant une réunion. Sans Teams, indiquez un autre périphérique de bouclage avec `E2E_ME_DEVICE`.
 

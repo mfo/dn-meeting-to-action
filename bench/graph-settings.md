@@ -130,3 +130,14 @@ six phrases par candidat (deux voix, avec et sans amorce) :
 
 Six phrases par candidat ne départagent pas grand-chose ; « ordinateur » a été préféré à « robot »
 parce qu'un mot long laisse plus de marge à la transcription.
+
+## 11 décembre : retraitement depuis le son
+
+La réunion d'entraînement (40 minutes, une seule voix, importée d'un fichier audio) retraitée
+depuis son son : 126 tours, 16 morceaux, 2 chapitres, aucune entrée, comme attendu sur une
+chronique. Analyse d'un morceau : 23 s en médiane, 37 s au plus. Vitesse d'écoute soutenable : ×7,
+le rapport entre la durée de la réunion et le temps passé par le modèle. Le tout, transcription
+comprise, a pris un peu plus de six minutes.
+
+La réunion synthétique du test de bout en bout (trois minutes, deux pistes), retraitée depuis son
+son, redonne exactement les 25 tours du direct.

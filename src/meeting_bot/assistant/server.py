@@ -75,7 +75,8 @@ class Dashboard:
         for event in self.run.log.events:
             if kinds and event["type"] not in kinds.split(","):
                 continue
-            if entry and event.get("entry") != entry and entry not in str(event.get("key", "")):
+            about = (event.get("entry"), f"e{event.get('entree')}", *map(str, event.get("key") if isinstance(event.get("key"), list) else [event.get("key")]))
+            if entry and entry not in about:
                 continue
             chosen.append({key: value for key, value in event.items() if key not in HEAVY})
         return chosen

@@ -583,7 +583,7 @@ async function openCall(n) {
   $("inspector").scrollIntoView({ block: "start" });
 }
 async function lineage(id) {
-  const events = await loadEvents({ entry: id, type: "operation,action,effect" });
+  const events = await loadEvents({ entry: id, type: "operation,action,understood,effect" });
   fill($("event-detail"), h("h3", {}, `Lignée de l'entrée ${id.slice(1)}`),
     events.map(e => h("p", { class: "small" }, eventLine(e), e.call != null && h("button", { class: "link small", style: "margin-left: 8px", on: { click: () => openCall(e.call) } }, "voir l'appel au modèle"))));
   $("inspector").scrollIntoView({ block: "start" });

@@ -407,6 +407,11 @@ class Run:
         for event in self.log.of("action"):
             if event.get("entry"):
                 clicks.setdefault(event["entry"], []).append({"pos": event["pos"], "kind": event["kind"]})
+        for event in self.log.of("understood"):  # a decision given by voice counts as one made by a click
+            if event["commande"] in DECISIONS and event["entree"] and not event["done"].startswith("Impossible"):
+                clicks.setdefault(f"e{event['entree']}", []).append({"pos": event["pos"], "kind": event["commande"]})
+        for made in clicks.values():
+            made.sort(key=lambda click: click["pos"])
         entries = [{**self.entry(entry["id"]), "clicks": clicks.get(entry["id"], [])} for entry in values.get("entries", [])]
         return {
             "summary": values.get("summary", ""),

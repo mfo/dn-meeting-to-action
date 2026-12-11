@@ -456,6 +456,7 @@ def test_a_spoken_order_does_what_a_click_would(tmp_path):
 
     assert run.command("valide le ticket 1", at=20)["done"] == "Entrée 1 validée."
     assert run.entry("e1")["status"] == "validee" and run.content("e1")["frozen"]
+    assert [click["kind"] for click in run.snapshot()["entries"][0]["clicks"]] == ["valider"]  # the film shows it at its moment
     assert run.command("complète la une, à livrer avant la recette", at=40)["done"] == "Entrée 1 complétée avec 2 phrases."
     assert run.content("e1")["attachments"] == [{"kind": "note", "value": "à livrer avant la recette"}]
     assert len(run.content("e1")["passages"]) == 3
@@ -657,6 +658,9 @@ def test_the_inspector_shows_a_model_call_and_what_the_code_made_of_it(dashboard
     operations = [e for e in call(dashboard, "/api/events?type=operation")[1] if e["call"] == events[0]["n"]]
     assert [(o["op"], o["applied"]) for o in operations] == [("creer", True), ("creer", True)]
     assert {e["type"] for e in call(dashboard, "/api/events?entry=e1")[1]} == {"operation"}
+    call(dashboard, "/api/entries/e1", {"action": "valider"}), call(dashboard, "/api/entries/e1", {"action": "preparer"})
+    wait_for(dashboard, "e1", lambda e: e.get("draft") and not e["busy"])
+    assert [e["type"] for e in call(dashboard, "/api/events?entry=e1")[1]] == ["operation", "action", "action", "effect"]
     assert call(dashboard, "/api/events/9999")[0] == 404
 
 
