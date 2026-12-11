@@ -347,9 +347,10 @@ participants pour une voix de synthèse. Les phrases `said` des branches sont le
   de parole est écartée quand elle est à la fois courte, nettement plus faible que la voix habituelle
   de la piste et réduite à un de ces mots. Les seuils (`transcribe.py`) n'ont pas été réglés sur un
   vrai enregistrement.
-- Les entrées relevées restent nombreuses et longues sur une réunion dense, et l'analyse d'un
-  morceau prend plusieurs dizaines de secondes : une entrée apparaît une à quelques minutes après
-  la phrase qui la fonde.
+- Une entrée apparaît environ deux minutes après la phrase qui la fonde (102 et 118 s en médiane
+  sur deux réunions retraitées, voir `bench/graph-settings.md`) : un morceau n'est analysé qu'une
+  fois plein ou après une minute de silence, puis l'analyse prend 20 à 40 s.
+- Les entrées relevées restent nombreuses et longues sur une réunion dense.
 - Un ordre dicté met une dizaine de secondes à agir, davantage si l'analyse a du retard.
 - Tous les autres participants partagent une piste : le transcript ne les distingue pas entre eux.
 - Les deux pistes peuvent être décalées de quelques dixièmes de seconde l'une par rapport à l'autre.

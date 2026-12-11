@@ -141,3 +141,23 @@ comprise, a pris un peu plus de six minutes.
 
 La réunion synthétique du test de bout en bout (trois minutes, deux pistes), retraitée depuis son
 son, redonne exactement les 25 tours du direct.
+
+## 11 décembre : le délai réel entre une phrase et son entrée
+
+Le journal permet de mesurer ce que les rejeux précédents ne mesuraient pas : le temps entre la
+phrase qui fonde une entrée et le moment où l'entrée apparaît. Ce n'est pas le temps d'analyse
+d'un morceau (20 à 40 s) : s'y ajoute l'attente que le morceau se ferme.
+
+| Réunion | Morceaux | Entrées | Délai médian | Délai maximal | Vitesse d'écoute soutenable |
+|---|---|---|---|---|---|
+| B, 26 min | 9 | 6 | 118 s | 183 s | ×13 |
+| A, 55 min, une seule piste | 21 | 8 | 102 s | 151 s | ×12 |
+
+Ces deux journaux sont reconstruits depuis le transcript : les heures des phrases y sont estimées,
+donc ces délais sont des ordres de grandeur, pas des mesures. Une première version du
+retraitement n'appliquait pas la règle du direct qui ferme un morceau après une minute de silence :
+les délais y étaient de 129 s et 418 s en médiane, jusqu'à 16 minutes au pire sur la réunion A.
+
+Ce qu'il faut en retenir : en direct, une entrée arrive environ deux minutes après la phrase.
+C'est la fermeture du morceau qui coûte, pas le modèle. Des morceaux plus courts raccourciraient
+ce délai au prix de plus d'appels et de moins de contexte par appel ; ce n'est pas essayé.
