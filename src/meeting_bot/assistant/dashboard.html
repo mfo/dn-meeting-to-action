@@ -20,6 +20,7 @@
     }
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body { margin: 0; font: 15px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--ink); }
   main { padding: 20px 24px 48px; display: flex; flex-direction: column; gap: 16px; }
   h1 { font-size: 1.4rem; margin: 0; }
@@ -344,12 +345,14 @@ function card(item) {
       h("button", { class: "link small", "aria-label": "Détacher ce passage", on: { click: () => edit({ kind: "detacher", entry: id, passage: index }, node) } }, "Détacher"))),
     e.attachments.map(a => a.kind === "capture" ? h("img", { class: "capture", alt: "Capture d'écran jointe", src: `/files/captures/${a.value}?token=${TOKEN}` })
       : a.kind === "lien" ? h("p", { class: "small" }, "Lien : ", h("a", { href: a.value, target: "_blank", rel: "noopener" }, a.value)) : h("p", { class: "small" }, `Note : ${a.value}`)),
-    h("div", { class: "row" }, note,
-      h("button", { class: "quiet", on: { click: () => edit({ kind: "note", entry: id, value: note.value }, node) } }, "Noter"),
-      h("button", { class: "quiet", on: { click: () => edit({ kind: "lien", entry: id }, node) } }, "Lien copié"),
-      h("button", { class: "quiet", on: { click: () => edit({ kind: "capture", entry: id }, node) } }, "Capture d'écran")),
-    e.versions.length > 1 && h("details", {}, h("summary", {}, `Historique (${e.versions.length} versions)`),
-      e.versions.map(v => h("p", { class: "small" }, `${stamp(v.at)} · ${v.by} · ${v.why} : ${v.text}`))),
+    h("details", {}, h("summary", {}, e.versions.length > 1 ? `Enrichir · historique (${e.versions.length} versions)` : "Enrichir"),
+      h("div", { class: "col", style: "margin-top: 8px" },
+        h("div", { class: "row" }, note,
+          h("button", { class: "quiet", on: { click: () => edit({ kind: "note", entry: id, value: note.value }, node) } }, "Noter"),
+          h("button", { class: "quiet", on: { click: () => edit({ kind: "lien", entry: id }, node) } }, "Lien copié"),
+          h("button", { class: "quiet", on: { click: () => edit({ kind: "capture", entry: id }, node) } }, "Capture d'écran")),
+        h("p", { class: "small muted" }, "Pour rattacher une phrase : sélectionnez cette entrée par son numéro, puis « Rattacher » sur la phrase."),
+        e.versions.map(v => h("p", { class: "small" }, `${stamp(v.at)} · ${v.by} · ${v.why} : ${v.text}`)))),
     controls(item, node, proposal, security),
     item.error && h("p", { class: "error" }, item.error));
 }
