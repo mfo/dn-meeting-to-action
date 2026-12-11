@@ -154,6 +154,20 @@ def test_a_young_chapter_is_not_cut(tmp_path):
     assert [(c["title"], c["start"], c["end"]) for c in run.snapshot()["chapters"]] == [("Export PDF", 0, 300), ("Recette", 300, None)]
 
 
+def test_each_chunk_keeps_its_subject_as_a_subsection_even_when_reread(tmp_path):
+    run = run_with(tmp_path, CREATE, {"change": True, "title": "Recette"}, {"change": True, "title": "Notification"})
+    run.feed(FIRST)
+    run.feed(SECOND)
+    run.feed(chunk(turn(300, "moi", "Passons au courriel."), through=4))
+    topics = [step["topic"] for step in run.snapshot()["steps"]]
+    assert topics == [
+        {"title": "Export PDF", "change": False, "cut": True},
+        {"title": "Recette", "change": True, "cut": False},  # asked for, refused: the chapter was too young
+        {"title": "Notification", "change": True, "cut": True},
+    ]
+    assert [step["topic"] for step in Run(tmp_path, SETTING).snapshot()["steps"]] == topics
+
+
 def test_chapters_are_renamed_cut_and_merged_by_hand(tmp_path):
     run = run_with(tmp_path, CREATE)
     run.feed(FIRST)

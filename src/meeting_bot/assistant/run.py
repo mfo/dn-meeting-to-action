@@ -208,7 +208,7 @@ class Run:
             step = {
                 "first_start": chunk["turns"][0]["start"], "last_end": chunk["turns"][-1]["end"], "through": chunk["through"],
                 "seconds": values["seconds"], "ready": values["ready"], "call": values.get("call"),
-                "touched": values["touched"], "outcomes": values["outcomes"],
+                "touched": values["touched"], "outcomes": values["outcomes"], "topic": subsection(values, chunk),
             }  # fmt: skip
             for outcome in values["outcomes"]:
                 self.emit("operation", values["ready"], call=values.get("call"), **outcome)
@@ -429,6 +429,14 @@ class Run:
 
     def close(self):
         pass
+
+
+def subsection(values, chunk):
+    """What the model called this chunk's subject, and whether its change of subject opened a chapter.
+    Read from the call's answer: a log recorded before this existed gets it back when it is reread."""
+    topic, chapters = values.get("topic") or {}, values.get("chapters") or []
+    cut = bool(chapters) and abs(chapters[-1]["start"] - chunk["turns"][0]["start"]) < 0.001
+    return {"title": (topic.get("titre") or "").strip(), "change": bool(topic.get("change")), "cut": cut}
 
 
 def split_chapter(entries, chapters, at, title):
