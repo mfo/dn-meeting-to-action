@@ -54,8 +54,9 @@ class Dashboard:
         last = snapshot["turns"][-1]["end"] if snapshot["turns"] else 0.0
         snapshot["turns"] = snapshot["turns"][turns_from:]  # the page asks only for what it has not shown yet
         snapshot["steps"] = [
-            {**{key: step[key] for key in ("first_start", "last_end", "ready", "seconds", "call")},
-             "applied": sum(o["applied"] for o in step["outcomes"]), "refused": sum(not o["applied"] for o in step["outcomes"])}
+            {**{key: step[key] for key in ("first_start", "last_end", "ready", "seconds", "call", "topic")},
+             "applied": sum(o["applied"] for o in step["outcomes"]), "refused": sum(not o["applied"] for o in step["outcomes"]),
+             "outcomes": [{key: o[key] for key in ("op", "entry", "applied", "reason")} for o in step["outcomes"]]}
             for step in snapshot["steps"]
         ]  # fmt: skip
         for entry in snapshot["entries"]:
