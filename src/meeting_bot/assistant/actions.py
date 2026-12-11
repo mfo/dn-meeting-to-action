@@ -2,11 +2,12 @@
 import json
 import os
 import subprocess
+import time
 
 from .. import config, pi
 from . import graphs
 
-CONTEXT_SECONDS = 180
+CONTEXT_SECONDS = 90
 
 
 def gh(*args, body=None):
@@ -19,7 +20,10 @@ def lookup(number):
     if not config.GH_REPO:
         return None
     query = "{title: .title, state: .state, url: .html_url, pr: (.pull_request != null)}"
-    result = gh("api", f"repos/{config.GH_REPO}/issues/{number}", "--jq", query)
+    try:
+        result = gh("api", f"repos/{config.GH_REPO}/issues/{number}", "--jq", query)
+    except subprocess.TimeoutExpired:
+        return None
     if result.returncode != 0:
         return None
     found = json.loads(result.stdout)
@@ -34,18 +38,43 @@ def is_private(repo):
 
 
 def publish(title, body, repo):
-    result = gh("issue", "create", "--repo", repo, "--title", title, "--body-file", "-", body=body)
+    try:
+        result = gh("issue", "create", "--repo", repo, "--title", title, "--body-file", "-", body=body)
+    except subprocess.TimeoutExpired:
+        raise graphs.Uncertain("GitHub n'a pas répondu à temps.")
     if result.returncode != 0:
-        raise RuntimeError(f"gh issue create failed: {result.stderr.strip()}")
+        raise RuntimeError(result.stderr.strip() or "gh a échoué sans message.")
     return result.stdout.strip().splitlines()[-1]
 
 
-def request_text(entry, text, instruction, previous, turns, glossary):
-    around = [t for t in turns if abs(t["start"] - entry["at"]) <= CONTEXT_SECONDS]
+def clipboard():
+    """The link the user copied. Anything that is not a web address is refused."""
+    text = subprocess.run(["pbpaste"], capture_output=True, text=True, timeout=5).stdout.strip()
+    if not text.startswith(("http://", "https://")) or " " in text:
+        raise ValueError("Le presse-papiers ne contient pas un lien.")
+    return text
+
+
+def screen_capture(folder):
+    """capture(entry_id) for a run: a silent screenshot filed in the meeting's captures/ folder."""
+
+    def capture(entry_id):
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{entry_id}-{time.strftime('%H%M%S')}.png"
+        subprocess.run(["screencapture", "-x", str(path)], check=True, timeout=15)
+        return path.name
+
+    return capture
+
+
+def request_text(entry, turns, instruction, previous, glossary):
+    around = [t for t in turns if any(abs(t["start"] - p["at"]) <= CONTEXT_SECONDS for p in entry["passages"])]
+    notes = [a["value"] for a in entry["attachments"] if a["kind"] in ("note", "lien")]
     parts = [
-        f"## Entrée validée\n\n{entry['type']} [{graphs.stamp(entry['at'])}] : {text}",
-        "## Extrait de la réunion\n\n"
-        + "\n".join(f"[{graphs.stamp(t['start'])}] {t['speaker']} : {t['text']}" for t in around),
+        f"## Entrée validée\n\n{entry['type']} [{graphs.stamp(entry['at'])}] : {entry['text']}",
+        "## Phrases qui fondent l'entrée\n\n" + "\n".join(f"- [{graphs.stamp(p['at'])}] {p['speaker']} : {p['text']}" for p in entry["passages"]),
+        "## Extrait de la réunion\n\n" + "\n".join(f"[{graphs.stamp(t['start'])}] {t['speaker']} : {t['text']}" for t in around),
+        "## Notes et liens ajoutés à la main\n\n" + ("\n".join(f"- {note}" for note in notes) or "Aucun."),
         f"## Vocabulaire de l'équipe\n\n{glossary or 'Aucun.'}",
     ]
     if previous:
@@ -54,20 +83,22 @@ def request_text(entry, text, instruction, previous, turns, glossary):
     return "\n\n".join(parts) + "\n"
 
 
-def drafter(meeting_dir, turns, glossary):
-    """draft(entry, text, instruction, previous) for the entry graph: pi writes propositions/<id>.md."""
+def drafter(run, folder):
+    """draft(entry_id, instruction, previous) for the entry graph: pi writes <folder>/<id>.md."""
 
-    def draft(entry, text, instruction, previous):
-        folder = meeting_dir / "propositions"
-        folder.mkdir(exist_ok=True)
-        request, output = folder / f"{entry['id']}-demande.md", folder / f"{entry['id']}.md"
-        request.write_text(request_text(entry, text, instruction, previous, turns(), glossary))
+    def draft(entry_id, instruction, previous):
+        folder.mkdir(parents=True, exist_ok=True)
+        request, output = folder / f"{entry_id}-demande.md", folder / f"{entry_id}.md"
+        request.write_text(request_text(run.content(entry_id), run.turns(), instruction, previous, run.deps.glossary))
         output.unlink(missing_ok=True)
         prompt = f"/skill:issue Lis la demande {request.name} puis écris le brouillon {output.name}."
         env = {"MEETING_ISSUE_REQUEST": str(request), "MEETING_ISSUE_DRAFT": str(output)}
-        result = pi.run("issue", "confine-issue.ts", "read,write", prompt, folder, env)
+        try:
+            result = pi.run("issue", "confine-issue.ts", "read,write", prompt, folder, env)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError("pi n'a pas répondu à temps.")
         if not output.is_file() or not output.stat().st_size:
-            raise RuntimeError(f"pi wrote no draft (code {result.returncode}): {result.stdout[-500:]} {result.stderr[-500:]}")
+            raise RuntimeError(f"pi n'a écrit aucun brouillon (code {result.returncode}).")
         return output.read_text()
 
     return draft

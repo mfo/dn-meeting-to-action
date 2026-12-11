@@ -2,10 +2,45 @@
 import statistics
 import time
 
+from .. import config
 from . import events, graphs
 from .run import Run
 
-LABELS = {"decision": "Décisions", "action": "Actions", "question": "Questions ouvertes", "ticket": "Sujets de ticket"}
+LABELS = {"decision": "Décisions", "action": "Actions", "question": "Questions", "ticket": "Sujets de ticket"}
+ONE = {"decision": "Décision", "action": "Action", "question": "Question", "ticket": "Sujet de ticket"}
+STATES = {"ouverte": "", "fermee": " — fermée", "fusionnee": " — fusionnée", "retiree": " — retirée"}
+LIKELY_DUPLICATE_RATIO = 0.6
+
+
+class Feeder:
+    """Turns in, chunks and spoken orders out. Live and replay both go through it, so the graph sees the same units."""
+
+    def __init__(self, run, on_chunk, on_order):
+        self.run, self.on_chunk, self.on_order = run, on_chunk, on_order
+        self.chunker = events.Chunker(run.deps.setting)
+        self.done, self.already_heard, self.seen = run.turns_done, len(run.turns()), 0
+
+    def turn(self, turn):
+        index, self.seen = self.seen, self.seen + 1
+        if index >= self.already_heard:
+            self.run.heard(vars(turn))
+        order = events.spoken_order(turn, config.WAKE_WORD)
+        if order:
+            # an order is not meeting content; what was said before it is analysed first, so that it can name it
+            self.flush()
+            self.chunker.seen += 1
+            if index >= self.done:
+                self.on_order(order, turn.start)
+            return
+        for chunk in self.chunker.add(turn):
+            self.emit(chunk)
+
+    def flush(self):
+        self.emit(self.chunker.flush())
+
+    def emit(self, chunk):
+        if chunk and chunk["through"] > self.done:  # anything up to `done` was analysed before an interruption
+            self.on_chunk(chunk)
 
 
 def run_dir(meeting_dir, setting):
@@ -22,26 +57,29 @@ def fresh_run(meeting_dir, setting):
     return Run(target, setting, effects=False)
 
 
+def wait(run, seconds):
+    """Sleep `seconds` of meeting time at the speed set in the dashboard, which may change or pause meanwhile."""
+    remaining = seconds
+    while remaining > 0 or run.info.get("paused"):
+        time.sleep(0.1)
+        if not run.info.get("paused"):
+            remaining -= 0.1 * run.info.get("speed", 1.0)
+
+
 def replay(meeting_dir, setting, speed=0.0, run=None, **run_options):
     """Feed transcript.md to the graph. speed 0 goes as fast as the model; 1 keeps the meeting's pace."""
     turns = events.parse_transcript(meeting_dir / "transcript.md")
     run = run or Run(run_dir(meeting_dir, setting), setting, effects=False, **run_options)
-    done, already_heard = run.turns_done, len(run.snapshot()["turns"])
-    chunker = events.Chunker(setting)
-    started, origin = time.monotonic(), turns[done].start if done < len(turns) else 0.0
-
-    def feed(chunk):
-        if chunk and chunk["through"] > done:  # anything up to `done` was analysed before the interruption
-            run.feed(chunk)
-
+    run.info.update(speed=speed, paused=False, duration=turns[-1].end if turns else 0.0)
+    feeder = Feeder(run, run.feed, run.command)
+    previous = None
     for index, turn in enumerate(turns):
-        if speed and index >= done:
-            time.sleep(max(0.0, (turn.end - origin) / speed - (time.monotonic() - started)))
-        if index >= already_heard:
-            run.heard(vars(turn))
-        for chunk in chunker.add(turn):
-            feed(chunk)
-    feed(chunker.flush())
+        if speed and index >= feeder.already_heard and previous is not None:
+            wait(run, turn.start - previous)
+        previous = turn.start
+        run.info["position"] = turn.start
+        feeder.turn(turn)
+    feeder.flush()
     run.info["finished"] = True
     return run
 
@@ -55,13 +93,31 @@ def lags(steps):
     return result
 
 
+def likely_duplicates(entries):
+    """Pairs of open entries of one chapter that say nearly the same thing: the model created instead of refining."""
+    alive = [e for e in entries if e["state"] == "ouverte"]
+    return [
+        (a["id"], b["id"]) for i, a in enumerate(alive) for b in alive[i + 1 :]
+        if a["chapter"] == b["chapter"] and graphs.ratio(a["text"], b["text"]) >= LIKELY_DUPLICATE_RATIO
+    ]  # fmt: skip
+
+
 def measures(snapshot):
     steps = snapshot["steps"]
+    entries = [item["entry"] for item in snapshot["entries"]]
     seconds = [step["seconds"] for step in steps] or [0.0]
     late = lags(steps) or [0.0]
-    counts = {kind: sum(entry["entry"]["type"] == kind for entry in snapshot["entries"]) for kind in graphs.TYPES}
+    passages = [p for entry in entries for p in entry["passages"] if p.get("by") != "moi"]
+    operations = [operation for step in steps for operation in step["operations"]]
     return {
-        "chunks": len(steps), "turns": len(snapshot["turns"]), **counts,
+        "chunks": len(steps), "turns": len(snapshot["turns"]), "chapters": len(snapshot["chapters"]),
+        "entries": len(entries), "open": sum(e["state"] == "ouverte" for e in entries),
+        **{kind: sum(e["type"] == kind and e["state"] == "ouverte" for e in entries) for kind in graphs.TYPES},
+        "refined": sum(len(e["versions"]) > 1 for e in entries), "refinements": sum(len(e["versions"]) - 1 for e in entries),
+        "closed": sum(e["state"] == "fermee" for e in entries), "merged": sum(e["state"] == "fusionnee" for e in entries),
+        "removed": sum(e["state"] == "retiree" for e in entries), "duplicates": len(likely_duplicates(entries)),
+        "passages": len(passages), "passages_found": sum(p["found"] for p in passages),
+        "asked": {kind: operations.count(kind) for kind in graphs.OPERATIONS},
         "analysis_median": statistics.median(seconds), "analysis_max": max(seconds),
         "lag_median": statistics.median(late), "lag_max": max(late),
     }  # fmt: skip
@@ -69,27 +125,36 @@ def measures(snapshot):
 
 def report(snapshot, setting, name):
     m = measures(snapshot)
+    entries = [item["entry"] for item in snapshot["entries"]]
     lines = [
         f"# Rejeu — {name}",
         "",
         f"Réglage `{setting.name}` : prompt `{setting.prompt}`, modèle `{setting.model}`, "
         f"morceaux de {setting.chunk_turns} tours ou {setting.chunk_chars} caractères.",
         "",
-        f"- {m['turns']} tours de parole, {m['chunks']} morceaux, {len(snapshot['entries'])} entrées relevées.",
-        f"- Analyse d'un morceau : {m['analysis_median']:.1f} s en médiane, {m['analysis_max']:.1f} s au plus.",
-        f"- Retard qu'aurait eu l'analyse en direct, après la fin du morceau : {m['lag_median']:.1f} s en médiane, "
-        f"{m['lag_max']:.1f} s au plus.",
+        f"- {m['turns']} tours de parole, {m['chunks']} morceaux, {m['chapters']} chapitres.",
+        f"- {m['entries']} entrées créées, dont {m['open']} encore ouvertes à la fin : "
+        + ", ".join(f"{m[kind]} {LABELS[kind].lower()}" for kind in graphs.TYPES) + ".",
+        f"- {m['refined']} entrées précisées au moins une fois ({m['refinements']} précisions), {m['closed']} questions fermées, "
+        f"{m['merged']} fusionnées, {m['removed']} retirées.",
+        f"- Doublons probables (deux entrées ouvertes proches dans un même chapitre) : {m['duplicates']}.",
+        f"- Passages cités retrouvés dans le transcript : {m['passages_found']} sur {m['passages']}.",
+        f"- Analyse d'un morceau : {m['analysis_median']:.1f} s en médiane, {m['analysis_max']:.1f} s au plus. "
+        f"Retard en direct après la fin du morceau : {m['lag_median']:.1f} s en médiane, {m['lag_max']:.1f} s au plus.",
     ]
-    for kind, label in LABELS.items():
-        lines += ["", f"## {label}", ""]
-        entries = [entry for entry in snapshot["entries"] if entry["entry"]["type"] == kind]
-        for entry in entries:
-            e = entry["entry"]
-            security = " — sécurité" if e["security"] else ""
-            lines.append(f"- **{e['text']}** [{graphs.stamp(e['at'])}] (confiance {e['confidence']:.2f}{security})")
-            lines.append(f"  > {e['speaker']} : {e['passage']}")
-        if not entries:
-            lines.append("Rien.")
+    for chapter in snapshot["chapters"]:
+        end = graphs.stamp(chapter["end"]) if chapter["end"] is not None else "fin"
+        lines += ["", f"## {chapter['title']} ({graphs.stamp(chapter['start'])} → {end})", ""]
+        inside = [e for e in entries if e["chapter"] == chapter["id"]]
+        for e in inside:
+            flags = (" — sécurité" if e["security"] else "") + STATES[e["state"]] + (f" — {len(e['versions']) - 1} précision(s)" if len(e["versions"]) > 1 else "")
+            lines.append(f"- {e['id'][1:]}. {ONE[e['type']]} : **{e['text']}** (confiance {e['confidence']:.2f}{flags})")
+            if e.get("answer"):
+                lines.append(f"  - Réponse : {e['answer']}")
+            for p in e["passages"]:
+                lines.append(f"  > [{graphs.stamp(p['at'])}] {p['speaker']} : {p['text']}" + ("" if p["found"] else " (citation non retrouvée)"))
+        if not inside:
+            lines.append("Rien de relevé.")
     if snapshot["references"]:
         lines += ["", "## Références", ""] + [f"- #{r['number']} {r['title']} ({r['state']})" for r in snapshot["references"]]
     return "\n".join(lines) + "\n"
@@ -106,9 +171,9 @@ NEAR_SECONDS = 45
 
 def compare(snapshot_a, snapshot_b):
     """Entries found by both settings, by A only and by B only. Two entries match on type and place in the meeting."""
-    rest = [entry["entry"] for entry in snapshot_b["entries"]]
+    rest = [item["entry"] for item in snapshot_b["entries"] if item["entry"]["state"] == "ouverte"]
     both, only_a = [], []
-    for a in (entry["entry"] for entry in snapshot_a["entries"]):
+    for a in (item["entry"] for item in snapshot_a["entries"] if item["entry"]["state"] == "ouverte"):
         match = next((b for b in rest if b["type"] == a["type"] and abs(b["at"] - a["at"]) <= NEAR_SECONDS), None)
         if match:
             rest.remove(match)
@@ -121,17 +186,17 @@ def compare(snapshot_a, snapshot_b):
 def comparison(meeting_dir, a, b, snapshot_a, snapshot_b):
     both, only_a, only_b = compare(snapshot_a, snapshot_b)
     ma, mb = measures(snapshot_a), measures(snapshot_b)
+    rows = [("Morceaux", "chunks"), ("Chapitres", "chapters"), ("Entrées ouvertes", "open"), ("Précisions", "refinements"),
+            ("Questions fermées", "closed"), ("Doublons probables", "duplicates")]  # fmt: skip
     lines = [
         f"# Comparaison — {meeting_dir.name}",
         "",
         f"| | `{a.name}` | `{b.name}` |",
         "|---|---|---|",
-        f"| Morceaux | {ma['chunks']} | {mb['chunks']} |",
-        f"| Entrées | {len(snapshot_a['entries'])} | {len(snapshot_b['entries'])} |",
+        *(f"| {label} | {ma[key]} | {mb[key]} |" for label, key in rows),
         *(f"| {LABELS[kind]} | {ma[kind]} | {mb[kind]} |" for kind in graphs.TYPES),
         f"| Analyse médiane | {ma['analysis_median']:.1f} s | {mb['analysis_median']:.1f} s |",
         f"| Retard médian en direct | {ma['lag_median']:.1f} s | {mb['lag_median']:.1f} s |",
-        f"| Retard maximal en direct | {ma['lag_max']:.1f} s | {mb['lag_max']:.1f} s |",
         f"| Entrées communes | {len(both)} | {len(both)} |",
         f"| Entrées propres | {len(only_a)} | {len(only_b)} |",
     ]

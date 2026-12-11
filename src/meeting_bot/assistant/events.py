@@ -1,5 +1,7 @@
 """Turns of speech and their grouping into chunks: the one stream that replay and live both feed."""
+import difflib
 import re
+import unicodedata
 from dataclasses import asdict, dataclass
 
 LINE = re.compile(r"\*\*\[(\d+):(\d+):(\d+)\] (.+?)\*\* : (.*)")
@@ -78,3 +80,50 @@ class Chunker:
 def merge(chunks):
     """One chunk out of several, for when the analysis lags behind the meeting."""
     return {"turns": [turn for chunk in chunks for turn in chunk["turns"]], "through": chunks[-1]["through"]}
+
+
+class TurnMerger:
+    """Joins a speaker's consecutive utterances into one turn, the way the final transcript does.
+
+    The live feed goes through it so that the graph sees the same units live and replayed.
+    """
+
+    def __init__(self, gap_seconds=2.0):
+        self.gap = gap_seconds
+        self.current = None
+
+    def add(self, turn):
+        """The turn this utterance closes, or None while the current one may still grow."""
+        last = self.current
+        if last and last.speaker == turn.speaker and turn.start - last.end < self.gap:
+            self.current = Turn(last.start, turn.end, last.speaker, f"{last.text} {turn.text}")
+            return None
+        self.current = turn
+        return last
+
+    def flush(self):
+        last, self.current = self.current, None
+        return last
+
+
+def plain(text):
+    text = unicodedata.normalize("NFKD", text.lower()).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9 ]+", " ", text).split()
+
+
+def sounds_like(heard, word):
+    """« greffié » for « greffier », « okay » for « ok »: the transcription rarely spells it the same twice."""
+    return difflib.SequenceMatcher(None, heard, word).ratio() >= (0.6 if len(word) <= 3 else 0.75)
+
+
+def spoken_order(turn, wake_word):
+    """What follows the wake word in a turn of the user's own track, or None. Other speakers cannot give orders."""
+    if turn.speaker != "moi":
+        return None
+    wake, words = plain(wake_word), turn.text.split()
+    for start in range(len(words) - len(wake) + 1):
+        window = ["".join(plain(raw)) for raw in words[start : start + len(wake)]]
+        if all(sounds_like(heard, word) for heard, word in zip(window, wake)):
+            order = " ".join(words[start + len(wake) :]).strip(" ,.:;")
+            return order or None
+    return None

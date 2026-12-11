@@ -1,5 +1,5 @@
 {
-  "prompt": "analyse-v3",
+  "prompt": "analyse-v4",
   "model": "qwen4:35b-a3b",
   "think": true,
   "chunk_turns": 8,

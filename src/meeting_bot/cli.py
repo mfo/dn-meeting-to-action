@@ -1,4 +1,5 @@
 import argparse
+import json
 import shutil
 import sys
 import time
@@ -69,6 +70,7 @@ def replay_meeting(meeting_dir, setting_name, with_dashboard=False, speed=30.0):
         return
     run = replay.fresh_run(meeting_dir, setting)
     assistant.wire(run, run.directory)  # a replay drafts inside its own folder and never publishes
+    run.info.update(speed=speed, paused=False)
     print(f"Tableau de bord : {assistant.serve(run, meeting_dir.name, 'rejeu')}\nCtrl+C pour arrêter.", flush=True)
     replay.replay(meeting_dir, setting, speed=speed, run=run)
     stay_up()
@@ -117,12 +119,28 @@ def compare_settings(meeting_dir, name_a, name_b):
 
 
 def watch():
-    """Started by `meeting start`: one notification if nothing has reached the others' track after two minutes."""
+    """Started by `meeting start`: checks the capture every half minute and notifies each new problem once."""
     state = capture.current()
-    time.sleep(config.WATCH_SECONDS)
-    now = capture.current()
-    if state and now and now["dir"] == state["dir"] and capture.others_are_silent(Path(state["dir"])):
-        notify(f"{state['name']} : aucun son des autres participants. Vérifiez la sortie son du Mac et celle de la visio.")
+    known = set()
+    while state:
+        time.sleep(30)
+        now = capture.current()
+        if not now or now["dir"] != state["dir"]:
+            return
+        found = set(capture.problems(state))
+        for problem in found - known:
+            notify(f"{state['name']} : {problem}")
+        known = found
+
+
+def transcribe_again(meeting_dir, delete_audio):
+    """Finish a meeting whose `stop` failed halfway: its audio is still there."""
+    if not any((meeting_dir / "audio").glob("*/*.wav")):
+        raise SystemExit(f"Pas d'audio dans {meeting_dir} : il n'y a rien à retranscrire.")
+    identity = meeting_dir / "meeting.json"
+    known = json.loads(identity.read_text()) if identity.is_file() else {}
+    started_at = datetime.fromisoformat(known["started_at"]) if known else datetime.fromtimestamp(meeting_dir.stat().st_mtime)
+    process(meeting_dir, known.get("name", meeting_dir.name), started_at, keep_audio=not delete_audio)
 
 
 def main():
@@ -148,6 +166,9 @@ def main():
     compare.add_argument("dir", type=Path, help="dossier de la réunion")
     compare.add_argument("a", help="premier réglage")
     compare.add_argument("b", help="second réglage")
+    again = commands.add_parser("transcribe", help="retranscrit une réunion dont l'audio existe encore, puis rédige")
+    again.add_argument("dir", type=Path, help="dossier de la réunion")
+    again.add_argument("--delete-audio", action="store_true", help="supprime l'audio une fois le transcript écrit")
     commands.add_parser("watch", help=argparse.SUPPRESS)
     commands.add_parser("status", help="indique si une capture est en cours")
     args = parser.parse_args()
@@ -168,7 +189,12 @@ def main():
         meeting_dir, name, started_at = capture.stop()
         if assistant.STATE.exists() and not assistant.wait_finished(meeting_dir):
             print("L'assistant n'a pas fini d'analyser la réunion : le compte rendu part de ce qu'il a relevé jusqu'ici.")
-        process(meeting_dir, name, started_at, args.keep_audio)
+        try:
+            process(meeting_dir, name, started_at, args.keep_audio)
+        except Exception as error:
+            if (meeting_dir / "audio").is_dir():
+                print(f"La suite a échoué ({error}). L'audio est conservé : relancez avec `meeting transcribe {meeting_dir}`.")
+            raise
     elif args.command == "notes":
         meeting_dir = args.dir.expanduser().resolve()
         if not (meeting_dir / "transcript.md").is_file():
@@ -182,6 +208,8 @@ def main():
         assist()
     elif args.command == "compare":
         compare_settings(args.dir.expanduser().resolve(), args.a, args.b)
+    elif args.command == "transcribe":
+        transcribe_again(args.dir.expanduser().resolve(), args.delete_audio)
     elif args.command == "watch":
         watch()
     elif args.command == "live":
@@ -190,9 +218,11 @@ def main():
         state = capture.current()
         if state:
             minutes = int((datetime.now() - datetime.fromisoformat(state["started_at"])).total_seconds() // 60)
-            print(f"Capture en cours depuis {minutes} min : {state['dir']}")
-            if capture.others_are_silent(Path(state["dir"])):
-                print("ATTENTION — aucun son des autres participants depuis le début.")
-            print(capture.output_warning() or "La sortie son du Mac passe par BlackHole.")
+            print(f"Capture lancée il y a {minutes} min : {state['dir']}")
+            found = capture.problems(state)
+            for problem in found:
+                print(f"ATTENTION — {problem}")
+            if not found:
+                print("L'enregistrement tourne, les autres participants sont entendus, la sortie son passe par BlackHole.")
         else:
             print("Aucune capture en cours.")

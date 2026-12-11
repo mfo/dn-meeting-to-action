@@ -16,10 +16,10 @@ class Setting:
     chunk_turns: int
     chunk_chars: int
     min_confidence: float
+    command_prompt: str = "commande-v1"
 
-    @property
-    def prompt_text(self):
-        return (GRAPH_DIR / "prompts" / f"{self.prompt}.md").read_text()
+    def prompt_text(self, name=None):
+        return (GRAPH_DIR / "prompts" / f"{name or self.prompt}.md").read_text()
 
 
 def load(name="base"):

@@ -40,10 +40,11 @@ class Journal:
         self.db.execute("create table if not exists uses (key text, served integer, at text default current_timestamp)")
         self.db.commit()
 
-    def call(self, node, setting, user, schema):
+    def call(self, node, setting, user, schema, prompt=None):
         """The model's parsed answer and the seconds it took when it was first asked."""
-        system = setting.prompt_text
-        identity = [node, setting.model, setting.prompt, setting.think, system, user, schema]
+        prompt = prompt or setting.prompt
+        system = setting.prompt_text(prompt)
+        identity = [node, setting.model, prompt, setting.think, system, user, schema]
         key = hashlib.sha256(json.dumps(identity, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
         with self.lock:
             row = self.db.execute("select output, seconds from calls where key = ?", (key,)).fetchone()
@@ -59,7 +60,7 @@ class Journal:
             if not served:
                 self.db.execute(
                     "insert into calls (key, node, model, prompt, input, output, seconds) values (?,?,?,?,?,?,?)",
-                    (key, node, setting.model, setting.prompt, user, row[0], row[1]),
+                    (key, node, setting.model, prompt, user, row[0], row[1]),
                 )
             self.db.execute("insert into uses (key, served) values (?, ?)", (key, int(served)))
             self.db.commit()

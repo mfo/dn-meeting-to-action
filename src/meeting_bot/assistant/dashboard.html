@@ -8,77 +8,139 @@
 <style>
   :root {
     color-scheme: light dark;
-    --bg: #f6f5f1; --panel: #ffffff; --ink: #1d1d1b; --muted: #66645e; --line: #dddad2;
-    --accent: #1f5fbf; --ok: #1a7a45; --warn: #a15c00; --danger: #b3261e; --pending: #fff7df;
+    --bg: #f4f6f8; --panel: #ffffff; --ink: #16202a; --muted: #5b6673; --line: #d8dee4; --soft: #e9edf1;
+    --accent: #0b6e6e; --on-accent: #ffffff; --done: #e6f1f0; --warn: #8a4a00; --danger: #b3261e; --mark: #fff4d6;
+    --decision: #0b6e6e; --action: #d9730d; --question: #5b3fa8; --ticket: #16202a;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #16171a; --panel: #1f2125; --ink: #ecebe6; --muted: #a09d94; --line: #34363c;
-      --accent: #8ab4f8; --ok: #6fcf97; --warn: #f2b866; --danger: #f28b82; --pending: #2c2818;
+      --bg: #12171c; --panel: #1b2229; --ink: #e8edf1; --muted: #9aa7b3; --line: #33404b; --soft: #26303a;
+      --accent: #5fc4c0; --on-accent: #0c1418; --done: #17302f; --warn: #f2b866; --danger: #f28b82; --mark: #3a3214;
+      --decision: #5fc4c0; --action: #f0a055; --question: #b6a2f2; --ticket: #e8edf1;
     }
   }
   * { box-sizing: border-box; }
   body { margin: 0; font: 15px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--ink); }
-  header { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: center; padding: .75rem 1.25rem;
-           background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 1; }
-  h1 { font-size: 1.1rem; margin: 0; }
-  h2 { font-size: .95rem; margin: 1.25rem 0 .5rem; display: flex; gap: .5rem; align-items: baseline; }
-  h2 small { color: var(--muted); font-weight: normal; }
-  .badge { font-size: .75rem; padding: .1rem .5rem; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
-  .badge.security { color: var(--danger); border-color: var(--danger); }
-  .status { display: flex; gap: 1rem; flex-wrap: wrap; color: var(--muted); font-size: .85rem; margin-left: auto; }
-  .dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: var(--ok); margin-right: .3rem; }
-  .dot.silent { background: var(--danger); }
-  .late { color: var(--warn); }
-  main { display: grid; grid-template-columns: minmax(18rem, 2fr) 3fr; gap: 1.25rem; padding: 1rem 1.25rem; align-items: start; }
-  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
-  #transcript { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: .75rem 1rem;
-                max-height: calc(100vh - 6.5rem); overflow-y: auto; position: sticky; top: 4.25rem; }
-  .turn { margin: 0 0 .6rem; }
-  .turn .who { color: var(--muted); font-size: .8rem; }
-  .turn.me .who { color: var(--accent); }
-  .turn:target, .turn.flash { background: var(--pending); }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: .7rem .9rem; margin-bottom: .6rem; }
-  .card.pending { background: var(--pending); }
-  .card .text { font-weight: 600; margin: 0 0 .35rem; }
-  .card blockquote { margin: .35rem 0; padding-left: .7rem; border-left: 3px solid var(--line); color: var(--muted); font-size: .88rem; }
-  .card .meta { color: var(--muted); font-size: .8rem; display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
-  .row { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .5rem; align-items: center; }
-  input[type=text], textarea { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line);
-                               border-radius: 6px; padding: .35rem .5rem; flex: 1 1 14rem; min-width: 0; }
-  textarea { width: 100%; min-height: 14rem; font-family: ui-monospace, monospace; font-size: .85rem; }
-  textarea.proposal { min-height: 0; font: inherit; font-weight: 600; resize: vertical; }
-  button { font: inherit; padding: .35rem .8rem; border-radius: 6px; border: 1px solid var(--line); background: var(--panel);
-           color: var(--ink); cursor: pointer; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: var(--panel); }
+  main { padding: 20px 24px 48px; display: flex; flex-direction: column; gap: 16px; }
+  h1 { font-size: 1.4rem; margin: 0; }
+  h2 { font-size: 1rem; margin: 0; }
+  h3 { font-size: .9rem; margin: 0; }
+  p { margin: 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .col { display: flex; flex-direction: column; gap: 10px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; }
+  .pill { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 3px 11px; font-size: .82rem; white-space: nowrap; }
+  .pill.strong { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .muted { color: var(--muted); } .small { font-size: .82rem; } .right { margin-left: auto; }
+  .alert { background: var(--panel); border: 2px solid var(--danger); color: var(--danger); border-radius: 10px; padding: 10px 16px; font-weight: 600; }
+  .heard { background: var(--mark); border-radius: 10px; padding: 10px 16px; }
+  button { font: inherit; min-height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  button.link { min-height: 0; border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; }
+  button.quiet { min-height: 30px; padding: 0 10px; font-size: .82rem; }
   button:disabled { opacity: .5; cursor: default; }
-  button.link { border: 0; background: none; color: var(--accent); padding: 0; text-decoration: underline; }
-  .note { color: var(--muted); font-size: .85rem; }
-  .error { color: var(--danger); font-size: .85rem; }
-  .ok { color: var(--ok); }
-  .empty { color: var(--muted); font-size: .88rem; }
-  details { margin-top: 1rem; color: var(--muted); }
+  button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  input[type=text], textarea, select { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; min-width: 0; }
+  input[type=text] { flex: 1 1 12rem; }
+  textarea { width: 100%; resize: vertical; }
+  textarea.draft { min-height: 13rem; font: .85rem ui-monospace, monospace; }
+  textarea.proposal { font-weight: 600; }
+  #chapters { display: flex; gap: 4px; overflow-x: auto; }
+  #chapters button { flex-basis: 0; min-width: 120px; min-height: 62px; text-align: left; padding: 8px 10px; background: var(--bg); display: flex; flex-direction: column; gap: 1px; }
+  #chapters button[aria-pressed=true] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+  #chapters button[aria-pressed=true] .muted { color: var(--soft); }
+  #track { position: relative; height: 34px; }
+  #track .rail { position: absolute; left: 0; right: 0; top: 13px; height: 8px; background: var(--soft); border-radius: 4px; }
+  #track .played { position: absolute; left: 0; top: 13px; height: 8px; background: var(--accent); opacity: .45; border-radius: 4px; }
+  #track .head { position: absolute; top: 4px; width: 2px; height: 26px; background: var(--ink); }
+  .mark { position: absolute; top: 9px; width: 16px; height: 16px; margin-left: -8px; min-height: 0; padding: 0; border: 0; background: var(--ticket); transform: rotate(45deg); border-radius: 0; }
+  .mark.decision { background: var(--decision); transform: none; }
+  .mark.action { background: var(--action); transform: none; border-radius: 50%; }
+  .mark.question { background: var(--panel); border: 4px solid var(--question); transform: none; border-radius: 50%; }
+  .mark.gone { opacity: .3; }
+  #layout { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+  #now { flex: 1 1 340px; min-width: 0; }
+  #work { flex: 2 1 520px; min-width: 0; }
+  .turn { padding: 4px 8px; border-radius: 6px; }
+  .turn .who { font-size: .78rem; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+  .turn.me .who span:first-child { color: var(--accent); }
+  .turn.flash { background: var(--mark); }
+  .turn:last-of-type .said { font-size: 1.08rem; font-weight: 500; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+  .card.pending { border: 2px solid var(--ink); }
+  .card.done { background: var(--done); }
+  .card.selected { outline: 3px solid var(--accent); outline-offset: 1px; }
+  .chip { border-radius: 4px; padding: 1px 9px; font-size: .8rem; font-weight: 600; color: #fff; background: var(--ticket); }
+  .chip.decision { background: var(--decision); } .chip.action { background: var(--action); color: #16202a; }
+  .chip.question { background: none; color: var(--question); border: 2px solid var(--question); padding: 0 7px; }
+  @media (prefers-color-scheme: dark) { .chip { color: #0c1418; } }
+  .num { font-weight: 700; }
+  .text { font-size: 1.05rem; font-weight: 600; line-height: 1.3; }
+  .passage { background: var(--bg); border-radius: 6px; padding: 6px 10px; font-size: .9rem; display: flex; gap: 8px; align-items: baseline; }
+  .passage span { flex: 1; min-width: 0; }
+  .error { color: var(--danger); font-size: .88rem; }
+  .ok { color: var(--accent); font-weight: 600; }
+  details summary { cursor: pointer; color: var(--muted); font-size: .88rem; }
+  img.capture { max-width: 100%; border: 1px solid var(--line); border-radius: 6px; }
   a { color: var(--accent); }
 </style>
 </head>
 <body>
-<header>
-  <h1 id="title">Réunion</h1>
-  <span class="badge" id="mode"></span>
-  <span class="badge" id="pending-count" aria-live="polite"></span>
-  <div class="status" id="status"></div>
-</header>
 <main>
-  <section id="transcript" aria-label="Transcript" tabindex="0"></section>
-  <section aria-label="Ce qui a été relevé">
-    <div id="lists"></div>
-    <details id="discarded"><summary>Entrées écartées</summary><div></div></details>
+  <header class="row">
+    <h1 id="title">Réunion</h1>
+    <span class="pill strong" id="mode"></span>
+    <span class="pill" id="position"></span>
+    <span class="row small" id="audio"></span>
+    <span class="small right" id="analysis"></span>
+    <span class="pill" id="pending-count" aria-live="polite"></span>
+  </header>
+  <div id="alerts" class="col" aria-live="assertive"></div>
+  <div id="voice" aria-live="polite"></div>
+  <p class="panel small" id="intro" hidden>Ceci est le <strong>rejeu</strong> d'une réunion passée : son transcript est relu en accéléré, comme si elle se déroulait maintenant. Vous pouvez valider, corriger et préparer des brouillons ; aucune issue n'est créée et le compte rendu de la réunion n'est pas modifié.</p>
+
+  <section class="panel col" aria-label="Fil de la réunion">
+    <div class="row">
+      <h2>Fil de la réunion</h2>
+      <span class="small muted">Un chapitre par sujet, un repère par chose relevée.</span>
+      <span class="row small right" id="legend"></span>
+    </div>
+    <div id="chapters"></div>
+    <div id="track"></div>
+    <div class="row" id="replay" hidden>
+      <button id="previous">Entrée précédente</button>
+      <button id="next">Entrée suivante</button>
+      <button id="pause">Pause</button>
+      <label class="small" for="speed">Vitesse</label>
+      <select id="speed"><option value="1">×1</option><option value="10">×10</option><option value="30">×30</option><option value="60">×60</option><option value="300">×300</option></select>
+    </div>
   </section>
+
+  <div id="layout">
+    <section id="now" class="panel col" aria-label="En ce moment">
+      <div class="row"><h2>En ce moment</h2><button class="quiet right" id="follow" hidden>Revenir au direct</button></div>
+      <div id="turns" class="col"></div>
+      <div class="row"><button id="more">Afficher 12 phrases de plus</button><button id="less" hidden>Réduire</button></div>
+      <form id="order" class="row">
+        <label class="small muted" for="order-text" id="order-label">Donner un ordre</label>
+        <input type="text" id="order-text" placeholder="valide le ticket 1">
+        <button>Envoyer</button>
+      </form>
+    </section>
+
+    <section id="work" class="col" aria-label="Chapitre">
+      <div class="panel col" id="chapter-head"></div>
+      <div class="panel col" id="suspended" hidden></div>
+      <div id="cards" class="col"></div>
+      <details id="gone"><summary>Écartées, fusionnées ou retirées dans ce chapitre</summary><div class="col small"></div></details>
+      <div class="panel col" id="references" hidden></div>
+    </section>
+  </div>
 </main>
 <script>
 const TOKEN = "__TOKEN__";
-const SECTIONS = [["decision", "Décisions"], ["action", "Actions"], ["question", "Questions ouvertes"], ["ticket", "Sujets de ticket"]];
-let turnCount = 0, repo = "", effects = true;
+const TYPES = { decision: "Décision", action: "Action", question: "Question", ticket: "Ticket" };
+const ui = { turns: [], shown: 4, chapter: null, entry: null, focusAt: null, state: null };
 
 function h(tag, attrs, ...children) {
   const node = document.createElement(tag);
@@ -87,21 +149,17 @@ function h(tag, attrs, ...children) {
     else if (value === true) node.setAttribute(key, "");
     else if (value !== false && value != null) node.setAttribute(key, value);
   }
-  for (const child of children.flat()) if (child != null && child !== false) node.append(child);
-  return node;
+  return fill(node, ...children);
 }
-
-// replaces a node's children, skipping what a condition left empty
 function fill(node, ...children) {
-  node.replaceChildren(...children.flat().filter(child => child != null && child !== false));
+  node.replaceChildren(...children.flat(3).filter(child => child != null && child !== false && child !== ""));
   return node;
 }
-
+const $ = id => document.getElementById(id);
 function stamp(seconds) {
-  const s = Math.floor(seconds), pad = n => String(n).padStart(2, "0");
+  const s = Math.max(0, Math.floor(seconds)), pad = n => String(n).padStart(2, "0");
   return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s % 3600 / 60))}:${pad(s % 60)}`;
 }
-
 async function api(path, body) {
   const options = { headers: { "X-Meeting-Token": TOKEN } };
   if (body) Object.assign(options, { method: "POST", body: JSON.stringify(body) });
@@ -110,81 +168,142 @@ async function api(path, body) {
   if (!response.ok) throw new Error(data.error || response.statusText);
   return data;
 }
+async function send(path, body, holder) {
+  try { const result = await api(path, body); await refresh(); return result; }
+  catch (error) { if (holder) holder.append(h("p", { class: "error" }, error.message)); }
+}
+const act = (id, body, card) => { card.querySelectorAll("button").forEach(b => b.disabled = true); return send(`/api/entries/${id}`, body, card); };
+const edit = (body, holder) => send("/api/edit", body, holder);
 
-async function act(id, body, card) {
-  card.querySelectorAll("button").forEach(button => button.disabled = true);
-  try { await api(`/api/entries/${id}`, body); }
-  catch (error) { card.append(h("p", { class: "error" }, error.message)); }
-  refresh();
+// ---- the meeting's thread: chapters, marks, playhead
+
+function duration(state) {
+  const last = ui.turns.length ? ui.turns[ui.turns.length - 1].end : 0;
+  return Math.max(state.info.duration || 0, state.info.position || 0, last, 1);
+}
+function currentChapter(state) { return state.chapters.length ? state.chapters[state.chapters.length - 1].id : null; }
+function shownChapter(state) { return state.chapters.find(c => c.id === ui.chapter) ? ui.chapter : currentChapter(state); }
+function alive(item) { return item.status !== "ecartee" && ["ouverte", "fermee"].includes(item.entry.state); }
+
+function renderThread(state) {
+  const total = duration(state), shown = shownChapter(state);
+  fill($("chapters"), state.chapters.map((chapter, index) => {
+    const end = chapter.end ?? total, entries = state.entries.filter(item => item.entry.chapter === chapter.id && alive(item));
+    const button = h("button", { "aria-pressed": String(chapter.id === shown), on: { click: () => { ui.chapter = chapter.id; ui.entry = null; render(state); } } },
+      h("span", { class: "small muted" }, stamp(chapter.start) + (chapter.end == null ? " · en cours" : "")),
+      h("strong", {}, chapter.title),
+      h("span", { class: "small muted" }, entries.length ? `${entries.length} relevé${entries.length > 1 ? "s" : ""}` : "rien relevé"));
+    button.style.flexGrow = Math.max(end - chapter.start, total / 20);
+    return button;
+  }));
+  const position = state.info.position ?? total;
+  fill($("track"),
+    h("div", { class: "rail" }),
+    Object.assign(h("div", { class: "played" }), { style: `width:${Math.min(100, position / total * 100)}%` }),
+    state.entries.map(item => {
+      const e = item.entry;
+      const mark = h("button", { class: `mark ${e.type}${alive(item) ? "" : " gone"}`, title: `${e.id.slice(1)} · ${TYPES[e.type]} · ${e.text}`,
+        "aria-label": `${TYPES[e.type]} ${e.id.slice(1)} à ${stamp(e.at)}`, on: { click: () => selectEntry(state, e.id) } });
+      mark.style.left = `${Math.min(100, e.at / total * 100)}%`;
+      return mark;
+    }),
+    Object.assign(h("div", { class: "head" }), { style: `left:${Math.min(100, position / total * 100)}%` }));
+}
+function selectEntry(state, id) {
+  const item = state.entries.find(i => i.entry.id === id);
+  if (!item) return;
+  ui.chapter = item.entry.chapter; ui.entry = id; ui.focusAt = item.entry.at;
+  render(state);
+  document.querySelector(`.card[data-id="${id}"]`)?.scrollIntoView({ block: "center" });
+}
+function step(direction) {
+  const list = ui.state.entries.filter(alive), index = list.findIndex(i => i.entry.id === ui.entry);
+  const next = list[index < 0 ? (direction > 0 ? 0 : list.length - 1) : index + direction];
+  if (next) selectEntry(ui.state, next.entry.id);
 }
 
-function showTurn(at) {
-  const turns = [...document.querySelectorAll(".turn")];
-  const target = turns.reverse().find(turn => Number(turn.dataset.start) <= at + 0.5);
-  if (!target) return;
-  target.scrollIntoView({ block: "center" });
-  target.classList.add("flash");
-  setTimeout(() => target.classList.remove("flash"), 2500);
+// ---- what is being said
+
+function renderTurns(state) {
+  let turns;
+  if (ui.focusAt != null) {
+    const index = Math.max(0, ui.turns.findLastIndex(t => t.start <= ui.focusAt + 0.5));
+    turns = ui.turns.slice(Math.max(0, index - 2), index + Math.max(2, ui.shown - 2));
+  } else turns = ui.turns.slice(-ui.shown);
+  $("follow").hidden = ui.focusAt == null;
+  $("less").hidden = ui.shown <= 4;
+  const container = $("turns"), signature = JSON.stringify([turns.map(t => [t.index, t.text]), ui.focusAt, ui.entry]);
+  if (container.dataset.signature === signature) return;
+  container.dataset.signature = signature;
+  fill(container, turns.length ? turns.map(turn => turnNode(turn)) : h("p", { class: "muted" }, "Rien n'a encore été dit."));
 }
-
-function controls(item, card) {
-  const id = item.entry.id;
-  if (item.busy || item.status === "redaction") return [h("p", { class: "note" }, "Rédaction du brouillon en cours…")];
-  if (item.waiting === "decision") {
-    const text = card.querySelector(".proposal");
-    return [h("div", { class: "row" },
-      h("button", { class: "primary", on: { click: () => act(id, { action: "valider", text: text.value }, card) } }, "Valider"),
-      h("button", { on: { click: () => act(id, { action: "ecarter" }, card) } }, "Écarter"))];
-  }
-  if (item.status === "issue_creee") return [h("p", { class: "ok" }, "Issue créée : ", h("a", { href: item.issue.url, target: "_blank", rel: "noopener" }, item.issue.url))];
-  if (item.waiting !== "demande") return [];
-  if (!item.draft) return [h("div", { class: "row" }, h("button", { on: { click: () => act(id, { action: "preparer" }, card) } }, "Préparer une issue"))];
-
-  const draft = h("textarea", { "aria-label": "Brouillon de l'issue" });
-  draft.value = item.draft;
-  const instruction = h("input", { type: "text", placeholder: "Consigne : plus court, ajoute le chiffre…", "aria-label": "Consigne de reprise" });
-  const target = h("input", { type: "text", value: repo, placeholder: "propriétaire/dépôt", "aria-label": "Dépôt GitHub" });
-  const create = h("button", { disabled: !effects, on: { click: () => {
-    if (confirm(`Créer l'issue sur ${target.value} ?`)) act(id, { action: "creer", repo: target.value }, card);
-  } } }, "Créer l'issue");
-  return [
-    draft,
-    h("div", { class: "row" }, h("button", { on: { click: () => act(id, { action: "editer", draft: draft.value }, card) } }, "Enregistrer le brouillon")),
-    h("div", { class: "row" }, instruction, h("button", { on: { click: () => act(id, { action: "reprendre", instruction: instruction.value }, card) } }, "Faire reprendre")),
-    h("div", { class: "row" }, target, create),
-    !effects && h("p", { class: "note" }, "Rejeu : la création d'issue est désactivée."),
-    item.issue && item.issue.refused && h("p", { class: "error" }, item.issue.refused),
-  ];
-}
-
-function card(item) {
-  const e = item.entry, pending = item.waiting === "decision";
-  const node = h("article", { class: "card" + (pending ? " pending" : ""), "data-id": e.id });
-  fill(node,
-    pending ? proposal(item) : h("p", { class: "text" }, item.status !== "ecartee" ? "✓ " : "", item.text),
-    h("blockquote", {}, `${e.speaker} : ${e.passage}`),
-    h("div", { class: "meta" },
-      h("button", { class: "link", on: { click: () => showTurn(e.at) } }, stamp(e.at)),
-      `confiance ${Math.round(e.confidence * 100)} %`,
-      e.security && h("span", { class: "badge security" }, "sécurité")),
-    h("div", { class: "controls" }),
-    item.error && h("p", { class: "error" }, item.error));
-  fill(node.querySelector(".controls"), controls(item, node));
+function turnNode(turn) {
+  const focused = ui.focusAt != null && Math.abs(turn.start - ui.focusAt) < 0.5;
+  const said = h("p", { class: "said" }, turn.text);
+  const node = h("div", { class: `turn${turn.speaker === "moi" ? " me" : ""}${focused ? " flash" : ""}` },
+    h("div", { class: "who" }, h("span", {}, `${stamp(turn.start)} · ${turn.speaker}${turn.edited ? " · corrigé" : ""}`),
+      h("button", { class: "link small", on: { click: () => correct(turn, node, said) } }, "Corriger"),
+      ui.entry && h("button", { class: "link small", on: { click: () => edit({ kind: "rattacher", entry: ui.entry, index: turn.index }, node) } }, `Rattacher à l'entrée ${ui.entry.slice(1)}`)),
+    said);
   return node;
 }
-
-function proposal(item) {
-  const text = h("textarea", { class: "proposal", rows: "2", "aria-label": "Texte de l'entrée, modifiable avant validation" });
-  text.value = item.text;
-  return text;
+function correct(turn, node, said) {
+  const box = h("textarea", { rows: "3", "aria-label": "Phrase corrigée" });
+  box.value = turn.text;
+  const save = async () => {
+    const result = await send("/api/edit", { kind: "corriger_tour", index: turn.index, text: box.value }, node);
+    turn.text = box.value; turn.edited = true; $("turns").dataset.signature = ""; renderTurns(ui.state);
+    if (result && result.suggestion) $("turns").prepend(h("div", { class: "heard row small" }, `Ajouter au glossaire : ${result.suggestion}`,
+      h("button", { class: "quiet", on: { click: event => { api("/api/glossary", { line: result.suggestion }); event.target.closest(".heard").remove(); } } }, "Ajouter"),
+      h("button", { class: "quiet", on: { click: event => event.target.closest(".heard").remove() } }, "Non")));
+  };
+  said.replaceWith(h("div", { class: "col" }, box, h("div", { class: "row" }, h("button", { class: "primary quiet", on: { click: save } }, "Enregistrer"))));
+  box.focus();
 }
 
+// ---- the chapter and its entries
+
+function renderChapter(state) {
+  const id = shownChapter(state), chapter = state.chapters.find(c => c.id === id), head = $("chapter-head");
+  const signature = JSON.stringify([chapter, state.chapters.length, state.summary]);
+  if (head.dataset.signature !== signature) {
+    head.dataset.signature = signature;
+    if (!chapter) fill(head, h("p", { class: "muted" }, "L'analyse n'a pas encore traité de morceau : les chapitres apparaîtront ici."));
+    else {
+      const title = h("input", { type: "text", value: chapter.title, "aria-label": "Titre du chapitre" });
+      const first = state.chapters[0].id === chapter.id;
+      fill(head,
+        h("span", { class: "small muted" }, `Chapitre · ${stamp(chapter.start)} → ${chapter.end == null ? "en cours" : stamp(chapter.end)}`),
+        h("div", { class: "row" }, title,
+          h("button", { class: "quiet", on: { click: () => edit({ kind: "renommer_chapitre", chapter: chapter.id, title: title.value }, head) } }, "Renommer"),
+          !first && h("button", { class: "quiet", on: { click: () => edit({ kind: "fusionner_chapitre", chapter: chapter.id }, head) } }, "Fusionner avec le précédent"),
+          h("button", { class: "quiet", on: { click: () => edit({ kind: "couper_chapitre", at: ui.focusAt ?? state.info.position ?? duration(state), title: "" }, head) } },
+            ui.focusAt != null ? `Nouveau sujet à ${stamp(ui.focusAt)}` : "Nouveau sujet maintenant")),
+        chapter.end == null && state.summary && h("p", { class: "small muted" }, state.summary));
+    }
+  }
+  const inside = state.entries.filter(item => item.entry.chapter === id);
+  const open = state.entries.filter(item => alive(item) && item.entry.type === "question" && item.entry.state === "ouverte");
+  $("suspended").hidden = !open.length;
+  fill($("suspended"), h("h3", {}, `Questions en suspens (${open.length})`),
+    open.map(item => h("p", {}, h("button", { class: "link", on: { click: () => selectEntry(state, item.entry.id) } }, `${item.entry.id.slice(1)}.`), ` ${item.entry.text}`)));
+  sync($("cards"), inside.filter(alive));
+  const gone = inside.filter(item => !alive(item));
+  $("gone").hidden = !gone.length;
+  fill($("gone").querySelector("div"), gone.map(item => h("p", {},
+    `${item.entry.id.slice(1)}. ${item.entry.text} — ${item.status === "ecartee" ? "écartée" : item.entry.state === "fusionnee" ? `fusionnée avec ${item.entry.into.slice(1)}` : `retirée (${item.entry.changed || "sans raison donnée"})`}`)));
+  $("references").hidden = !state.references.length;
+  fill($("references"), h("h3", {}, "Références citées"),
+    state.references.map(r => h("p", {}, h("a", { href: r.url, target: "_blank", rel: "noopener" }, `#${r.number}`), ` ${r.title} — ${r.state}`)));
+}
 function sync(container, items) {
   const wanted = new Set(items.map(item => item.entry.id));
   for (const node of [...container.querySelectorAll(".card")]) if (!wanted.has(node.dataset.id)) node.remove();
+  container.querySelector(".empty")?.remove();
+  if (!items.length) container.append(h("p", { class: "muted empty" }, "Rien de relevé dans ce chapitre pour l'instant."));
   let previous = null;
   for (const item of items) {
-    const signature = JSON.stringify(item);
+    const signature = JSON.stringify([item, ui.state.repo, ui.state.effects]);
     let node = container.querySelector(`.card[data-id="${item.entry.id}"]`);
     // a card is rebuilt only when the server's view of it changed, so typing in it is never lost
     if (!node || node.dataset.signature !== signature) {
@@ -193,62 +312,119 @@ function sync(container, items) {
       node ? node.replaceWith(fresh) : (previous ? previous.after(fresh) : container.prepend(fresh));
       node = fresh;
     }
+    node.classList.toggle("selected", item.entry.id === ui.entry);
     previous = node;
   }
 }
+function card(item) {
+  const e = item.entry, id = e.id, pending = item.waiting === "decision";
+  const node = h("article", { class: `card${pending ? " pending" : item.status !== "en_attente" ? " done" : ""}`, "data-id": id });
+  const proposal = pending && Object.assign(h("textarea", { class: "proposal", rows: "2", "aria-label": "Texte de l'entrée, modifiable avant validation" }), { value: e.text });
+  const security = h("input", { type: "checkbox", id: `sec-${id}`, on: { change: event => { if (!pending) edit({ kind: "securite", entry: id, value: event.target.checked }, node); } } });
+  security.checked = e.security;
+  const note = h("input", { type: "text", placeholder: "Ajouter une note", "aria-label": "Note à ajouter" });
+  return fill(node,
+    h("div", { class: "row" },
+      h("button", { class: "link num", title: "Sélectionner cette entrée", on: { click: () => selectEntry(ui.state, id) } }, `${id.slice(1)}`),
+      h("span", { class: `chip ${e.type}` }, TYPES[e.type]),
+      h("span", { class: "small muted" }, `${stamp(e.at)} · confiance ${Math.round(e.confidence * 100)} %`),
+      e.state === "fermee" && h("span", { class: "pill" }, "Fermée"),
+      item.status === "validee" && h("span", { class: "ok small" }, "Validée"),
+      !pending && item.status === "en_attente" && h("span", { class: "small muted" }, "à relire"),
+      h("span", { class: "row small right" }, security, h("label", { for: `sec-${id}` }, "sécurité"))),
+    pending ? proposal : h("p", { class: "text" }, e.text),
+    e.answer && h("p", {}, h("strong", {}, "Réponse : "), e.answer),
+    e.changed && e.state === "ouverte" && h("p", { class: "small muted" }, `Précisée par l'analyse : ${e.changed}`),
+    e.proposal && h("div", { class: "heard col" }, h("span", { class: "small" }, `L'analyse propose une mise à jour (${e.proposal.why}) :`), h("strong", {}, e.proposal.text),
+      h("div", { class: "row" }, h("button", { class: "quiet primary", on: { click: () => edit({ kind: "proposition", entry: id, accept: true }, node) } }, "Accepter"),
+        h("button", { class: "quiet", on: { click: () => edit({ kind: "proposition", entry: id, accept: false }, node) } }, "Garder mon texte"))),
+    e.passages.map((p, index) => h("div", { class: "passage" },
+      h("button", { class: "link small", on: { click: () => { ui.focusAt = p.at; render(ui.state); } } }, stamp(p.at)),
+      h("span", {}, `${p.speaker} · ${p.text}`, p.found ? "" : h("em", { class: "muted" }, " (citation approximative)")),
+      h("button", { class: "link small", "aria-label": "Détacher ce passage", on: { click: () => edit({ kind: "detacher", entry: id, passage: index }, node) } }, "Détacher"))),
+    e.attachments.map(a => a.kind === "capture" ? h("img", { class: "capture", alt: "Capture d'écran jointe", src: `/files/captures/${a.value}?token=${TOKEN}` })
+      : a.kind === "lien" ? h("p", { class: "small" }, "Lien : ", h("a", { href: a.value, target: "_blank", rel: "noopener" }, a.value)) : h("p", { class: "small" }, `Note : ${a.value}`)),
+    h("div", { class: "row" }, note,
+      h("button", { class: "quiet", on: { click: () => edit({ kind: "note", entry: id, value: note.value }, node) } }, "Noter"),
+      h("button", { class: "quiet", on: { click: () => edit({ kind: "lien", entry: id }, node) } }, "Lien copié"),
+      h("button", { class: "quiet", on: { click: () => edit({ kind: "capture", entry: id }, node) } }, "Capture d'écran")),
+    e.versions.length > 1 && h("details", {}, h("summary", {}, `Historique (${e.versions.length} versions)`),
+      e.versions.map(v => h("p", { class: "small" }, `${stamp(v.at)} · ${v.by} · ${v.why} : ${v.text}`))),
+    controls(item, node, proposal, security),
+    item.error && h("p", { class: "error" }, item.error));
+}
+function controls(item, node, proposal, security) {
+  const id = item.entry.id;
+  if (item.busy || item.status === "redaction") return h("p", { class: "muted" }, "Rédaction du brouillon en cours…");
+  if (item.waiting === "decision") return h("div", { class: "row" },
+    h("button", { class: "primary", on: { click: () => act(id, { action: "valider", text: proposal.value, security: security.checked }, node) } }, "Valider"),
+    h("button", { on: { click: () => act(id, { action: "ecarter" }, node) } }, "Écarter"));
+  if (item.status === "issue_creee") return h("p", { class: "ok" }, "Issue créée : ", h("a", { href: item.issue.url, target: "_blank", rel: "noopener" }, item.issue.url));
+  if (item.waiting !== "demande") return null;
+  if (!item.draft) return h("div", { class: "row" }, h("button", { on: { click: () => act(id, { action: "preparer" }, node) } }, "Préparer une issue"));
+  const draft = Object.assign(h("textarea", { class: "draft", "aria-label": "Brouillon de l'issue" }), { value: item.draft });
+  const instruction = h("input", { type: "text", placeholder: "Consigne : plus court, ajoute l'échéance…", "aria-label": "Consigne de reprise" });
+  const repo = h("input", { type: "text", value: ui.state.repo, placeholder: "propriétaire/dépôt", "aria-label": "Dépôt GitHub" });
+  const issue = item.issue || {};
+  const create = force => { if (confirm(`Créer l'issue sur ${repo.value} avec le texte affiché ?`)) act(id, { action: "creer", repo: repo.value, draft: draft.value, force }, node); };
+  return [
+    draft,
+    !item.draft_edited && h("p", { class: "small muted" }, "Ce brouillon suit son entrée : il est repris quand elle s'enrichit, jusqu'à ce que vous l'enregistriez."),
+    h("div", { class: "row" }, h("button", { on: { click: () => act(id, { action: "editer", draft: draft.value }, node) } }, "Enregistrer le brouillon"),
+      instruction, h("button", { on: { click: () => act(id, { action: "reprendre", instruction: instruction.value }, node) } }, "Faire reprendre")),
+    h("div", { class: "row" }, repo, h("button", { disabled: !ui.state.effects, on: { click: () => create(false) } }, "Créer l'issue"),
+      issue.uncertain && h("button", { on: { click: () => create(true) } }, "J'ai vérifié, recommencer")),
+    !ui.state.effects && h("p", { class: "small muted" }, "Rejeu : la création d'issue est désactivée."),
+    (issue.refused || issue.uncertain) && h("p", { class: "error" }, issue.refused || issue.uncertain),
+  ];
+}
 
+// ---- the header, and the page
+
+function renderHeader(state) {
+  const info = state.info, live = state.mode === "direct";
+  document.title = $("title").textContent = state.title;
+  $("mode").textContent = live ? (info.finished ? "Réunion terminée" : "Direct") : (info.finished ? "Rejeu terminé" : "Rejeu");
+  $("intro").hidden = live;
+  $("position").textContent = info.duration ? `${stamp(info.position || 0)} sur ${stamp(info.duration)}` : stamp(info.position || duration(state));
+  fill($("audio"), Object.entries(info.audio || {}).map(([name, level]) => h("span", { class: "pill" }, `${name} : ${level.silent ? "aucun son" : Math.round(level.db) + " dB"}`)));
+  const analysis = $("analysis");
+  analysis.className = "small right" + (info.error ? " error" : "");
+  analysis.textContent = info.error ? info.error
+    : state.behind > 90 ? `Analyse en retard de ${Math.round(state.behind)} s`
+    : state.behind > 0 ? "Analyse en cours…"
+    : state.chapters.length ? "Analyse à jour" : "En attente du premier morceau à analyser";
+  fill($("alerts"), (info.alerts || []).map(text => h("p", { class: "alert" }, text)));
+  const voice = info.voice;
+  fill($("voice"), voice && h("p", { class: "heard" }, h("strong", {}, "Ordre entendu : "), `« ${voice.heard} » — `, h("strong", {}, voice.done)));
+  $("order-label").textContent = `Donner un ordre (à la voix : « ${state.wake_word}, … »)`;
+  const pending = state.entries.filter(item => item.waiting === "decision" && alive(item)).length;
+  $("pending-count").textContent = pending ? `${pending} à relire` : "Tout est relu";
+  $("replay").hidden = live;
+  $("pause").textContent = info.paused ? "Reprendre" : "Pause";
+  if (document.activeElement !== $("speed") && info.speed) $("speed").value = String(info.speed);
+  if (!$("legend").children.length) fill($("legend"), Object.entries(TYPES).map(([type, label]) => h("span", { class: `chip ${type}` }, label)));
+}
 function render(state) {
-  repo = state.repo; effects = state.effects;
-  document.title = document.getElementById("title").textContent = state.title;
-  document.getElementById("mode").textContent = state.mode === "direct" ? "Direct" : "Rejeu";
-
-  const status = document.getElementById("status");
-  const info = state.info || {};
-  fill(status,
-    ...Object.entries(info.audio || {}).map(([name, level]) =>
-      h("span", {}, h("span", { class: "dot" + (level.silent ? " silent" : "") }), `${name} : ${level.silent ? "silence" : Math.round(level.db) + " dB"}`)),
-    info.lag > 30 ? h("span", { class: "late" }, `Analyse en retard de ${Math.round(info.lag)} s`) : h("span", {}, "Analyse à jour"),
-    info.finished && h("span", {}, state.mode === "direct" ? "Réunion terminée" : "Rejeu terminé"));
-
-  const transcript = document.getElementById("transcript");
-  const atBottom = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 60;
-  for (const turn of state.turns) {
-    transcript.append(h("p", { class: "turn" + (turn.speaker === "moi" ? " me" : ""), "data-start": turn.start },
-      h("span", { class: "who" }, `${stamp(turn.start)} · ${turn.speaker}`), h("br"), turn.text));
-  }
-  turnCount += state.turns.length;
-  if (atBottom && state.turns.length) transcript.scrollTop = transcript.scrollHeight;
-
-  const lists = document.getElementById("lists");
-  if (!lists.children.length) {
-    for (const [type, label] of SECTIONS) lists.append(h("h2", { id: `h-${type}` }, label, h("small")), h("div", { id: `l-${type}` }));
-    lists.append(h("h2", {}, "Références"), h("div", { id: "l-references" }));
-  }
-  const kept = state.entries.filter(item => item.status !== "ecartee");
-  for (const [type] of SECTIONS) {
-    const items = kept.filter(item => item.entry.type === type);
-    const container = document.getElementById(`l-${type}`);
-    sync(container, items);
-    container.querySelector(".empty")?.remove();
-    if (!items.length) container.append(h("p", { class: "empty" }, "Rien pour l'instant."));
-    document.querySelector(`#h-${type} small`).textContent = items.length ? `${items.length}` : "";
-  }
-  fill(document.getElementById("l-references"), (state.references.length
-    ? state.references.map(r => h("p", { class: "card" }, h("a", { href: r.url, target: "_blank", rel: "noopener" }, `#${r.number}`), ` ${r.title} — ${r.state}`))
-    : [h("p", { class: "empty" }, "Aucune.")]));
-
-  const discarded = state.entries.filter(item => item.status === "ecartee");
-  document.getElementById("discarded").hidden = !discarded.length;
-  fill(document.querySelector("#discarded div"), discarded.map(item => h("p", {}, `${stamp(item.entry.at)} — ${item.text}`)));
-
-  const pending = state.entries.filter(item => item.waiting === "decision").length;
-  document.getElementById("pending-count").textContent = pending ? `${pending} à relire` : "Tout est relu";
+  ui.state = state;
+  renderHeader(state); renderThread(state); renderTurns(state); renderChapter(state);
 }
-
 async function refresh() {
-  try { render(await api(`/api/state?from=${turnCount}`)); }
-  catch (error) { document.getElementById("status").textContent = `Tableau de bord déconnecté : ${error.message}`; }
+  try {
+    const state = await api(`/api/state?from=${ui.turns.length}`);
+    if (state.turn_count < ui.turns.length) ui.turns = [];
+    ui.turns.push(...state.turns);
+    render(state);
+  } catch (error) { $("analysis").textContent = `Tableau de bord déconnecté : ${error.message}`; $("analysis").className = "small right error"; }
 }
+$("more").addEventListener("click", () => { ui.shown += 12; renderTurns(ui.state); });
+$("less").addEventListener("click", () => { ui.shown = 4; renderTurns(ui.state); });
+$("follow").addEventListener("click", () => { ui.focusAt = null; ui.chapter = null; ui.entry = null; render(ui.state); });
+$("previous").addEventListener("click", () => step(-1));
+$("next").addEventListener("click", () => step(1));
+$("pause").addEventListener("click", () => send("/api/replay", { paused: !ui.state.info.paused }));
+$("speed").addEventListener("change", event => send("/api/replay", { speed: Number(event.target.value) }));
+$("order").addEventListener("submit", event => { event.preventDefault(); const box = $("order-text"); if (box.value.trim()) send("/api/order", { text: box.value }, $("order")); box.value = ""; });
 refresh();
 setInterval(refresh, 1500);
 </script>

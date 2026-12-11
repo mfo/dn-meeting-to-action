@@ -10,6 +10,7 @@ from pathlib import Path
 
 from .. import capture, config, live
 from . import actions, events, graphs, settings
+from .replay import Feeder
 from .run import Run
 from .server import Dashboard
 
@@ -17,14 +18,20 @@ STATE = config.HOME / ".assistant.json"
 RUN_DIR = "assistant"
 SILENT_DB = -80.0
 MAX_WAIT_SECONDS = 60  # a chunk is analysed after this long even if it is still small
-LABELS = {"decision": "Décisions", "action": "Actions", "question": "Questions ouvertes", "ticket": "Sujets de ticket"}
+TURN_IDLE_SECONDS = 3  # a turn nobody adds to for this long is over
+CHECK_SECONDS = 30
+LABELS = {"decision": "Décision", "action": "Action", "question": "Question", "ticket": "Sujet de ticket"}
 
 
-def wire(run, drafts_parent):
-    """Give a run its actions. Drafts go under drafts_parent/propositions."""
-    run.drafts_dir = drafts_parent / "propositions"
-    run.deps.lookup, run.deps.publish, run.deps.is_private = actions.lookup, actions.publish, actions.is_private
-    run.deps.draft = actions.drafter(drafts_parent, lambda: run.snapshot()["turns"], run.deps.glossary)
+def wire(run, parent):
+    """Give a run its actions. Drafts go under parent/propositions, screenshots under parent/captures."""
+    run.drafts_dir = parent / "propositions"
+    deps = run.deps
+    deps.lookup, deps.publish, deps.is_private = actions.lookup, actions.publish, actions.is_private
+    deps.clipboard, deps.capture = actions.clipboard, actions.screen_capture(parent / "captures")
+    deps.draft = actions.drafter(run, run.drafts_dir)
+    run.captures_dir = parent / "captures"
+    run.redraft_in_background = True
     return run
 
 
@@ -37,7 +44,7 @@ def stop_previous():
     """One dashboard at a time: the previous meeting's assistant gives up its port."""
     if STATE.exists():
         pid = json.loads(STATE.read_text())["pid"]
-        if pid != os.getpid() and capture.alive(pid):
+        if pid != os.getpid() and capture.alive(pid, "meeting"):
             os.kill(pid, signal.SIGTERM)
             time.sleep(1)
         STATE.unlink(missing_ok=True)
@@ -51,20 +58,29 @@ def serve(run, title, mode):
     return url
 
 
-def analyse_forever(run, chunks, started_at):
-    """Feed the graph from the queue. When several chunks wait, they are merged: the analysis catches up."""
+def work_forever(run, items):
+    """Feed the graph from the queue, in order. Chunks waiting together are merged: the analysis catches up."""
+    carried = []  # chunks whose analysis failed: tried again with the next one rather than lost
     while True:
-        waiting = [chunks.get()]
-        while not chunks.empty():
-            waiting.append(chunks.get())
-        chunk = events.merge(waiting)
+        batch = [items.get()]
+        while batch[0][0] == "chunk" and not items.empty() and items.queue[0][0] == "chunk":
+            batch.append(items.get())
+        run.info["working_since"] = batch[0][-1]
         try:
-            run.feed(chunk)
-            run.info["lag"] = (datetime.now() - started_at).total_seconds() - chunk["turns"][-1]["end"]
-        except Exception as error:  # a failed chunk must not stop the meeting: say so and go on
-            run.info["error"] = str(error)
-        for _ in waiting:
-            chunks.task_done()
+            if batch[0][0] == "order":
+                run.command(batch[0][1], batch[0][2])
+            else:
+                run.feed(events.merge(carried + [item[1] for item in batch]))
+                carried = []
+            run.info.pop("error", None)
+        except Exception as error:  # a failed call must not stop the meeting: say so in the dashboard and go on
+            run.info["error"] = f"L'analyse a échoué : {error}"
+            if batch[0][0] == "chunk":
+                carried += [item[1] for item in batch]
+        if items.empty():
+            run.info["working_since"] = None
+        for _ in batch:
+            items.task_done()
 
 
 def follow_capture(state):
@@ -72,44 +88,48 @@ def follow_capture(state):
     meeting_dir, started_at = Path(state["dir"]), datetime.fromisoformat(state["started_at"])
     run = open_run(meeting_dir)
     serve(run, state["name"], "direct")
-    chunks = queue.Queue()
-    threading.Thread(target=analyse_forever, args=(run, chunks, started_at), daemon=True).start()
+    items = queue.Queue()
+    threading.Thread(target=work_forever, args=(run, items), daemon=True).start()
 
-    chunker = events.Chunker(run.deps.setting)
-    done, already_heard = run.turns_done, len(run.snapshot()["turns"])
-    seen, last_chunk = 0, time.monotonic()
-
-    def put(chunk):
-        nonlocal last_chunk
-        last_chunk = time.monotonic()
-        if chunk and chunk["through"] > done:  # after a restart the capture is read again from its start
-            chunks.put(chunk)
+    feeder = Feeder(run, lambda chunk: items.put(("chunk", chunk, time.time())), lambda order, at: items.put(("order", order, at, time.time())))
+    merger = events.TurnMerger()
+    clock = {"turn": time.monotonic(), "chunk": time.monotonic(), "check": 0.0}
 
     def heard(line):
-        nonlocal seen
-        turn = events.Turn(line.start, line.end, line.speaker, line.text)
-        if seen >= already_heard:
-            run.heard(vars(turn))
-        seen += 1
-        for chunk in chunker.add(turn):
-            put(chunk)
+        clock["turn"] = time.monotonic()
+        closed = merger.add(events.Turn(line.start, line.end, line.speaker, line.text))
+        if closed:
+            feeder.turn(closed)
 
     def tick(tracks):
+        now = time.monotonic()
+        run.info["position"] = (datetime.now() - started_at).total_seconds()
         run.info["audio"] = {
             track.speaker: {"db": float(track.level), "silent": bool(track.level < SILENT_DB)}
             for track in tracks if track.level is not None
         }  # fmt: skip
-        if chunker.pending and time.monotonic() - last_chunk > MAX_WAIT_SECONDS:
-            put(chunker.flush())
+        if merger.current and now - clock["turn"] > TURN_IDLE_SECONDS:
+            feeder.turn(merger.flush())
+        if feeder.chunker.pending and now - clock["chunk"] > MAX_WAIT_SECONDS:
+            feeder.flush()
+        if not feeder.chunker.pending:
+            clock["chunk"] = now
+        if now - clock["check"] > CHECK_SECONDS:
+            clock["check"] = now
+            current = capture.current()
+            run.info["alerts"] = capture.problems(current) if current and current["dir"] == state["dir"] else []
 
     def running():
         now = capture.current()
         return bool(now) and now["dir"] == state["dir"] and capture.alive(now["pid"])
 
     live.run(meeting_dir, state["name"], started_at, running, heard=heard, tick=tick)
-    put(chunker.flush())
-    chunks.join()
-    run.info["finished"] = True
+    last = merger.flush()
+    if last:
+        feeder.turn(last)
+    feeder.flush()
+    items.join()
+    run.info.update(finished=True, alerts=[])
     (run.directory / "finished").write_text("")
     return run
 
@@ -121,7 +141,7 @@ def wait_finished(meeting_dir, timeout=600):
     if not state or state["dir"] != str(meeting_dir):
         return False
     deadline = time.time() + timeout
-    while not marker.exists() and capture.alive(state["pid"]) and time.time() < deadline:
+    while not marker.exists() and capture.alive(state["pid"], "meeting") and time.time() < deadline:
         time.sleep(1)
     return marker.exists()
 
@@ -130,19 +150,27 @@ def write_entries(meeting_dir):
     """entrees.md for the notes agent: what the dashboard holds, by review status. None without a run."""
     if not (meeting_dir / RUN_DIR / "graph.sqlite").is_file():
         return None
-    run = open_run(meeting_dir)
-    entries = run.snapshot()["entries"]
+    run = Run(meeting_dir / RUN_DIR, settings.load(config.GRAPH_SETTING))
+    snapshot = run.snapshot()
     run.close()
+    titles = {chapter["id"]: chapter["title"] for chapter in snapshot["chapters"]}
+    kept = [item for item in snapshot["entries"] if item["entry"]["state"] in ("ouverte", "fermee")]
     groups = (
-        ("Validées", lambda e: e["status"] not in ("en_attente", "ecartee")),
-        ("Non relues", lambda e: e["status"] == "en_attente"),
-        ("Écartées", lambda e: e["status"] == "ecartee"),
+        ("Validées", lambda item: item["status"] not in ("en_attente", "ecartee")),
+        ("Non relues", lambda item: item["status"] == "en_attente"),
+        ("Écartées", lambda item: item["status"] == "ecartee"),
     )
-    lines = ["# Entrées relevées pendant la réunion"]
+
+    def line(item):
+        entry = item["entry"]
+        answer = f" Réponse donnée en réunion : {entry['answer']}" if entry.get("answer") else ""
+        notes = "".join(f" Note : {a['value']}." for a in entry["attachments"] if a["kind"] in ("note", "lien"))
+        return f"- {LABELS[entry['type']]} [{graphs.stamp(entry['at'])}] ({titles.get(entry['chapter'], '')}) : {entry['text']}{answer}{notes}"
+
+    lines = ["# Entrées relevées pendant la réunion", "", "Sujets abordés : " + " ; ".join(titles.values()) + "."]
     for title, keep in groups:
         lines += ["", f"## {title}", ""]
-        kept = [e for e in entries if keep(e)]
-        lines += [f"- {LABELS[e['entry']['type']]} [{graphs.stamp(e['entry']['at'])}] : {e['text']}" for e in kept] or ["Rien."]
+        lines += [line(item) for item in kept if keep(item)] or ["Rien."]
     path = meeting_dir / "entrees.md"
     path.write_text("\n".join(lines) + "\n")
     return path

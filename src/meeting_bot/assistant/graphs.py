@@ -13,32 +13,46 @@ from langgraph.types import interrupt
 
 TYPES = ["decision", "action", "question", "ticket"]
 ISSUE_TYPES = ("action", "ticket")
+OPERATIONS = ["creer", "preciser", "fermer", "fusionner", "retirer"]
+COMMANDS = ["valider", "ecarter", "completer", "preparer_issue", "nouveau_sujet", "ajouter_lien", "capturer_ecran", "inconnue"]
 REFERENCE = re.compile(r"\b(?:PR|pull request|issue|ticket)\s*(?:numéro|n°|#)?\s*(\d{3,6})\b", re.IGNORECASE)
+SENTENCE_END = re.compile(r"(?<=[.!?…])\s+")
 SAME_ENTRY_RATIO = 0.82
-KNOWN_ENTRIES_IN_PROMPT = 60
-PASSAGE_CHARS = 400
+SAME_TEXT_RATIO = 0.9  # a rewording this close does not change the substance
+FOUND_QUOTE_RATIO = 0.6
+EARLIER_ENTRIES_IN_PROMPT = 30
+MIN_CHAPTER_SECONDS = 180  # a chapter this young is not cut: better too long than a subject split in two
 
 
 class MeetingState(TypedDict, total=False):
     chunk: dict
-    found: list
+    operations: list
+    topic: dict
     summary: str
+    chapters: list
     entries: list
     references: list
     wanted: list
     turns_done: int
     seconds: float
+    touched: list
+    understood: dict
 
 
 class EntryState(TypedDict, total=False):
-    entry: dict
+    entry_id: str
     status: str
-    text: str
     decision: dict
     request: dict
     draft: str
+    draft_edited: bool
     issue: dict
+    error: str
     said: str
+
+
+class Uncertain(Exception):
+    """The issue may or may not have been created: nothing came back."""
 
 
 def stamp(seconds):
@@ -51,68 +65,185 @@ def normalize(text):
     return re.sub(r"[^a-z0-9 ]+", " ", text).strip()
 
 
+def ratio(a, b):
+    return difflib.SequenceMatcher(None, normalize(a), normalize(b)).ratio()
+
+
 def same(a, b):
-    return difflib.SequenceMatcher(None, normalize(a), normalize(b)).ratio() >= SAME_ENTRY_RATIO
+    return ratio(a, b) >= SAME_ENTRY_RATIO
 
 
-def analysis_schema(turn_count):
-    entry = {
+def next_chapter_id(chapters):
+    return f"c{max((int(chapter['id'][1:]) for chapter in chapters), default=0) + 1}"
+
+
+def is_open(entry):
+    return entry["state"] == "ouverte"
+
+
+def find_passage(quote, turn_number, turns):
+    """The sentence of the chunk the model quoted. `found` says whether the quote really is in the chunk."""
+    first = turns[min(max(turn_number, 1), len(turns)) - 1]
+    wanted = normalize(quote)
+    best = (-1.0, first, first["text"])
+    for turn in [first] + [turn for turn in turns if turn is not first]:
+        for sentence in SENTENCE_END.split(turn["text"]):
+            plain = normalize(sentence)
+            if not plain:
+                continue
+            inside = wanted and (wanted in plain or (len(plain) > 15 and plain in wanted))
+            score = 1.0 if inside else ratio(quote, sentence)
+            if score > best[0]:
+                best = (score, turn, sentence)
+    score, turn, sentence = best
+    return {"at": turn["start"], "speaker": turn["speaker"], "text": sentence.strip()[:400], "found": score >= FOUND_QUOTE_RATIO}
+
+
+def analysis_schema(turn_count, ids):
+    operation = {
         "type": "object",
         "properties": {
+            "op": {"type": "string", "enum": OPERATIONS},
+            "id": {"type": "string", "enum": [*ids, ""]},
+            "avec": {"type": "string", "enum": [*ids, ""]},
             "type": {"type": "string", "enum": TYPES},
             "texte": {"type": "string"},
+            "citation": {"type": "string"},
             "tour": {"type": "integer", "minimum": 1, "maximum": turn_count},
             "confiance": {"type": "number"},
             "securite": {"type": "boolean"},
+            "raison": {"type": "string"},
         },
-        "required": ["type", "texte", "tour", "confiance", "securite"],
+        "required": ["op", "id", "avec", "type", "texte", "citation", "tour", "confiance", "securite", "raison"],
+    }
+    topic = {
+        "type": "object",
+        "properties": {"change": {"type": "boolean"}, "titre": {"type": "string"}},
+        "required": ["change", "titre"],
     }
     return {
         "type": "object",
-        "properties": {"entrees": {"type": "array", "items": entry}, "resume": {"type": "string"}},
-        "required": ["entrees", "resume"],
+        "properties": {"sujet": topic, "operations": {"type": "array", "items": operation}, "resume": {"type": "string"}},
+        "required": ["sujet", "operations", "resume"],
     }
 
 
+def editable(state):
+    """Entries the model may act on: the open ones of the current chapter, and the questions still open from before."""
+    chapters = state.get("chapters", [])
+    current = chapters[-1]["id"] if chapters else None
+    return [
+        entry for entry in state.get("entries", [])
+        if is_open(entry) and (entry["chapter"] == current or entry["type"] == "question")
+    ]  # fmt: skip
+
+
 def analysis_input(state, glossary):
-    known = state.get("entries", [])[-KNOWN_ENTRIES_IN_PROMPT:]
+    chapters = state.get("chapters", [])
+    current = chapters[-1] if chapters else None
+    within = editable(state)
+    ids = {entry["id"] for entry in within}
+    earlier = [e for e in state.get("entries", []) if e["id"] not in ids and e["state"] != "retiree"][-EARLIER_ENTRIES_IN_PROMPT:]
     turns = state["chunk"]["turns"]
+    line = "- {id} · {type} · {text}".format
     return "\n\n".join([
         f"## Vocabulaire de l'équipe\n\n{glossary or 'Aucun.'}",
-        f"## Résumé de la réunion jusqu'ici\n\n{state.get('summary') or 'La réunion commence.'}",
-        "## Déjà relevé\n\n" + ("\n".join(f"- {e['type']} : {e['text']}" for e in known) or "Rien."),
+        f"## Sujet en cours\n\n{current['title'] if current else 'La réunion commence.'}",
+        f"## Résumé de la réunion jusqu'ici\n\n{state.get('summary') or 'Rien encore.'}",
+        "## Entrées que tu peux préciser, fermer, fusionner ou retirer\n\n"
+        + ("\n".join(line(**entry) + (" (relue : toute précision sera proposée)" if entry["frozen"] else "") for entry in within) or "Aucune."),
+        "## Déjà relevé plus tôt, à ne pas répéter\n\n" + ("\n".join(f"- {e['type']} · {e['text']}" for e in earlier) or "Rien."),
         "## Nouveau morceau\n\n"
         + "\n".join(f"{i}. [{stamp(t['start'])}] {t['speaker']} : {t['text']}" for i, t in enumerate(turns, 1)),
     ])  # fmt: skip
 
 
+def apply_operations(state, min_confidence):
+    """Apply the model's operations with the rules it cannot bend. Returns entries, chapters and the ids touched."""
+    entries = [dict(entry) for entry in state.get("entries", [])]
+    chapters = [dict(chapter) for chapter in state.get("chapters", [])]
+    turns = state["chunk"]["turns"]
+    start, topic = turns[0]["start"], state["topic"]
+
+    if not chapters:
+        chapters.append({"id": "c1", "title": topic["titre"].strip() or "Début de réunion", "start": start, "end": None})
+    elif topic["change"] and topic["titre"].strip() and start - chapters[-1]["start"] >= MIN_CHAPTER_SECONDS:
+        chapters[-1]["end"] = start
+        chapters.append({"id": next_chapter_id(chapters), "title": topic["titre"].strip(), "start": start, "end": None})
+    chapter = chapters[-1]["id"]
+
+    allowed = {entry["id"] for entry in editable({**state, "chapters": chapters})}
+    by_id = {entry["id"]: entry for entry in entries}
+    touched = []
+    for operation in state["operations"]:
+        kind, text = operation["op"], operation["texte"].strip()
+        passage = find_passage(operation["citation"], operation["tour"], turns)
+        if kind == "creer":
+            if operation["confiance"] < min_confidence or not text:
+                continue
+            if any(same(text, entry["text"]) for entry in entries if entry["state"] != "retiree"):
+                continue
+            entry = {
+                "id": f"e{len(entries) + 1}", "chapter": chapter, "type": operation["type"], "text": text,
+                "security": operation["securite"], "confidence": operation["confiance"], "at": passage["at"],
+                "state": "ouverte", "frozen": False, "passages": [passage], "attachments": [],
+                "versions": [{"text": text, "at": passage["at"], "by": "analyse", "why": "relevé"}],
+            }  # fmt: skip
+            entries.append(entry)
+            by_id[entry["id"]] = entry
+            touched.append(entry["id"])
+            continue
+
+        target = by_id.get(operation["id"])
+        if not target or target["id"] not in allowed:
+            continue
+        if kind == "preciser":
+            if not text or ratio(text, target["text"]) >= SAME_TEXT_RATIO:
+                continue
+            if target["frozen"]:  # a human has been there: the model may only suggest
+                target["proposal"] = {"text": text, "why": operation["raison"], "passage": passage}
+            else:
+                target["text"] = text
+                target["changed"] = operation["raison"]
+                target["versions"] = target["versions"] + [{"text": text, "at": passage["at"], "by": "analyse", "why": operation["raison"]}]
+                target["passages"] = target["passages"] + [passage]
+        elif kind == "fermer" and target["type"] == "question":
+            target["state"], target["answer"] = "fermee", text or operation["raison"]
+            target["passages"] = target["passages"] + [passage]
+        elif kind == "fusionner" and not target["frozen"]:
+            into = by_id.get(operation["avec"])
+            if not into or into is target or into["id"] not in allowed:
+                continue
+            target["state"], target["into"] = "fusionnee", into["id"]
+            into["passages"] = into["passages"] + target["passages"]
+            touched.append(into["id"])
+        elif kind == "retirer" and not target["frozen"]:
+            target["state"], target["changed"] = "retiree", operation["raison"]
+        else:
+            continue
+        touched.append(target["id"])
+    return entries, chapters, touched
+
+
 def build_meeting_graph(deps, checkpointer):
     """deps: journal, setting, glossary, lookup(number) or None when no repository is configured."""
 
-    def analyser(state):
-        schema = analysis_schema(len(state["chunk"]["turns"]))
-        answer, seconds = deps.journal.call("analyser", deps.setting, analysis_input(state, deps.glossary), schema)
-        return {"found": answer["entrees"], "summary": answer["resume"], "seconds": seconds}
+    def quoi(state):
+        return "interpreter" if state["chunk"].get("command") else "analyser"
 
-    def retenir(state):
-        """Keep what is confident enough and new, and tie each entry to the turn it comes from."""
-        entries = list(state.get("entries", []))
-        turns = state["chunk"]["turns"]
-        for found in state["found"]:
-            text = found["texte"].strip()
-            if found["confiance"] < deps.setting.min_confidence or not text:
-                continue
-            if any(same(text, entry["text"]) for entry in entries):
-                continue
-            turn = turns[min(max(found["tour"], 1), len(turns)) - 1]
-            entries.append({
-                "id": f"e{len(entries) + 1}", "type": found["type"], "text": text, "security": found["securite"],
-                "confidence": found["confiance"], "at": turn["start"], "speaker": turn["speaker"],
-                "passage": turn["text"][:PASSAGE_CHARS],
-            })  # fmt: skip
-        numbers = {int(n) for turn in turns for n in REFERENCE.findall(turn["text"])}
+    def analyser(state):
+        schema = analysis_schema(len(state["chunk"]["turns"]), [entry["id"] for entry in editable(state)])
+        answer, seconds = deps.journal.call("analyser", deps.setting, analysis_input(state, deps.glossary), schema)
+        return {"operations": answer["operations"], "topic": answer["sujet"], "summary": answer["resume"], "seconds": seconds}
+
+    def appliquer(state):
+        entries, chapters, touched = apply_operations(state, deps.setting.min_confidence)
+        numbers = {int(n) for turn in state["chunk"]["turns"] for n in REFERENCE.findall(turn["text"])}
         seen = {reference["number"] for reference in state.get("references", [])}
-        return {"entries": entries, "wanted": sorted(numbers - seen), "turns_done": state["chunk"]["through"]}
+        return {
+            "entries": entries, "chapters": chapters, "touched": touched,
+            "wanted": sorted(numbers - seen), "turns_done": state["chunk"]["through"],
+        }  # fmt: skip
 
     def a_chercher(state):
         return "chercher_references" if state["wanted"] and deps.lookup else END
@@ -121,36 +252,52 @@ def build_meeting_graph(deps, checkpointer):
         found = [deps.lookup(number) for number in state["wanted"]]
         return {"references": state.get("references", []) + [f for f in found if f], "wanted": []}
 
+    def interpreter(state):
+        """A spoken order becomes one bounded command; running it is the caller's job, the same way as a click."""
+        numbers = [entry["id"][1:] for entry in state.get("entries", []) if entry["state"] != "retiree"]
+        schema = {
+            "type": "object",
+            "properties": {
+                "commande": {"type": "string", "enum": COMMANDS},
+                "entree": {"type": "string", "enum": [*numbers, ""]},
+                "texte": {"type": "string"},
+            },
+            "required": ["commande", "entree", "texte"],
+        }
+        listing = "\n".join(f"- {e['id'][1:]} · {e['type']} · {e['text']}" for e in state.get("entries", []) if e["state"] != "retiree")
+        user = f"## Entrées, par numéro\n\n{listing or 'Aucune.'}\n\n## Ordre dicté\n\n{state['chunk']['command']}"
+        answer, seconds = deps.journal.call("interpreter", deps.setting, user, schema, prompt=deps.setting.command_prompt)
+        return {"understood": {**answer, "heard": state["chunk"]["command"], "at": state["chunk"]["at"]}, "seconds": seconds, "touched": []}
+
     graph = StateGraph(MeetingState)
-    graph.add_node("analyser", analyser)
-    graph.add_node("retenir", retenir)
-    graph.add_node("chercher_references", chercher_references)
-    graph.add_edge(START, "analyser")
-    graph.add_edge("analyser", "retenir")
-    graph.add_conditional_edges("retenir", a_chercher, {"chercher_references": "chercher_references", END: END})
+    for node in (analyser, appliquer, chercher_references, interpreter):
+        graph.add_node(node.__name__, node)
+    graph.add_conditional_edges(START, quoi, {"analyser": "analyser", "interpreter": "interpreter"})
+    graph.add_edge("analyser", "appliquer")
+    graph.add_conditional_edges("appliquer", a_chercher, {"chercher_references": "chercher_references", END: END})
     graph.add_edge("chercher_references", END)
+    graph.add_edge("interpreter", END)
     return graph.compile(checkpointer=checkpointer)
 
 
 def build_entry_graph(deps, checkpointer):
-    """deps: draft(entry, text, instruction, previous) -> markdown, publish(title, body, repo) -> url, is_private(repo), effects."""
+    """deps: entry(id) -> the live entry, draft(id, instruction, previous) -> markdown,
+    publish(title, body, repo) -> url, is_private(repo), effects."""
 
     def attendre_decision(state):
         return {"decision": interrupt({"attend": "decision"})}
 
     def apres_decision(state):
-        if state["decision"]["action"] == "ecarter":
-            return "ecarter"
-        return "valider"
+        return "ecarter" if state["decision"]["action"] == "ecarter" else "valider"
 
     def ecarter(state):
         return {"status": "ecartee"}
 
     def valider(state):
-        return {"status": "validee", "text": state["decision"].get("text") or state["entry"]["text"]}
+        return {"status": "validee"}
 
     def apres_validation(state):
-        return "attendre_demande" if state["entry"]["type"] in ISSUE_TYPES else END
+        return "attendre_demande" if deps.entry(state["entry_id"])["type"] in ISSUE_TYPES else END
 
     def attendre_demande(state):
         return {"request": interrupt({"attend": "demande"})}
@@ -161,42 +308,61 @@ def build_entry_graph(deps, checkpointer):
             return "annoncer"
         if action == "editer":
             return "enregistrer_brouillon"
-        if action == "creer" and state.get("draft"):
+        if action == "creer" and (state.get("draft") or state["request"].get("draft")):
             return "verifier_publication"
         return "attendre_demande"
 
     def annoncer(state):
-        return {"status": "redaction"}
+        return {"status": "redaction", "error": ""}
 
     def rediger(state):
-        draft = deps.draft(state["entry"], state["text"], state["request"].get("instruction", ""), state.get("draft", ""))
+        """A failure of pi is a state like another: the entry goes back to waiting, with the reason shown."""
+        before = "brouillon" if state.get("draft") else "validee"
+        try:
+            draft = deps.draft(state["entry_id"], state["request"].get("instruction", ""), state.get("draft", ""))
+        except Exception as error:
+            return {"status": before, "error": f"La rédaction a échoué : {error}"}
         return {"draft": draft, "status": "brouillon", "said": "Le brouillon de l'issue est prêt à être relu."}
 
     def enregistrer_brouillon(state):
-        """The draft as edited in the dashboard replaces the one pi wrote."""
-        return {"draft": state["request"]["draft"], "status": "brouillon"}
+        """The draft as edited in the dashboard replaces the one pi wrote, and pi stops touching it."""
+        return {"draft": state["request"]["draft"], "draft_edited": True, "status": "brouillon"}
 
     def verifier_publication(state):
-        """The only way to the node that leaves the machine: effects on, a repository, and no public security issue."""
-        repo = state["request"].get("repo", "")
+        """The only way to the node that leaves the machine. What is published is the text sent with the request."""
+        request = state["request"]
+        draft = request.get("draft") or state["draft"]
+        repo = request.get("repo", "")
+        result = {"draft": draft, "error": ""}
         if not deps.effects:
-            return {"issue": {"refused": "Rejeu : la création d'issue est désactivée, le brouillon est conservé."}}
+            return {**result, "issue": {"refused": "Rejeu : la création d'issue est désactivée, le brouillon est conservé."}}
         if not repo:
-            return {"issue": {"refused": "Aucun dépôt indiqué."}}
-        if state["entry"]["security"] and not deps.is_private(repo):
-            return {"issue": {"refused": f"Sujet de sécurité : pas d'issue sur {repo}, qui n'est pas un dépôt privé."}}
-        return {"issue": {"repo": repo}}
+            return {**result, "issue": {"refused": "Aucun dépôt indiqué."}}
+        if state.get("issue", {}).get("uncertain") and not request.get("force"):
+            return result  # the earlier attempt may have gone through: keep asking the user to check
+        if deps.entry(state["entry_id"])["security"] and not deps.is_private(repo):
+            return {**result, "issue": {"refused": f"Sujet de sécurité : pas d'issue sur {repo}, qui n'est pas un dépôt privé."}}
+        return {**result, "issue": {"repo": repo}}
 
     def apres_verification(state):
-        return "attendre_demande" if "refused" in state["issue"] else "creer_issue"
+        return "creer_issue" if set(state["issue"]) == {"repo"} else "attendre_demande"
 
     def creer_issue(state):
-        title = state["draft"].splitlines()[0].lstrip("# ").strip() if state["draft"].startswith("#") else state["text"]
-        url = deps.publish(title, state["draft"], state["issue"]["repo"])
-        return {"issue": {"repo": state["issue"]["repo"], "url": url}, "status": "issue_creee", "said": "L'issue est créée."}
+        draft, repo = state["draft"], state["issue"]["repo"]
+        title = draft.splitlines()[0].lstrip("# ").strip() if draft.startswith("#") else deps.entry(state["entry_id"])["text"]
+        try:
+            url = deps.publish(title, draft, repo)
+        except Uncertain as error:
+            return {"issue": {"uncertain": f"{error} Vérifie sur {repo} si l'issue existe avant de recommencer."}}
+        except Exception as error:
+            return {"issue": {"refused": f"La création a échoué : {error}"}}
+        return {"issue": {"repo": repo, "url": url}, "status": "issue_creee", "said": "L'issue est créée."}
 
-    graph = StateGraph(EntryState)
+    def apres_creation(state):
+        return END if state["issue"].get("url") else "attendre_demande"
+
     nodes = (attendre_decision, ecarter, valider, attendre_demande, annoncer, rediger, enregistrer_brouillon, verifier_publication, creer_issue)
+    graph = StateGraph(EntryState)
     for node in nodes:
         graph.add_node(node.__name__, node)
     graph.add_edge(START, "attendre_decision")
@@ -210,11 +376,11 @@ def build_entry_graph(deps, checkpointer):
             "verifier_publication": "verifier_publication", "attendre_demande": "attendre_demande",
         },
     )  # fmt: skip
-    graph.add_edge("enregistrer_brouillon", "attendre_demande")
     graph.add_edge("annoncer", "rediger")
     graph.add_edge("rediger", "attendre_demande")
+    graph.add_edge("enregistrer_brouillon", "attendre_demande")
     graph.add_conditional_edges(
         "verifier_publication", apres_verification, {"attendre_demande": "attendre_demande", "creer_issue": "creer_issue"}
     )
-    graph.add_edge("creer_issue", END)
+    graph.add_conditional_edges("creer_issue", apres_creation, {"attendre_demande": "attendre_demande", END: END})
     return graph.compile(checkpointer=checkpointer)
