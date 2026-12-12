@@ -453,6 +453,8 @@ class Run:
     def snapshot(self):
         """Everything the dashboard and the reports show."""
         values = self.values()
+        if self.clock:  # live: the playhead is now, not the end of the last turn
+            self.info["position"] = self.position()
         clicks = {}
         for event in self.log.of("action"):
             if event.get("entry"):

@@ -961,3 +961,8 @@ def test_a_replay_reads_an_older_log_with_todays_speakers():
     old = [{"type": "turn", "turn": {"start": 0, "end": 2, "speaker": "les autres", "text": "Bonjour."}}, {"type": "meeting"}]
     assert [turn.speaker for turn in process.source_turns(old)] == ["spk-2"]
 
+
+def test_live_the_playhead_is_now(tmp_path):
+    run = run_with(tmp_path)
+    run.clock = lambda: 42.5
+    assert run.snapshot()["info"]["position"] == 42.5
