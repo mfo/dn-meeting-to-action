@@ -69,8 +69,8 @@ meeting replay ~/meetings/2026-12-10-point-hebdo --film   # la revoit telle qu'e
 ### Le tableau de bord
 
 `meeting start` affiche son adresse, `http://127.0.0.1:8765/` par défaut. La page n'est servie
-qu'à cette machine et ne charge rien d'extérieur. Des captures du direct et du rejeu sont dans
-`docs/captures/`, et les maquettes qui ont servi de modèle dans `docs/maquettes/`.
+qu'à cette machine et ne charge rien d'extérieur. Des captures de la pile, prises sur la réunion
+de test, sont dans `docs/captures/`, et la maquette qui sert de modèle dans `docs/maquettes/`.
 
 La page est une pile, sur le modèle de `docs/maquettes/pile-terminal.dc.html` :
 
@@ -109,7 +109,7 @@ un ordre ; l'ordre garde qui l'a dit. Le mot d'appel se règle avec `MEETING_WAK
 compris : retenir une carte, la marquer pas utile, la compléter avec ce qui vient d'être dit,
 préparer son brouillon, ouvrir un nouveau sujet, lui joindre le lien du presse-papiers ou une
 capture d'écran. Rien ne quitte la machine à la voix : créer une issue ou ouvrir un mail reste un
-clic. Le même ordre peut se taper sous le transcript.
+clic.
 
 L'ordre est reconnu dans le transcript : comptez une dizaine de secondes entre la phrase et son
 effet. Ce qui est dit avant le mot d'appel, dans la même phrase, est analysé comme le reste.
@@ -254,8 +254,8 @@ encore ouvertes, désignées par leur identifiant : `creer`, `preciser`, `fermer
 - **Le direct et le retraitement passent par la même chaîne** (`process.Pipeline`), du son aux
   morceaux. `transcript.md`, lui, est refait à l'arrêt sur les pistes entières : ses tours ne sont
   pas ceux du journal.
-- **Un clic, un ordre tapé et un ordre dicté lancent les mêmes commandes.** `interpreter` traduit
-  la phrase en une commande parmi huit ; le code l'exécute comme il exécuterait le clic.
+- **Un clic et un ordre dicté lancent les mêmes commandes.** `interpreter` traduit la phrase en
+  une commande parmi huit ; le code l'exécute comme il exécuterait le clic.
 - **Les prompts sont des fichiers versionnés** (`graph/prompts/`), désignés par un réglage
   (`graph/settings/<nom>.json` : prompt, modèle, réflexion, taille des morceaux, seuil de confiance).
 
@@ -272,10 +272,11 @@ encore ouvertes, désignées par leur identifiant : `creer`, `preciser`, `fermer
 | `creer_issue` | `gh issue create`, avec le texte affiché | GitHub en écriture : le seul nœud qui publie |
 
 `creer_issue` n'est atteignable qu'avec un brouillon et un clic ; aucun ordre vocal n'y mène. Un
-mail ne passe par aucun nœud qui publie : la page l'ouvre dans votre messagerie. Le drapeau « sécurité » d'une entrée, posé par le modèle, se corrige
-dans la page. Les ordres « lien » et « capture » lisent le presse-papiers (un lien web seulement)
-et l'écran de cette machine ; rien n'en sort. Chaque branche rend aussi une phrase courte, `said`,
-pensée pour un futur agent qui répondrait à voix haute.
+mail ne passe par aucun nœud qui publie : la page l'ouvre dans votre messagerie. Le drapeau
+« sécurité » d'une carte est posé par le modèle. Les ordres « lien » et « capture » lisent le
+presse-papiers (un lien web seulement) et l'écran de cette machine ; rien n'en sort. La rédaction et
+la création d'issue rendent aussi une phrase courte, `said`, pensée pour un futur agent qui
+répondrait à voix haute.
 
 ### Le journal d'événements
 
@@ -291,9 +292,9 @@ s'arrêtant à cet endroit du journal.
 | `meeting` | fait | L'en-tête : réglage, modèles, d'où vient ce journal ; puis la fin d'un retraitement |
 | `segment` | fait | Un segment de son reçu sur une piste |
 | `capture` | fait | Une alerte de capture qui apparaît ou disparaît, avec le niveau des pistes |
-| `order` | fait | Un ordre dicté ou tapé |
+| `order` | fait | Un ordre dicté, avec le locuteur qui l'a donné |
 | `action` | fait | Un geste : brouillon, modification, création, mail ouvert, pas utile, plus tard, annulation, résumé demandé, ou une retouche (rattacher, noter, renommer) ; les brouillons lancés par l'assistant portent `by: auto` |
-| `speaker_named`, `speakers_merged` | fait | Un nom donné à une voix, deux voix reconnues comme une seule (sans écran pour l'instant) |
+| `speaker_named`, `speakers_merged` | fait | Un nom donné à une voix, deux voix reconnues comme une seule, depuis le transcript de la page |
 | `utterance` | tiré | Une prise de parole transcrite, avec sa piste et son locuteur (`speaker` : identifiant, source, confiance) |
 | `turn` | tiré | Un tour de parole |
 | `chunk` | tiré | Un morceau analysé, écrit au moment où son résultat est apparu |
@@ -350,9 +351,7 @@ surveillance de la capture, jamais d'un rejeu.
 `meeting replay <dossier>` ouvre le tableau de bord sur un retraitement. Le traitement avance en
 tâche de fond, depuis le début, aussi vite que le modèle le permet ; la lecture n'est qu'un
 curseur. Le son se joue dans la page (pistes mêlées, de ×0,5 à ×16), synchronisé avec le
-transcript et les entrées. Sauter en arrière est immédiat. Sauter en avant dans une zone pas
-encore analysée montre le transcript et le dit ; les entrées arrivent quand le traitement y
-parvient.
+transcript et les cartes. Les cartes arrivent quand le traitement atteint leur moment.
 
 La page est la même qu'en direct : la barre du haut joue le son et sert de curseur, un geste fait
 en rejeu est daté à l'endroit du curseur, et un ordre dicté s'affiche à partir du moment où il a été
@@ -402,9 +401,10 @@ participants pour une voix de synthèse. Les phrases `said` des branches sont le
   une seule voix sans aucune entrée : ×7. Une réunion dense fera moins.
 - **Le son dans la page.** Le lecteur avance et se cale au bon endroit dans Chromium ; personne ne
   l'a écouté. Safari et Firefox n'ont pas été essayés.
-- **À l'écran**, ont été vus : le rejeu depuis le son, le saut dans une zone pas encore analysée,
-  la piste de traitement, l'inspecteur ouvert sur un appel au modèle. Un morceau en échec sur la
-  piste, les alertes de capture et la fenêtre de confirmation avant création ne l'ont pas été.
+- **À l'écran**, ont été vus sur la réunion de test : la pile en direct et en rejeu, les gestes,
+  le passage autour, le transcript ouvert, le chapitre en cours dans la barre, le nommage d'une
+  voix, une alerte de capture. Le film d'une vraie réunion, la création réelle d'une issue et le
+  journal ouvert sur un appel au modèle ne l'ont pas été depuis la pile.
 - **Le mot d'appel avec une vraie voix.** « OK ordinateur » est reconnu 48 fois sur 48 avec des voix
   de synthèse sur un son propre, et 6 fois sur 6 à travers le périphérique de bouclage du test. Ce
   bouclage abîme parfois la suite de la phrase : l'ordre est alors classé « non compris », sans
