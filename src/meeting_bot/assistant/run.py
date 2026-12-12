@@ -64,6 +64,7 @@ class Run:
         self.analysing, self.waiting = 0, lambda: 0  # an analysis running, or waiting in the live queue
         self.jobs = None
         self.info, self.turn_list, self.edits, self.steps, self.orders = {}, [], {}, [], []
+        self.recap = None  # the summary asked for, or written at the end of the meeting
         self.calls = ModelCalls(self.emit, self.log.of("model_call"), borrowed=known_calls, **({"chat": chat} if chat else {}))
         self.port = Port(self.emit, self.log.of("effect"))
         glossary = config.GLOSSARY.read_text() if config.GLOSSARY.is_file() else ""
@@ -130,6 +131,8 @@ class Run:
                 self.calls.forced = next((c for c in reversed(calls) if c["n"] < event["n"] and c["node"] == "analyser"), None)
             elif event["type"] == "order":
                 self.calls.forced = next((c for c in calls if c["n"] > event["n"] and c["node"] == "interpreter"), None)
+            elif event["type"] == "action" and event["kind"] == "resumer":
+                self.calls.forced = next((c for c in calls if c["n"] > event["n"] and c["node"] == "resumer"), None)
             try:
                 if event["type"] == "turn":
                     self.turn_list.append(vars(events.turn_of(event["turn"])))
@@ -386,6 +389,22 @@ class Run:
             return self.change(lambda entries, chapters: merge_chapter(entries, chapters, params["chapter"]))
         raise KeyError(kind)
 
+    # --- the summary: never during the analysis, only when asked or once the meeting is over
+
+    def summarize(self, by="personne"):
+        """One model call over the whole meeting. Asked from the page, it waits for the analysis (see in_background)."""
+        pos = self.position()
+        self.emit("action", pos, kind="resumer", entry=None, params={"by": by})
+        values = self.values()
+        user = graphs.summary_input(values.get("chapters", []), self.turns(), values.get("entries", []), self.deps.glossary)
+        self.info["summarizing"] = True
+        try:
+            answer, seconds, call = self.calls.call("resumer", self.setting, user, graphs.SUMMARY_SCHEMA, prompt=self.setting.summary_prompt)
+        finally:
+            self.info["summarizing"] = False
+        self.recap = {"text": answer["resume"].strip(), "pos": pos, "by": by, "call": call, "seconds": seconds}
+        return self.recap
+
     # --- spoken orders
 
     def command(self, text, at, speaker=None):
@@ -464,6 +483,7 @@ class Run:
         entries = [{**self.entry(entry["id"]), "clicks": clicks.get(entry["id"], [])} for entry in values.get("entries", [])]
         return {
             "summary": values.get("summary", ""),
+            "recap": self.recap,
             "chapters": values.get("chapters", []),
             "entries": entries,
             "references": values.get("references", []),

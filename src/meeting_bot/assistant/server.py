@@ -122,6 +122,12 @@ class Dashboard:
             with config.GLOSSARY.open("a") as output:
                 output.write(body["line"].strip().splitlines()[0] + "\n")
             return {"done": True}
+        if path == ["api", "summary"]:  # waits for the analysis: a summary never delays an entry
+            if self.mode == "film":
+                raise ValueError("Le film se regarde : rien ne s'y modifie.")
+            self.run.info["summarizing"] = True
+            self.run.in_background(lambda: self.write(body, self.run.summarize))
+            return {"started": True}
         if path == ["api", "order"]:  # an order typed instead of spoken: same path as the voice
             at = body.get("at") or self.run.position()
             return self.write(body, lambda: self.run.command(body["text"], float(at), body.get("speaker")))

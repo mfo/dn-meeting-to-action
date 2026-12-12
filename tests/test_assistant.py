@@ -894,3 +894,40 @@ def test_a_mail_is_raised_with_its_deadline(tmp_path):
     run = Run(tmp_path, ACTIONS, chat=Model({"ops": [mail]}))
     run.feed(FIRST)
     assert (run.content("e1")["type"], run.content("e1")["due"]) == ("mail", "avant mardi")
+
+
+# --- the summary
+
+
+class Summarizer(Model):
+    def __call__(self, model, think, system, user, schema):
+        if "resume" in schema["properties"] and "operations" not in schema["properties"]:
+            self.calls += 1
+            return json.dumps({"resume": f"**Export PDF** : on passe en asynchrone. ({self.calls})"})
+        return super().__call__(model, think, system, user, schema)
+
+
+def test_a_summary_is_asked_then_read_again_from_the_log(tmp_path):
+    run = Run(tmp_path, ACTIONS, chat=Summarizer(CREATE))
+    heard(run, turn(0, "spk-2", "Il faut passer en asynchrone."))
+    run.feed(FIRST)
+    recap = run.act("resumer")
+    assert recap["text"].startswith("**Export PDF**") and run.snapshot()["recap"]["by"] == "personne"
+    call = [e for e in run.log.of("model_call") if e["node"] == "resumer"][0]
+    assert "### Export PDF" in call["input"] and "Locuteur 2 : Il faut passer en asynchrone." in call["input"]
+
+    assert Run(tmp_path, ACTIONS, chat=Forbidden()).snapshot()["recap"]["text"] == recap["text"]
+
+
+def test_a_summary_waits_for_the_analysis(tmp_path):
+    import time
+
+    run = Run(tmp_path, ACTIONS, chat=Summarizer(CREATE))
+    pending = [1]
+    run.waiting = lambda: len(pending)
+    run.in_background(run.summarize)
+    time.sleep(0.8)
+    assert run.recap is None
+    pending.clear()
+    run.jobs.join()
+    assert run.recap is not None

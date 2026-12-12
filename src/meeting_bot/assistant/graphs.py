@@ -266,6 +266,28 @@ def apply_operations(state, min_confidence, pos=0.0):
     return entries, chapters, outcomes
 
 
+SUMMARY_INPUT_CHARS = 60_000  # what a summary reads of a long meeting: each chapter keeps its share, from its start
+
+
+def summary_input(chapters, turns, entries, glossary):
+    """The meeting for one summary call: its chapters and what was said in them, then the cards it left."""
+    blocks = []
+    share = SUMMARY_INPUT_CHARS // max(1, len(chapters))
+    for chapter in chapters or [{"title": "Réunion", "start": 0, "end": None}]:
+        inside = [t for t in turns if t["start"] >= chapter["start"] and (chapter["end"] is None or t["start"] < chapter["end"])]
+        said = "\n".join(f"[{stamp(t['start'])}] {speakers.label(t['speaker'])} : {t['text']}" for t in inside)
+        blocks.append(f"### {chapter['title']}\n\n{said[:share] or 'Rien de transcrit.'}")
+    cards = [e for e in entries if card_kind(e["type"]) and e["state"] == "ouverte"]
+    return "\n\n".join([
+        f"## Vocabulaire de l'équipe\n\n{glossary or 'Aucun.'}",
+        "## Chapitres\n\n" + "\n\n".join(blocks),
+        "## Ce que la réunion laisse à faire\n\n" + ("\n".join(f"- {card_kind(e['type'])} · {e['text']}" for e in cards) or "Rien."),
+    ])  # fmt: skip
+
+
+SUMMARY_SCHEMA = {"type": "object", "properties": {"resume": {"type": "string"}}, "required": ["resume"]}
+
+
 def build_meeting_graph(deps, checkpointer):
     """deps: calls, setting, glossary, ready(last_end, seconds) -> position, lookup(number) or None."""
 

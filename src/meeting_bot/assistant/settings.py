@@ -17,6 +17,7 @@ class Setting:
     chunk_chars: int
     min_confidence: float
     command_prompt: str = "commande-v1"
+    summary_prompt: str = "resume-v1"
     types: tuple = ()  # what an entry may be; empty for the four kinds of the first prompts
     summary: bool = True  # the model rewrites a running summary at each chunk
     due: bool = False  # each operation says the deadline it heard

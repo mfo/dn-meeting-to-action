@@ -117,6 +117,10 @@ def follow_capture(state):
     live.run(meeting_dir, state["name"], started_at, running, heard=pipeline.utterance, tick=tick)
     pipeline.finish()
     items.join()
+    try:
+        run.summarize(by="fin")
+    except Exception as error:  # the notes do not depend on it: say so and finish the meeting
+        run.info["error"] = f"Le résumé a échoué : {error}"
     run.emit("meeting", done=True)  # `meeting stop` waits for this line before writing the notes
     run.info.update(finished=True, alerts=[])
     return run
