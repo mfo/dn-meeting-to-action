@@ -217,7 +217,7 @@ button{cursor:pointer}
 <span data-para aria-hidden="true" style="position: fixed; left: 0; top: 0; z-index: 0; pointer-events: none; display: none"></span>
 <div data-bot-strip aria-hidden="true" style="position: absolute; left: 0; right: 0; top: -34px; height: 34px; overflow-x: clip; overflow-y: visible; pointer-events: none"></div>
 <sc-if value="{{drawer}}" hint-placeholder-val="{{ false }}">
-<div role="region" aria-label="Transcript, du plus récent au plus ancien" style="max-height: 52vh; overflow-y: auto; padding: 8px 24px 12px; border-bottom: 1px solid var(--line)">
+<div role="region" aria-label="Transcript" style="max-height: 52vh; overflow-y: auto; padding: 8px 24px 12px; border-bottom: 1px solid var(--line)">
 <sc-for list="{{script}}" as="ch" hint-placeholder-count="3">
 <div style="position: sticky; top: -8px; background: var(--bar); display: flex; align-items: baseline; gap: 10px; padding: 12px 0 6px; border-bottom: 1px solid var(--line)">
 <h2 style="margin: 0; font-size: 14px; font-weight: 800"><button onClick="{{ch.seek}}" style="border: 0; background: transparent; color: var(--text); padding: 0; font-weight: 800">{{ch.title}}</button></h2>
@@ -547,7 +547,7 @@ class Component extends DCLogic {
       script: CH.map(([title, a, b]) => ({ title, seek: () => this.setState({ pos: T[a] }), range: mmss(T[a]) + ' → ' + (b < 28 ? mmss(T[b]) : '02:55'),
         lines: D.slice(a, b).map((d, k) => { const i = a + k, act = A.find((x) => x.line === i);
           return { id: 'ln-' + i, current: i === li ? 'true' : 'false', at: mmss(T[i]), who: d[0], text: d[1], seek: () => this.setState({ pos: T[i] }), bg: i === li ? 'var(--line)' : 'transparent',
-            tagged: !!act, tag: act ? act.kind : '', tagBg: act ? C[act.kind] : '' }; }).reverse() })).reverse(),
+            tagged: !!act, tag: act ? act.kind : '', tagBg: act ? C[act.kind] : '' }; }) })),
       reset: () => this.setState({ done: {}, dropped: {}, history: [], order: null, pos: null }),
     };
   }

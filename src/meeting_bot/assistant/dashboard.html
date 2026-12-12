@@ -222,7 +222,7 @@
 
 <footer>
   <div id="bots" aria-hidden="true"></div>
-  <div id="drawer" hidden role="region" aria-label="Transcript, du plus récent au plus ancien"></div>
+  <div id="drawer" hidden role="region" aria-label="Transcript"></div>
   <div class="bar-row">
     <button class="arrow" id="prev-line" aria-label="Réplique précédente"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
     <button class="arrow" id="next-line" aria-label="Réplique suivante"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
@@ -303,11 +303,10 @@ function pile(cards, front) {
   if (first > 0) open.unshift(...open.splice(first, 1));
   return { open, done: cards.filter(card => DONE.includes(card.status)) };
 }
-// The transcript upside down: the latest chapter first, its latest line first.
-function newestFirst(turns, chapters) {
-  const blocks = (chapters.length ? chapters : [{ id: "c0", title: "Réunion", start: 0, end: null }]).map((c, i, all) => ({
+// The transcript chapter by chapter, in the order it was said: the last line ends up right above the bar.
+function byChapter(turns, chapters) {
+  return (chapters.length ? chapters : [{ id: "c0", title: "Réunion", start: 0, end: null }]).map((c, i, all) => ({
     chapter: c, lines: turns.filter(t => (i === 0 || t.start >= c.start) && (c.end == null || t.start < c.end) && (i + 1 >= all.length || t.start < all[i + 1].start)) }));
-  return blocks.reverse().map(block => ({ ...block, lines: [...block.lines].reverse() }));
 }
 // The lines around a moment: `before` lines before the one said then, `after` lines after it.
 function around(turns, at, before, after) {
@@ -560,18 +559,19 @@ function renderDrawer(state, index) {
   const tags = {};
   for (const item of cardsOf(state)) if (item.entry.passages[0]) tags[item.entry.passages[0].at] = item.kind;
   const current = ui.turns[index];
-  fill($("drawer"), newestFirst(ui.turns.map((t, i) => ({ ...t, i })), state.chapters).map(block => [
+  // the order box sits at the top: the last line said stays right above the bar
+  fill($("drawer"), !readOnly() && h("form", { id: "order", on: { submit: event => { event.preventDefault(); const box = event.target.querySelector("input");
+      if (box.value.trim()) api("/api/order", { text: box.value, ...(isLive() ? {} : { at: ui.cursor }) }).then(refresh).catch(error => say(error.message)); box.value = ""; } } },
+      h("label", { for: "order-text" }, "Donner un ordre"), h("input", { type: "text", id: "order-text", placeholder: "écarte la une" }), h("button", { class: "quiet" }, "Envoyer")),
+    byChapter(ui.turns.map((t, i) => ({ ...t, i })), state.chapters).map(block => [
     h("div", { class: "chapter-head" }, h("h2", {}, h("button", { on: { click: () => goTo(block.chapter.start) } }, block.chapter.title)),
       h("span", {}, `${stamp(block.chapter.start)} → ${block.chapter.end != null ? stamp(block.chapter.end) : isLive() ? "en cours" : stamp(duration(state))}`)),
     block.lines.map(t => h("button", { class: `tline${current && t.i === current.i ? " here" : ""}`, id: `line-${t.i}`, "aria-current": current && t.i === current.i ? "true" : null,
       on: { click: () => { ui.line = isLive() ? t.i : null; goTo(t.start); } } },
       h("span", { class: "at" }, stamp(t.start)), h("strong", {}, labelOf(t.speaker, state.labels)), h("span", {}, t.text),
-      tags[t.start] ? h("span", { class: `tag ${tags[t.start]}` }, tags[t.start]) : h("span", {})))]),
-    !readOnly() && h("form", { id: "order", on: { submit: event => { event.preventDefault(); const box = event.target.querySelector("input");
-      if (box.value.trim()) api("/api/order", { text: box.value, ...(isLive() ? {} : { at: ui.cursor }) }).then(refresh).catch(error => say(error.message)); box.value = ""; } } },
-      h("label", { for: "order-text" }, "Donner un ordre"), h("input", { type: "text", id: "order-text", placeholder: "écarte la une" }), h("button", { class: "quiet" }, "Envoyer")));
+      tags[t.start] ? h("span", { class: `tag ${tags[t.start]}` }, tags[t.start]) : h("span", {})))]));
   const line = $(`line-${index}`);
-  if (line) line.scrollIntoView({ block: "nearest" });
+  if (line) line.scrollIntoView({ block: index === ui.turns.length - 1 ? "end" : "nearest" });
 }
 
 // ---- moving in the meeting

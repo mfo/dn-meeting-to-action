@@ -91,7 +91,7 @@ La page est une pile, sur le modèle de `docs/maquettes/pile-terminal.dc.html` :
 - **« Passage autour »** : une case qui montre, dans la carte, les trois répliques d'avant et
   d'après la phrase d'origine, pour toutes les cartes.
 - **En bas, collé** : la dernière phrase dite, avec ‹ › pour avancer ou reculer d'une réplique. Un
-  clic ouvre le transcript, de la plus récente à la plus ancienne, chapitre par chapitre ; les
+  clic ouvre le transcript, chapitre par chapitre, la dernière phrase juste au-dessus de la barre ; les
   répliques à l'origine d'une carte sont marquées, et un clic y place la lecture.
 - **Quand la pile est vide** : le bilan, chaque carte dépliable sur sa phrase et son texte, et le
   résumé.

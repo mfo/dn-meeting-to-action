@@ -37,11 +37,11 @@ def test_the_pile_puts_new_cards_behind_and_a_card_put_off_under_the_others():
     assert [c["entry"]["id"] for c in run(f"pile({json.dumps(cards)}, 'e4')")["open"]] == ["e4", "e2", "e1"]  # brought forward from the band
 
 
-def test_the_transcript_reads_from_the_latest_line_of_the_latest_chapter():
+def test_the_transcript_reads_in_order_chapter_by_chapter_so_the_last_line_sits_above_the_bar():
     turns = [{"start": s, "text": str(s)} for s in (0, 30, 70, 100)]
     chapters = [{"id": "c1", "title": "Export", "start": 0, "end": 60}, {"id": "c2", "title": "Recette", "start": 60, "end": None}]
-    blocks = run(f"newestFirst({json.dumps(turns)}, {json.dumps(chapters)})")
-    assert [(b["chapter"]["title"], [t["start"] for t in b["lines"]]) for b in blocks] == [("Recette", [100, 70]), ("Export", [30, 0])]
+    blocks = run(f"byChapter({json.dumps(turns)}, {json.dumps(chapters)})")
+    assert [(b["chapter"]["title"], [t["start"] for t in b["lines"]]) for b in blocks] == [("Export", [0, 30]), ("Recette", [70, 100])]
 
 
 def test_the_passage_around_a_card_keeps_three_lines_on_each_side():
