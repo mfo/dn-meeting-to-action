@@ -1,9 +1,10 @@
 # meeting-bot
 
 Un assistant de réunion qui tourne entièrement sur ce Mac : il enregistre la réunion, la transcrit
-au fil de l'eau, relève en direct les décisions, les actions et les questions dans un tableau de
-bord où vous les validez, puis rédige le compte rendu. Aucun son ni aucun texte ne quitte la
-machine, sauf quand vous demandez la création d'une issue GitHub.
+au fil de l'eau, et en tire ce qu'il faut faire ensuite : des issues à créer et des mails à envoyer,
+déjà rédigés, dans une pile que vous videz pendant ou après la réunion. Puis il rédige le compte
+rendu. Aucun son ni aucun texte ne quitte la machine, sauf l'issue que vous créez ; un mail s'ouvre
+dans votre propre messagerie, qui l'envoie.
 
 > **Prévenez les participants.** Enregistrer et transcrire une réunion suppose que tout le monde le
 > sache. Dites-le en début de réunion, et ne lancez pas la capture si quelqu'un s'y oppose.
@@ -12,13 +13,14 @@ machine, sauf quand vous demandez la création d'une issue GitHub.
 
 Un dossier par réunion dans `~/meetings/<date>-<nom>/` :
 
-- `transcript.md` : les tours de parole horodatés, attribués à « moi » (le micro) ou « les autres »
-  (le son de la visio) ;
-- `notes.md` : résumé, décisions, actions avec porteur, questions ouvertes ;
-- `actions.md` : les actions seules, en cases à cocher, les vôtres en premier ;
+- `transcript.md` : les tours de parole horodatés, attribués à un locuteur (« Locuteur 1 » pour le
+  micro, « Locuteur 2 » pour le son de la visio, en attendant une vraie reconnaissance des voix) ;
+- `notes.md` : résumé, décisions, actions faites par chapitre, actions non traitées ou pas utiles,
+  questions ouvertes ;
+- `actions.md` : les actions seules, en cases à cocher : les faites cochées, par chapitre ;
 - `transcript-live.md` : le transcript provisoire écrit pendant la réunion ;
-- `entrees.md` : ce que l'assistant a relevé, rangé en validé, non relu et écarté ;
-- `propositions/` : les brouillons d'issue ; `captures/` : les captures d'écran jointes à une entrée ;
+- `entrees.md` : les cartes de la réunion et ce qui en a été fait : faites, pas utiles, non traitées ;
+- `propositions/` : les brouillons d'issue et de mail ; `captures/` : les captures d'écran jointes à une carte ;
 - `assistant/journal.jsonl` : le journal d'événements de la réunion, d'où tout l'affichage se
   recalcule (voir plus bas) ;
 - `audio/` : le son des deux pistes, compressé sans perte (flac) ;
@@ -70,59 +72,52 @@ meeting replay ~/meetings/2026-12-10-point-hebdo --film   # la revoit telle qu'e
 qu'à cette machine et ne charge rien d'extérieur. Des captures du direct et du rejeu sont dans
 `docs/captures/`, et les maquettes qui ont servi de modèle dans `docs/maquettes/`.
 
-- **La bande du direct**, collée en haut : l'heure, le chapitre et la sous-section en cours, la
-  dernière phrase en grand avec qui parle. À droite, « Où en est l'IA » : jusqu'où elle a analysé,
-  le morceau en cours d'analyse, son retard sur la réunion, la dernière entrée relevée.
-- **Le fil de la réunion** : une frise dont toutes les lignes partagent le même axe de temps. Les
-  chapitres sont des bandes à leur vraie largeur. Les sous-sections sont les morceaux analysés,
-  titrés du sujet que le modèle leur a donné ; celui en cours d'analyse est hachuré. Viennent
-  ensuite la parole de chacun, les entrées, et l'avancement de l'analyse. Le survol d'une
-  sous-section dit si le modèle y voyait un changement de sujet, et s'il a été refusé parce que le
-  chapitre était trop récent. Sous la frise, les sous-sections du chapitre choisi sont reprises en
-  pastilles, avec leur titre complet.
-- **En ce moment**, à gauche : les dernières phrases, la plus récente en haut. Chaque phrase se
-  corrige ; la correction propose une ligne pour le glossaire.
-- **Le chapitre**, à droite : ses entrées (décisions, actions, questions, sujets de ticket), la plus
-  récente en haut, chacune avec les phrases exactes qui la fondent. Les questions restées en
-  suspens sont rappelées en tête, quel que soit le chapitre où elles ont été posées.
+La page est une pile, sur le modèle de `docs/maquettes/pile-terminal.dc.html` :
 
-Cliquer une sous-section filtre ce qui est dessous : ses phrases, ce que l'IA en a compris
-(opérations appliquées et refusées avec leur raison, durée d'analyse, délai avant apparition) et
-les entrées qui en viennent. Un second clic, ou Échap, lève le filtre. Une sous-section est
-toujours un morceau, même court : pour les lire, zoomer sur un chapitre serait la suite.
+- **En haut, collé** : le titre et une seule barre pour toute la réunion. Lecture (en rejeu), temps
+  écoulé, chapitres en bande fine, et une pastille par carte au moment où elle a été dite : cyan
+  pour une issue, magenta pour un mail. Cliquer une pastille met sa carte en tête de pile. En direct,
+  la barre se remplit et la partie en cours d'analyse est hachurée.
+- **Au centre, la pile** : une carte à la fois, les suivantes en retrait derrière. Chaque carte est
+  une proposition déjà rédigée par `pi` dès qu'elle apparaît, quand l'analyse n'a plus rien en
+  attente : le titre et la description d'une issue, ou le destinataire, la copie, la copie cachée,
+  l'objet et le corps d'un mail. Tout se modifie dans la carte. Elle porte aussi son porteur (le
+  locuteur), son échéance quand elle est dite, et la phrase d'origine, à réécouter.
+- **Trois gestes** : « Pas utile », « Plus tard » (la carte repasse sous la pile), et l'action
+  elle-même. Pour une issue, elle crée l'issue avec le texte affiché ; pour un mail, elle ouvre votre
+  messagerie avec les cinq champs remplis (un lien `mailto:`), et c'est vous qui envoyez. Le dernier
+  geste s'annule, sauf une issue créée. Les libellés des boutons sont tirés au sort par carte ; leur
+  nom pour un lecteur d'écran dit toujours ce qu'ils font.
+- **« Passage autour »** : une case qui montre, dans la carte, les trois répliques d'avant et
+  d'après la phrase d'origine, pour toutes les cartes.
+- **En bas, collé** : la dernière phrase dite, avec ‹ › pour avancer ou reculer d'une réplique. Un
+  clic ouvre le transcript, de la plus récente à la plus ancienne, chapitre par chapitre ; les
+  répliques à l'origine d'une carte sont marquées, et un clic y place la lecture.
+- **Quand la pile est vide** : le bilan, chaque carte dépliable sur sa phrase et son texte, et le
+  résumé.
 
-Une entrée vit pendant son chapitre : la suite de la discussion la précise, ferme une question qui
-reçoit sa réponse, fusionne deux redites, retire ce que le groupe abandonne. Rien ne demande de
-réponse immédiate. Quand vous prenez une entrée (corriger, valider, écarter), l'analyse ne la
-réécrit plus : elle propose une mise à jour, que vous acceptez ou non.
-
-Sur une entrée, « Enrichir » permet d'ajouter une note, le lien copié dans le presse-papiers ou
-une capture d'écran, et montre l'historique de ses versions. Pour lui rattacher une phrase,
-sélectionnez l'entrée par son numéro puis cliquez « Rattacher » sur la phrase. Un chapitre se
-renomme, se coupe (« Nouveau sujet ») et se fusionne avec le précédent.
-
-Une action ou un sujet de ticket validé offre « Préparer une issue » : `pi` rédige un brouillon,
-qui suit ensuite son entrée et se reprend quand elle s'enrichit, jusqu'à ce que vous
-l'enregistriez vous-même. « Créer l'issue » envoie exactement le texte affiché, après une
-confirmation. Si `pi` ou `gh` échoue, la raison s'affiche sur l'entrée et vous pouvez réessayer.
+« Résumé » et « Journal », en haut à droite, s'ouvrent à la demande. Le résumé s'écrit à la fin de
+la réunion, ou quand vous le demandez : il attend alors que l'analyse n'ait plus rien en attente.
+Une seule région est annoncée aux lecteurs d'écran : quand une carte arrive et quand un geste est
+fait. Le fond (une pluie de phrases et des robots qui se disputent) est décoratif et s'arrête quand
+le système demande de réduire les animations.
 
 ### À la voix
 
-Dites le mot d'appel puis un ordre, sur votre micro : « OK ordinateur, valide l'entrée un ». Vous
-pouvez vous couper dans la visio pour le dire : l'outil écoute le micro lui-même. Le mot d'appel
-se règle avec `MEETING_WAKE_WORD`. Les ordres compris : valider ou écarter une entrée, la
-compléter avec ce qui vient d'être dit, préparer son issue, ouvrir un nouveau sujet, lui joindre
-le lien du presse-papiers ou une capture d'écran. La page affiche l'ordre entendu et ce qui a été
-fait. Créer une issue ne se fait pas à la voix. Le même ordre peut se taper dans « Donner un
-ordre ».
+Dites le mot d'appel puis un ordre : « OK ordinateur, écarte la une ». Tout participant peut donner
+un ordre ; l'ordre garde qui l'a dit. Le mot d'appel se règle avec `MEETING_WAKE_WORD`. Les ordres
+compris : retenir une carte, la marquer pas utile, la compléter avec ce qui vient d'être dit,
+préparer son brouillon, ouvrir un nouveau sujet, lui joindre le lien du presse-papiers ou une
+capture d'écran. Rien ne quitte la machine à la voix : créer une issue ou ouvrir un mail reste un
+clic. Le même ordre peut se taper sous le transcript.
 
 L'ordre est reconnu dans le transcript : comptez une dizaine de secondes entre la phrase et son
-effet. Seule votre piste donne des ordres ; sans casque, votre micro capte aussi les autres.
+effet. Ce qui est dit avant le mot d'appel, dans la même phrase, est analysé comme le reste.
 
 Tout est sauvegardé à chaque pas : si l'assistant s'arrête, `meeting dashboard <dossier>` retrouve
-les entrées, leurs validations et les brouillons. À `meeting stop`, l'assistant finit d'analyser
-la fin de la réunion, puis le compte rendu part des entrées validées, complétées par le transcript
-final. Le tableau de bord reste ouvert jusqu'à la réunion suivante.
+les cartes, les gestes et les brouillons. À `meeting stop`, l'assistant finit d'analyser la fin de
+la réunion et écrit le résumé, puis le compte rendu ne reprend comme actions que les cartes faites,
+et liste les autres à part. Le tableau de bord reste ouvert jusqu'à la réunion suivante.
 
 `meeting start` vérifie que la sortie son du Mac passe par BlackHole. Ensuite, toutes les trente
 secondes, la capture est contrôlée : enregistrement toujours en cours, son des autres participants
@@ -158,7 +153,7 @@ Réglages par variables d'environnement, avec leurs valeurs par défaut :
 | `MEETING_ASR_MODEL` | `mlx-community/cohere-transcribe-2.0-bf16` |
 | `MEETING_LLM_MODEL` | `qwen4:35b-a3b` |
 | `MEETING_GH_REPO` | aucun : le dépôt des issues est demandé, les numéros cités ne sont pas cherchés |
-| `MEETING_GRAPH_SETTING` | `base` |
+| `MEETING_GRAPH_SETTING` | `actions` (issues et mails, `analyse-v6`) ; `base` garde l'analyse d'avant |
 | `MEETING_PORT` | `8765` |
 | `MEETING_WAKE_WORD` | `OK ordinateur` |
 
@@ -191,23 +186,26 @@ graph LR
   debut -.->|ordre| interpreter --> fin
 ```
 
-Chaque entrée créée ouvre son propre fil dans le graphe d'une entrée, qui attend vos décisions :
+Chaque issue ou mail ouvre son propre fil dans le graphe d'une carte, qui attend vos gestes :
 
 ```mermaid
 graph LR
-  debut([entrée]) --> attendre_decision
-  attendre_decision -.->|écarter| ecarter --> fin([fin])
-  attendre_decision -.->|valider| valider
-  valider -.->|décision, question| fin
-  valider -.->|action, ticket| attendre_demande
-  attendre_demande -.->|préparer, reprendre| rediger --> attendre_demande
-  attendre_demande -.->|modifier| enregistrer_brouillon --> attendre_demande
-  attendre_demande -.->|créer| verifier_publication
-  verifier_publication -.->|refus| attendre_demande
+  debut([carte]) --> attendre
+  attendre -.->|préparer, reprendre| rediger --> attendre
+  attendre -.->|modifier| enregistrer_brouillon --> attendre
+  attendre -.->|pas utile| ecarter --> attendre
+  attendre -.->|plus tard| remettre --> attendre
+  attendre -.->|mail ouvert| ouvrir_mail --> attendre
+  attendre -.->|annuler| annuler --> attendre
+  attendre -.->|créer l'issue| verifier_publication
+  verifier_publication -.->|refus| attendre
   verifier_publication -.->|accord| creer_issue
-  creer_issue -.->|échec| attendre_demande
-  creer_issue -.->|créée| fin
+  creer_issue -.->|échec| attendre
+  creer_issue -.->|créée| fin([fin])
 ```
+
+Le code dit quels gestes une carte accepte dans son état : rien pendant la rédaction, seulement
+« annuler » après « pas utile » ou « mail ouvert », et l'action finale seulement une fois rédigée.
 
 ### Ce qu'est une entrée
 
@@ -234,7 +232,7 @@ encore ouvertes, désignées par leur identifiant : `creer`, `preciser`, `fermer
 - **Tout changement est un événement**, écrit au journal avant d'être appliqué. Une entrée en
   attente survit à l'arrêt du programme, et un traitement interrompu reprend au morceau suivant
   sans doublon.
-- **Les effets de bord sont au bout du graphe, derrière une validation.** Un rejeu ne crée jamais
+- **Les effets de bord sont au bout du graphe, derrière un clic.** Un rejeu ne crée jamais
   d'issue et n'écrit que dans son propre dossier.
 - **Le direct et le retraitement passent par la même chaîne** (`process.Pipeline`), du son aux
   morceaux. `transcript.md`, lui, est refait à l'arrêt sur les pistes entières : ses tours ne sont
@@ -248,16 +246,16 @@ encore ouvertes, désignées par leur identifiant : `creer`, `preciser`, `fermer
 
 | Nœud | Ce qu'il fait | Ce qu'il peut toucher |
 |---|---|---|
-| `analyser` | Appelle le modèle sur un morceau, avec le glossaire, un résumé glissant et les entrées en cours | Ollama en local |
+| `analyser` | Appelle le modèle sur un morceau, avec le glossaire, les titres des chapitres et les entrées déjà relevées | Ollama en local |
 | `appliquer` | Applique les opérations selon les règles ci-dessus, ouvre ou ferme un chapitre, repère les numéros cités | Rien |
 | `chercher_references` | Demande à `gh` le titre et l'état d'une PR ou d'une issue | GitHub en lecture ; seul le numéro sort de la machine |
 | `interpreter` | Traduit un ordre en une commande et un numéro d'entrée | Ollama en local |
-| `rediger` | Lance `pi` avec le skill `issue` et l'extension `confine-issue.ts` | Lire la demande, écrire le brouillon, rien d'autre |
+| `rediger` | Lance `pi` avec le skill `issue` ou `mail` et l'extension `confine-issue.ts` | Lire la demande, écrire le brouillon, rien d'autre |
 | `verifier_publication` | Refuse en rejeu, sans dépôt, après une tentative sans réponse, ou pour un sujet de sécurité vers un dépôt qui n'est pas privé | GitHub en lecture (visibilité du dépôt) |
 | `creer_issue` | `gh issue create`, avec le texte affiché | GitHub en écriture : le seul nœud qui publie |
 
-`creer_issue` n'est atteignable qu'après une validation, un brouillon et une demande explicite ;
-aucun ordre vocal n'y mène. Le drapeau « sécurité » d'une entrée, posé par le modèle, se corrige
+`creer_issue` n'est atteignable qu'avec un brouillon et un clic ; aucun ordre vocal n'y mène. Un
+mail ne passe par aucun nœud qui publie : la page l'ouvre dans votre messagerie. Le drapeau « sécurité » d'une entrée, posé par le modèle, se corrige
 dans la page. Les ordres « lien » et « capture » lisent le presse-papiers (un lien web seulement)
 et l'écran de cette machine ; rien n'en sort. Chaque branche rend aussi une phrase courte, `said`,
 pensée pour un futur agent qui répondrait à voix haute.
@@ -277,11 +275,12 @@ s'arrêtant à cet endroit du journal.
 | `segment` | fait | Un segment de son reçu sur une piste |
 | `capture` | fait | Une alerte de capture qui apparaît ou disparaît, avec le niveau des pistes |
 | `order` | fait | Un ordre dicté ou tapé |
-| `action` | fait | Un geste de la personne : valider, écarter, corriger, rattacher, noter, renommer, demander un brouillon ou une création |
-| `utterance` | tiré | Une prise de parole transcrite |
+| `action` | fait | Un geste : brouillon, modification, création, mail ouvert, pas utile, plus tard, annulation, résumé demandé, ou une retouche (rattacher, noter, renommer) ; les brouillons lancés par l'assistant portent `by: auto` |
+| `speaker_named`, `speakers_merged` | fait | Un nom donné à une voix, deux voix reconnues comme une seule (sans écran pour l'instant) |
+| `utterance` | tiré | Une prise de parole transcrite, avec sa piste et son locuteur (`speaker` : identifiant, source, confiance) |
 | `turn` | tiré | Un tour de parole |
 | `chunk` | tiré | Un morceau analysé, écrit au moment où son résultat est apparu |
-| `model_call` | tiré | Un appel au modèle : nœud, prompt, texte envoyé, réponse brute, durée |
+| `model_call` | tiré | Un appel au modèle : nœud, prompt, texte envoyé, réponse brute, durée, jetons et temps de réflexion estimé |
 | `operation` | tiré | Une opération demandée par le modèle : appliquée ou refusée, et pourquoi |
 | `understood` | tiré | Un ordre interprété et ce qui en a été fait |
 | `effect` | tiré | Le résultat d'un effet de bord, ou son échec |
@@ -302,16 +301,17 @@ glossaire, réglage du graphe, prompt, modèle, étage de départ et journal d'o
 meeting reprocess ~/meetings/2026-12-10-point-hebdo                      # depuis les tours déjà transcrits
 meeting reprocess ~/meetings/2026-12-10-point-hebdo --from transcription # depuis le son
 meeting reprocess ~/meetings/2026-12-10-point-hebdo --setting autre      # avec un autre réglage du graphe
-meeting evaluate ~/meetings/2026-12-10-point-hebdo autre                 # contre ce que vous avez validé ou écarté
+meeting evaluate ~/meetings/2026-12-10-point-hebdo autre                 # contre ce que vous avez fait ou jugé pas utile
 ```
 
 Un retraitement écrit dans `replays/<réglage>-<étage>/` : son journal, son rapport, et
-`evaluation.md`. Repartir de l'analyse ne refait pas la transcription. Vos clics de la réunion
-d'origine y sont rejoués quand leur cible existe ; les autres sont comptés. Le rapport donne le
+`evaluation.md`. Repartir de l'analyse ne refait pas la transcription. Vos gestes de la réunion
+d'origine y sont rejoués quand leur cible existe ; les autres sont comptés. Les brouillons lancés
+par l'assistant ne sont pas rejoués. Le rapport donne le
 délai entre une phrase et l'apparition de son entrée, et la vitesse d'écoute soutenable : le
 rapport entre la durée de la réunion et le temps passé par le modèle. L'évaluation compte les
-entrées que vous aviez validées et qui sont retrouvées, celles que vous aviez écartées et qui
-sont reproposées, et les nouvelles.
+cartes que vous aviez faites et qui sont retrouvées, celles que vous aviez jugées pas utiles et
+qui sont reproposées, et les nouvelles.
 
 Une réunion enregistrée avant le journal en reçoit un, reconstruit depuis son transcript et
 marqué comme tel : ses heures sont estimées, ses délais ne sont pas des mesures, et elle n'a pas
@@ -337,19 +337,11 @@ transcript et les entrées. Sauter en arrière est immédiat. Sauter en avant da
 encore analysée montre le transcript et le dit ; les entrées arrivent quand le traitement y
 parvient.
 
-- **Le lecteur**, collé en haut à la place de la bande du direct : lecture, curseur, vitesse, et le
-  chapitre et la sous-section où se trouve le curseur. La frise montre toute la réunion ; seul le
-  curseur bouge. Cliquer l'axe ou un chapitre y place le curseur.
-- **La ligne « Analyse de l'IA »**, au bas de la frise : ce qui est transcrit, et l'analyse morceau
-  par morceau (fait, en cours, en échec). Cliquer un morceau ouvre son appel au modèle.
-- **Deux affichages** : « exploration » montre tout ce qui est traité ; « comme en direct » ne
-  montre que ce qui était visible à l'instant du curseur : entrées dans leur version d'alors, et
-  seulement les sous-sections dont l'analyse était déjà arrivée.
-- **Le journal des événements**, en bas : filtrable par type. Un appel au modèle montre le texte
-  exact envoyé, la réponse brute, la durée, et ce que le code en a fait, opérations refusées et
-  raisons comprises. « Lignée » sur une entrée liste tout ce qui lui est arrivé.
-- **Le film** (`--film`) relit le journal de la réunion elle-même, vos clics compris, sans rien
-  recalculer, en lecture seule.
+La page est la même qu'en direct : la barre du haut joue le son et sert de curseur, un geste fait
+en rejeu est daté à l'endroit du curseur, et un ordre dicté s'affiche à partir du moment où il a été
+dit. Le journal des événements, ouvert par « Journal », montre pour un appel au modèle le texte
+exact envoyé, la réponse brute, la durée et ce que le code en a fait. Le film (`--film`) relit le
+journal de la réunion elle-même, gestes compris, en lecture seule.
 
 ### Pour un agent qui parlerait dans la réunion
 
@@ -364,22 +356,23 @@ participants pour une voix de synthèse. Les phrases `said` des branches sont le
   de parole est écartée quand elle est à la fois courte, nettement plus faible que la voix habituelle
   de la piste et réduite à un de ces mots. Les seuils (`transcribe.py`) n'ont pas été réglés sur un
   vrai enregistrement.
-- Une entrée apparaît environ deux minutes après la phrase qui la fonde (102 et 118 s en médiane
-  sur deux réunions retraitées, voir `bench/graph-settings.md`) : un morceau n'est analysé qu'une
-  fois plein ou après une minute de silence, puis l'analyse prend 20 à 40 s.
+- Une carte apparaît plus d'une minute après la phrase qui la fonde : 77 s en médiane et 134 s au
+  90e centile sur le direct d'un daily, avec l'analyse d'avant (`base`). Un morceau n'est analysé
+  qu'une fois plein ou après une minute de silence. Le réglage `actions` n'écrit plus de résumé à
+  chaque morceau, ce qui devrait raccourcir l'analyse : ce n'est pas encore mesuré.
 - Les entrées relevées restent nombreuses et longues sur une réunion dense.
 - Un ordre dicté met une dizaine de secondes à agir, davantage si l'analyse a du retard.
-- Tous les autres participants partagent une piste : le transcript ne les distingue pas entre eux.
+- Tous les autres participants partagent une piste : tant qu'aucune reconnaissance des voix ne
+  remplit `speaker`, ils sont tous « Locuteur 2 ».
 - Les deux pistes peuvent être décalées de quelques dixièmes de seconde l'une par rapport à l'autre.
 - Si aucune parole n'est captée, aucun compte rendu n'est écrit.
 - Le son conservé pèse de l'ordre de 100 Mo par heure de réunion pour les deux pistes.
 
 ## Ce qui n'a pas été vérifié
 
-- **Le direct sur une vraie réunion.** L'assistant n'a tourné en direct que sur la réunion
-  synthétique du test de bout en bout, qui dure trois minutes. Le regroupement des morceaux quand
-  l'analyse prend du retard et la surveillance continue de la capture n'ont jamais été observés
-  en conditions réelles.
+- **La pile sur une vraie réunion.** Le direct a tourné sur de vraies réunions avec l'analyse
+  d'avant ; la pile, l'analyse `actions` et la rédaction des cartes en arrière-plan n'ont tourné que
+  sur la réunion synthétique du test de bout en bout.
 - **Le film et l'évaluation sur de vrais clics.** Aucune vraie réunion n'a encore de journal
   d'origine : les trois du 10 décembre ont un journal reconstruit depuis leur transcript, sans son,
   sans clics, aux heures estimées. Le film et l'évaluation n'ont tourné que sur la réunion
@@ -397,11 +390,11 @@ participants pour une voix de synthèse. Les phrases `said` des branches sont le
 - **Le mot d'appel avec une vraie voix.** « OK ordinateur » est reconnu 48 fois sur 48 avec des voix
   de synthèse sur un son propre, et 6 fois sur 6 à travers le périphérique de bouclage du test. Ce
   bouclage abîme parfois la suite de la phrase : l'ordre est alors classé « non compris », sans
-  effet. Sans casque, la voix des autres peut aussi déclencher un ordre.
+  effet. Comme tout participant peut donner un ordre, sans casque la visio peut aussi en déclencher.
 - **Lien du presse-papiers, capture d'écran, création réelle d'une issue, recherche d'un numéro
   cité** : uniquement contre des doubles.
-- **La pertinence** reste à juger sur une vraie réunion. Le résumé glissant que le modèle tient
-  grossit bien au-delà de ce qui lui est demandé ; seule sa fin lui est redonnée.
+- **La pertinence** reste à juger sur une vraie réunion : « pas utile » est l'étiquette qui permettra
+  de la mesurer.
 - **Le filtre des mots inventés** sur du bruit n'est toujours pas réglé sur un vrai enregistrement.
 - **L'absence de télémétrie** est assurée par configuration (le traçage LangSmith est désactivé au
   chargement, un test le contrôle) ; le trafic réseau n'a pas été observé.
@@ -415,12 +408,13 @@ uv run python tests/e2e/run.py   # bout en bout, plusieurs minutes, joue du son 
 
 Le test de bout en bout fait dire une réunion de `tests/e2e/dialogue.txt` par les voix françaises de
 macOS, la joue dans BlackHole (les autres) et dans le périphérique « Microsoft Teams Audio » (qui
-remplace le micro, pour un test silencieux). Pendant la capture, il attend qu'une décision et une
-action apparaissent dans le tableau de bord, valide l'action et fait rédiger son brouillon d'issue,
-puis vérifie qu'un chapitre est titré, qu'une entrée a été précisée par la suite de la discussion
-et que l'ordre « OK ordinateur, valide l'entrée un » dit dans la réunion a été exécuté. Après
-l'arrêt, il vérifie que le son est conservé, que le journal seul redonne l'état final du direct,
-que retraiter le son redonne les mêmes tours, et que le rapport et l'évaluation sont produits.
+remplace le micro, pour un test silencieux). Pendant la capture, il attend une issue et un mail,
+rédigés en arrière-plan, ouvre le mail et marque une autre carte pas utile, puis vérifie qu'un
+chapitre est titré et que l'ordre « OK ordinateur, valide l'entrée un » dit dans la réunion a été
+exécuté. Après l'arrêt, il vérifie que l'annonce de la migration de la recette est devenue un mail,
+que `entrees.md` range le mail ouvert parmi les faites, que le son est conservé, que le journal
+seul redonne l'état final du direct, que retraiter le son redonne les mêmes tours, et que le
+rapport et l'évaluation sont produits.
 Il vérifie ensuite le transcript, le compte rendu et la suppression de l'audio. `gh` y est remplacé
 par une commande qui échoue : rien ne part vers GitHub. Ne le lancez pas pendant une réunion. Sans Teams, indiquez un autre périphérique de bouclage avec `E2E_ME_DEVICE`.
 
