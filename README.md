@@ -152,7 +152,7 @@ Réglages par variables d'environnement, avec leurs valeurs par défaut :
 | `MEETING_OUTPUT_DEVICES` | `Périphérique à sortie multiple,Multi-Output Device,BlackHole 2ch` |
 | `MEETING_ASR_MODEL` | `mlx-community/cohere-transcribe-2.0-bf16` |
 | `MEETING_LLM_MODEL` | `qwen4:35b-a3b` |
-| `MEETING_GH_REPO` | aucun : le dépôt des issues est demandé, les numéros cités ne sont pas cherchés |
+| `MEETING_GH_REPO` | `demarche-numerique/demarche.numerique.gouv.fr` : le dépôt des issues, et celui où les numéros cités sont cherchés (seul le numéro sort) ; vide pour aucun des deux |
 | `MEETING_GRAPH_SETTING` | `actions` (issues et mails, `analyse-v6`) ; `base` garde l'analyse d'avant |
 | `MEETING_PORT` | `8765` |
 | `MEETING_WAKE_WORD` | `OK ordinateur` |

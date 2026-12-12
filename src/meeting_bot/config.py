@@ -27,7 +27,8 @@ LLM_MODEL = os.environ.get("MEETING_LLM_MODEL", "qwen4:35b-a3b")
 OLLAMA_URL = os.environ.get("MEETING_OLLAMA_URL", "http://localhost:11434")
 LLM_SEED = int(os.environ.get("MEETING_LLM_SEED", "42"))  # with temperature 0, the same question gets the same answer
 LLM_NUM_CTX = int(os.environ.get("MEETING_LLM_NUM_CTX", "32768"))  # fixed, so that Ollama never truncates in silence
-GH_REPO = os.environ.get("MEETING_GH_REPO", "")  # default repository for the issues the notes agent drafts
+# where the issues go, and where the numbers cited in the meeting are looked up; empty for neither
+GH_REPO = os.environ.get("MEETING_GH_REPO", "demarche-numerique/demarche.numerique.gouv.fr")
 GRAPH_SETTING = os.environ.get("MEETING_GRAPH_SETTING", "actions")  # graph/settings/<name>.json
 DASHBOARD_PORT = int(os.environ.get("MEETING_PORT", "8765"))
 WAKE_WORD = os.environ.get("MEETING_WAKE_WORD", "OK ordinateur")  # said on the user's track before a spoken order
