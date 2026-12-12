@@ -14,7 +14,7 @@ ME_DEVICE = os.environ.get("MEETING_ME_DEVICE", "Micro MacBook Pro")
 OUTPUT_DEVICES = os.environ.get(
     "MEETING_OUTPUT_DEVICES", "Périphérique à sortie multiple,Multi-Output Device,BlackHole 2ch"
 ).split(",")
-TRACKS = {"les autres": "others", "moi": "me"}
+TRACKS = {"sortie": "others", "micro": "me"}  # what the Mac plays, what its microphone hears
 
 SAMPLE_RATE = 16000
 WATCH_SECONDS = 120

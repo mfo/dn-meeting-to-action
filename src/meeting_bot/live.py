@@ -4,7 +4,7 @@ import time
 import numpy as np
 import soundfile as sf
 
-from . import audio, config, transcribe
+from . import audio, config, speakers, transcribe
 
 
 MAX_UNREADABLE_PASSES = 10
@@ -95,8 +95,9 @@ def run(meeting_dir, name, started_at, running, heard=None, tick=None):
 
         def emit(line):
             stamp = transcribe.timestamp(line.start)
-            print(f"[{stamp}] {line.speaker} : {line.text}", flush=True)
-            output.write(f"\n**[{stamp}] {line.speaker}** : {line.text}\n")
+            who = speakers.label(line.speaker)
+            print(f"[{stamp}] {who} : {line.text}", flush=True)
+            output.write(f"\n**[{stamp}] {who}** : {line.text}\n")
             output.flush()
             if heard:
                 heard(line)

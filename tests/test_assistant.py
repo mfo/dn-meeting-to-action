@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+from meeting_bot import transcribe
 from meeting_bot.assistant import events, graphs, log, process, settings
 from meeting_bot.assistant.run import Run
 
@@ -38,11 +39,11 @@ class Model:
 
 
 FIRST = chunk(
-    turn(0, "les autres", "Bonjour. L'export est trop lent. Il faut passer en asynchrone."),
-    turn(5, "moi", "Est-ce qu'on prévient par courriel ?"),
+    turn(0, "spk-2", "Bonjour. L'export est trop lent. Il faut passer en asynchrone."),
+    turn(5, "spk-1", "Est-ce qu'on prévient par courriel ?"),
     through=2,
 )
-SECOND = chunk(turn(10, "les autres", "Avec un écran d'attente. Et oui, on prévient par courriel."), through=3)
+SECOND = chunk(turn(10, "spk-2", "Avec un écran d'attente. Et oui, on prévient par courriel."), through=3)
 CREATE = {"ops": [
     op("creer", "Passer l'export en asynchrone.", quote="Il faut passer en asynchrone."),
     op("creer", "Prévient-on par courriel ?", type="question", quote="Est-ce qu'on prévient par courriel ?", tour=2),
@@ -66,8 +67,8 @@ def test_an_entry_is_created_with_the_sentence_that_founds_it(tmp_path):
     run.feed(FIRST)
 
     entry = run.content("e1")
-    assert entry["passages"] == [{"at": 0, "speaker": "les autres", "text": "Il faut passer en asynchrone.", "found": True}]
-    assert run.content("e2")["passages"][0]["speaker"] == "moi"
+    assert entry["passages"] == [{"at": 0, "speaker": "spk-2", "text": "Il faut passer en asynchrone.", "found": True}]
+    assert run.content("e2")["passages"][0]["speaker"] == "spk-1"
     assert run.snapshot()["chapters"] == [{"id": "c1", "title": "Export PDF", "start": 0, "end": None}]
     assert [e["status"] for e in run.snapshot()["entries"]] == ["en_attente", "en_attente"]
 
@@ -82,7 +83,7 @@ def test_an_entry_is_refined_and_keeps_its_versions(tmp_path):
     refine = op("preciser", "Passer l'export en asynchrone, avec un écran d'attente.", id="e1", quote="Avec un écran d'attente.", why="ajout de l'écran d'attente")
     reword = op("preciser", "Passer l'export en asynchrone avec un écran d'attente", id="e1", quote="Avec un écran d'attente.")
     run = run_with(tmp_path, CREATE, {"ops": [refine]}, {"ops": [reword]})
-    run.feed(FIRST), run.feed(SECOND), run.feed(chunk(turn(20, "moi", "Avec un écran d'attente."), through=4))
+    run.feed(FIRST), run.feed(SECOND), run.feed(chunk(turn(20, "spk-1", "Avec un écran d'attente."), through=4))
 
     entry = run.content("e1")
     assert entry["text"] == "Passer l'export en asynchrone, avec un écran d'attente."
@@ -102,18 +103,18 @@ def test_once_a_person_took_an_entry_the_model_only_suggests(tmp_path):
     entry = run.content("e1")
     assert (entry["text"], entry["state"], entry["frozen"]) == ("Rendre l'export asynchrone.", "ouverte", True)
     assert entry["proposal"]["text"].endswith("écran d'attente.")
-    assert entry["versions"][-1]["by"] == "moi"
+    assert entry["versions"][-1]["by"] == "personne"
 
     run.edit("proposition", "e1", accept=True)
     assert run.content("e1")["text"].endswith("écran d'attente.") and "proposal" not in run.content("e1")
-    run.feed(chunk(turn(20, "moi", "Avec un écran d'attente."), through=4))
+    run.feed(chunk(turn(20, "spk-1", "Avec un écran d'attente."), through=4))
     assert "courriel" in run.content("e1")["proposal"]["text"]
     run.edit("proposition", "e1", accept=False)
     assert "proposal" not in run.content("e1") and run.content("e1")["text"].endswith("écran d'attente.")
 
 
 def test_a_question_is_closed_by_its_answer_even_chapters_later(tmp_path):
-    later = chunk(turn(400, "les autres", "Autre sujet, la recette. Et oui, on prévient par courriel."), through=3)
+    later = chunk(turn(400, "spk-2", "Autre sujet, la recette. Et oui, on prévient par courriel."), through=3)
     close = op("fermer", "Oui, par courriel.", id="e2", quote="on prévient par courriel")
     run = run_with(tmp_path, CREATE, {"change": True, "title": "Recette", "ops": [close, op("retirer", id="e1")]})
     run.feed(FIRST), run.feed(later)
@@ -150,7 +151,7 @@ def test_a_young_chapter_is_not_cut(tmp_path):
     run.feed(FIRST)
     run.feed(SECOND)  # ten seconds in: too early to believe a change of subject
     assert len(run.snapshot()["chapters"]) == 1
-    run.feed(chunk(turn(300, "moi", "Passons à la recette."), through=4))
+    run.feed(chunk(turn(300, "spk-1", "Passons à la recette."), through=4))
     assert [(c["title"], c["start"], c["end"]) for c in run.snapshot()["chapters"]] == [("Export PDF", 0, 300), ("Recette", 300, None)]
 
 
@@ -158,7 +159,7 @@ def test_each_chunk_keeps_its_subject_as_a_subsection_even_when_reread(tmp_path)
     run = run_with(tmp_path, CREATE, {"change": True, "title": "Recette"}, {"change": True, "title": "Notification"})
     run.feed(FIRST)
     run.feed(SECOND)
-    run.feed(chunk(turn(300, "moi", "Passons au courriel."), through=4))
+    run.feed(chunk(turn(300, "spk-1", "Passons au courriel."), through=4))
     topics = [step["topic"] for step in run.snapshot()["steps"]]
     assert topics == [
         {"title": "Export PDF", "change": False, "cut": True},
@@ -194,7 +195,7 @@ def test_the_state_is_rebuilt_from_the_log_alone_without_model_or_effect(tmp_pat
     world = World()
     first = run_with(tmp_path, CREATE, {"ops": [op("preciser", "Passer l'export en asynchrone, avec un écran d'attente.", id="e1", quote="Avec un écran d'attente.")]},
                      effects=True, draft=world.draft, publish=world.publish, is_private=lambda repo: True)  # fmt: skip
-    heard(first, turn(0, "les autres", "Il faut passer en asynchrone."))
+    heard(first, turn(0, "spk-2", "Il faut passer en asynchrone."))
     first.feed(FIRST), first.feed(SECOND)
     first.resume("e2", {"action": "ecarter"})
     first.resume("e1", {"action": "valider", "text": "Rendre l'export asynchrone."})
@@ -263,7 +264,7 @@ def test_why_an_operation_was_refused_is_recorded(tmp_path):
 def test_reprocessing_from_the_analysis_reuses_the_turns_and_replays_the_clicks(tmp_path, monkeypatch):
     meeting = tmp_path / "reunion"
     original = Run(meeting / "assistant", SETTING, chat=Model(CREATE))
-    for said in (turn(0, "les autres", "Bonjour. L'export est trop lent. Il faut passer en asynchrone."), turn(5, "moi", "Est-ce qu'on prévient par courriel ?")):
+    for said in (turn(0, "spk-2", "Bonjour. L'export est trop lent. Il faut passer en asynchrone."), turn(5, "spk-1", "Est-ce qu'on prévient par courriel ?")):
         original.heard(vars(said))
     original.feed(FIRST)
     original.resume("e1", {"action": "valider"}), original.resume("e2", {"action": "ecarter"})
@@ -314,7 +315,7 @@ def test_a_long_silence_closes_the_chunk_in_progress(tmp_path):
     run = run_with(tmp_path)
     closed = []
     feeder = process.Feeder(run, closed.append, lambda *order: None)
-    for said in (turn(0, "moi", "Une première phrase assez longue."), turn(4, "moi", "Une deuxième phrase assez longue."), turn(200, "les autres", "Bien plus tard, autre chose.")):
+    for said in (turn(0, "spk-1", "Une première phrase assez longue."), turn(4, "spk-1", "Une deuxième phrase assez longue."), turn(200, "spk-2", "Bien plus tard, autre chose.")):
         feeder.turn(said)
     assert [len(c["turns"]) for c in closed] == [2] and closed[0]["through"] == 2
 
@@ -437,7 +438,7 @@ def heard(run, *turns):
 
 def test_the_transcript_and_an_entry_are_enriched_by_hand(tmp_path):
     run = run_with(tmp_path, CREATE, effects=True, clipboard=lambda: "https://example.test/doc", capture=lambda entry_id: f"{entry_id}-120000.png")
-    heard(run, turn(0, "les autres", "Il faut passer en asynchrone."), turn(5, "moi", "Avec un écran d'attente."))
+    heard(run, turn(0, "spk-2", "Il faut passer en asynchrone."), turn(5, "spk-1", "Avec un écran d'attente."))
     run.feed(FIRST)
 
     assert run.edit("corriger_tour", index=1, text="Avec un écran d'attente clair.")["before"] == "Avec un écran d'attente."
@@ -458,15 +459,15 @@ def test_the_transcript_and_an_entry_are_enriched_by_hand(tmp_path):
 
 
 def test_only_the_user_can_give_an_order_and_the_wake_word_may_be_misheard():
-    assert events.spoken_order(turn(0, "moi", "Donc voilà. OK greffier, valide le ticket 1."), "OK greffier") == "valide le ticket 1"
-    assert events.spoken_order(turn(0, "moi", "Okay greffié complète la une"), "OK greffier") == "complète la une"
-    assert events.spoken_order(turn(0, "les autres", "OK greffier, valide le ticket 1."), "OK greffier") is None
-    assert events.spoken_order(turn(0, "moi", "Le greffier du tribunal est OK."), "OK greffier") is None
-    assert events.spoken_order(turn(0, "moi", "OK greffier."), "OK greffier") is None
-    assert events.spoken_order(turn(0, "moi", "Et greffier, complète l'entrée 2."), "OK greffier") == "complète l'entrée 2."[:-1]
-    assert events.spoken_order(turn(0, "moi", "On a vu le greffier hier."), "OK greffier") is None
-    assert events.spoken_order(turn(0, "moi", "Je préfère qu'on le traite à part."), "OK greffier") is None
-    assert events.spoken_order(turn(0, "moi", "Et pendant que j'y pense, ok, greffié, valide l'entrée 1."), "OK greffier") == "valide l'entrée 1"
+    assert events.spoken_order(turn(0, "spk-1", "Donc voilà. OK greffier, valide le ticket 1."), "OK greffier") == "valide le ticket 1"
+    assert events.spoken_order(turn(0, "spk-1", "Okay greffié complète la une"), "OK greffier") == "complète la une"
+    assert events.spoken_order(turn(0, "spk-2", "OK greffier, valide le ticket 1."), "OK greffier") is None
+    assert events.spoken_order(turn(0, "spk-1", "Le greffier du tribunal est OK."), "OK greffier") is None
+    assert events.spoken_order(turn(0, "spk-1", "OK greffier."), "OK greffier") is None
+    assert events.spoken_order(turn(0, "spk-1", "Et greffier, complète l'entrée 2."), "OK greffier") == "complète l'entrée 2."[:-1]
+    assert events.spoken_order(turn(0, "spk-1", "On a vu le greffier hier."), "OK greffier") is None
+    assert events.spoken_order(turn(0, "spk-1", "Je préfère qu'on le traite à part."), "OK greffier") is None
+    assert events.spoken_order(turn(0, "spk-1", "Et pendant que j'y pense, ok, greffié, valide l'entrée 1."), "OK greffier") == "valide l'entrée 1"
 
 
 def test_a_spoken_order_does_what_a_click_would(tmp_path):
@@ -474,7 +475,7 @@ def test_a_spoken_order_does_what_a_click_would(tmp_path):
                    {"commande": "completer", "entree": "1", "texte": "à livrer avant la recette"},
                    {"commande": "nouveau_sujet", "entree": "", "texte": "Recette"},
                    {"commande": "inconnue", "entree": "", "texte": ""})  # fmt: skip
-    heard(run, turn(0, "les autres", "Il faut passer en asynchrone."), turn(30, "moi", "Avec un écran d'attente."))
+    heard(run, turn(0, "spk-2", "Il faut passer en asynchrone."), turn(30, "spk-1", "Avec un écran d'attente."))
     run.feed(FIRST)
 
     assert run.command("valide le ticket 1", at=20)["done"] == "Entrée 1 validée."
@@ -494,13 +495,13 @@ def test_a_spoken_order_does_what_a_click_would(tmp_path):
 
 def test_chunker_closes_on_turn_count_and_counts_source_turns():
     chunker = events.Chunker(SETTING)
-    closed = [c for i in range(SETTING.chunk_turns + 1) for c in chunker.add(turn(i, "moi", "Une phrase assez longue pour compter."))]
+    closed = [c for i in range(SETTING.chunk_turns + 1) for c in chunker.add(turn(i, "spk-1", "Une phrase assez longue pour compter."))]
     assert len(closed) == 1 and closed[0]["through"] == SETTING.chunk_turns
     assert chunker.flush()["through"] == SETTING.chunk_turns + 1
 
 
 def test_a_monologue_is_cut_at_sentence_ends():
-    long = events.Turn(0, 100, "les autres", "Une phrase assez longue pour compter. " * 200)
+    long = events.Turn(0, 100, "spk-2", "Une phrase assez longue pour compter. " * 200)
     parts = events.split_long(long, SETTING.chunk_chars)
     assert len(parts) > 1 and all(len(p.text) <= SETTING.chunk_chars for p in parts)
     assert parts[0].start == 0 and parts[-1].end == pytest.approx(100)
@@ -508,9 +509,9 @@ def test_a_monologue_is_cut_at_sentence_ends():
 
 def test_live_utterances_are_merged_into_the_turns_a_replay_reads():
     merger = events.TurnMerger()
-    said = [events.Turn(0, 1, "moi", "Bonjour."), events.Turn(1.5, 3, "moi", "On commence."), events.Turn(3.2, 4, "les autres", "Oui."), events.Turn(9, 10, "les autres", "Alors.")]
+    said = [events.Turn(0, 1, "spk-1", "Bonjour."), events.Turn(1.5, 3, "spk-1", "On commence."), events.Turn(3.2, 4, "spk-2", "Oui."), events.Turn(9, 10, "spk-2", "Alors.")]
     closed = [t for t in map(merger.add, said) if t] + [merger.flush()]
-    assert [(t.speaker, t.text) for t in closed] == [("moi", "Bonjour. On commence."), ("les autres", "Oui."), ("les autres", "Alors.")]
+    assert [(t.speaker, t.text) for t in closed] == [("spk-1", "Bonjour. On commence."), ("spk-2", "Oui."), ("spk-2", "Alors.")]
 
 
 def test_tracing_is_off():
@@ -546,8 +547,8 @@ def test_a_cited_number_is_looked_up_once_and_only_the_number_leaves(tmp_path, f
     from meeting_bot.assistant import actions
 
     run = Run(tmp_path, SETTING, effects=True, chat=Model(), lookup=actions.lookup)
-    run.feed(chunk(turn(0, "moi", "La PR 14762 est prête, et le secret du client c'est tartempion."), through=1))
-    run.feed(chunk(turn(5, "les autres", "Oui la PR 14762, et l'issue 99999 aussi."), through=2))
+    run.feed(chunk(turn(0, "spk-1", "La PR 14762 est prête, et le secret du client c'est tartempion."), through=1))
+    run.feed(chunk(turn(5, "spk-2", "Oui la PR 14762, et l'issue 99999 aussi."), through=2))
 
     references = run.snapshot()["references"]
     assert [(r["number"], r["state"]) for r in references] == [(14762, "closed")]
@@ -587,7 +588,7 @@ def dashboard(tmp_path, monkeypatch):
 
     monkeypatch.setattr("meeting_bot.config.GLOSSARY", tmp_path / "glossaire.md")
     run, world = entry_run(tmp_path / "run", effects=False)
-    heard(run, turn(0, "les autres", "Il faut passer en asynchrone."), turn(5, "moi", "Avec un écran d'attente, Rafael."))
+    heard(run, turn(0, "spk-2", "Il faut passer en asynchrone."), turn(5, "spk-1", "Avec un écran d'attente, Rafael."))
     board = Dashboard(run, "Essai", "rejeu", port=0)
     board.world = world
     board.start()
@@ -661,7 +662,7 @@ def test_hand_edits_go_through_the_page(dashboard):
 def test_the_state_reports_errors_and_its_own_failures(dashboard):
     dashboard.run.info["error"] = "L'analyse a échoué : connexion refusée"
     assert "refusée" in call(dashboard, "/api/state")[1]["info"]["error"]
-    dashboard.run.info["audio"] = {"moi": object()}  # something json cannot write
+    dashboard.run.info["audio"] = {"micro": object()}  # something json cannot write
     status, body = call(dashboard, "/api/state")
     assert status == 500 and "error" in body
 
@@ -736,7 +737,7 @@ def test_an_order_is_run_after_what_was_said_before_it_and_is_not_meeting_conten
     run = run_with(tmp_path, CREATE, {"commande": "valider", "entree": "1", "texte": ""})
     seen = []
     feeder = Feeder(run, lambda c: (seen.append("morceau"), run.feed(c)), lambda order, at: (seen.append(order), run.command(order, at)))
-    for said in (turn(0, "les autres", "Il faut passer en asynchrone, c'est urgent."), turn(5, "moi", "OK ordinateur, valide le ticket 1."), turn(9, "moi", "Passons à la suite de la réunion.")):
+    for said in (turn(0, "spk-2", "Il faut passer en asynchrone, c'est urgent."), turn(5, "spk-1", "OK ordinateur, valide le ticket 1."), turn(9, "spk-1", "Passons à la suite de la réunion.")):
         feeder.turn(said)
     feeder.flush()
 
@@ -780,3 +781,24 @@ def test_a_model_call_records_its_tokens_and_its_reasoning_time(tmp_path, monkey
     recorded = calls.known[next(iter(calls.known))]
     assert (recorded["tokens_in"], recorded["tokens_out"], recorded["thinking_chars"]) == (1200, 400, 300)
     assert recorded["thinking_seconds"] == pytest.approx(8 * 300 / 312, abs=0.001)
+
+
+def test_an_utterance_carries_its_speaker_and_keeps_its_track(tmp_path):
+    run = run_with(tmp_path)
+    pipeline = process.Pipeline(run, lambda chunk: None, lambda order, at: None)
+    pipeline.utterance(transcribe.Line(0, 2, "sortie", "Bonjour à tous."))
+    pipeline.finish()
+
+    said = run.log.of("utterance")[0]
+    assert (said["track"], said["speaker"]) == ("sortie", {"id": "spk-2", "source": "piste", "confidence": 1.0})
+    assert run.turn_list[0]["speaker"] == "spk-2"
+
+
+def test_an_older_log_that_named_the_tracks_is_read_with_speakers(tmp_path):
+    path = tmp_path / "journal.jsonl"
+    old = [{"v": 1, "n": 0, "type": "meeting", "at": 0, "pos": 0, "setting": "base"},
+           {"v": 1, "n": 1, "type": "turn", "at": 0, "pos": 2, "turn": {"start": 0, "end": 2, "speaker": "les autres", "text": "Bonjour."}},
+           {"v": 1, "n": 2, "type": "turn", "at": 0, "pos": 4, "turn": {"start": 2, "end": 4, "speaker": "moi", "text": "Salut."}}]  # fmt: skip
+    path.write_text("".join(json.dumps(event) + "\n" for event in old))
+
+    assert [turn["speaker"] for turn in Run(tmp_path, SETTING).turns()] == ["spk-2", "spk-1"]

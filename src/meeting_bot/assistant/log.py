@@ -13,7 +13,7 @@ from collections import defaultdict, deque
 from .. import config
 
 VERSION = 1
-FACTS = ("meeting", "segment", "capture", "order", "action")
+FACTS = ("meeting", "segment", "capture", "order", "action", "speaker_named", "speakers_merged")
 DERIVED = ("utterance", "turn", "chunk", "model_call", "operation", "understood", "effect")
 # effects that leave the machine or depend on the moment: a replay never runs them
 OUTGOING = ("publish", "lookup", "is_private", "clipboard", "capture", "notify")

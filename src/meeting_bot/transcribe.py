@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import audio, config
+from . import audio, config, speakers
 
 SAME_TURN_GAP_SECONDS = 2.0
 MAX_TURN_SECONDS = 40.0  # someone who talks without a pause still gets a timestamp now and then
@@ -91,7 +91,7 @@ def timestamp(seconds):
 def render(turns, name, started_at, warnings=()):
     header = f"# Transcript — {name}\n\nDébut : {started_at:%Y-%m-%d %H:%M}. Les horodatages sont relatifs au début.\n"
     header += "".join(f"\n> **Attention** — {warning}\n" for warning in warnings)
-    body = "\n\n".join(f"**[{timestamp(turn.start)}] {turn.speaker}** : {turn.text}" for turn in turns)
+    body = "\n\n".join(f"**[{timestamp(turn.start)}] {speakers.label(turn.speaker)}** : {turn.text}" for turn in turns)
     return f"{header}\n{body}\n"
 
 

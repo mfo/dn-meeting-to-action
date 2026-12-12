@@ -4,6 +4,8 @@ import re
 import unicodedata
 from dataclasses import asdict, dataclass
 
+from .. import speakers
+
 LINE = re.compile(r"\*\*\[(\d+):(\d+):(\d+)\] (.+?)\*\* : (.*)")
 SENTENCE_END = re.compile(r"(?<=[.!?…])\s+")
 SPOKEN_CHARS_PER_SECOND = 15
@@ -42,8 +44,13 @@ def parse_transcript(path):
         if match:
             hours, minutes, seconds, speaker, text = match.groups()
             start = int(hours) * 3600 + int(minutes) * 60 + int(seconds)
-            turns.append(Turn(float(start), start + len(text) / SPOKEN_CHARS_PER_SECOND, speaker, text))
+            turns.append(Turn(float(start), start + len(text) / SPOKEN_CHARS_PER_SECOND, speakers.speaker_id(speaker), text))
     return turns
+
+
+def turn_of(data):
+    """A turn as a log keeps it. Older logs named the track where the speaker id now stands."""
+    return Turn(data["start"], data["end"], speakers.speaker_id(data["speaker"]), data["text"])
 
 
 class Chunker:
@@ -129,7 +136,7 @@ def sounds_like(heard, word):
 
 def spoken_order(turn, wake_word):
     """What follows the wake word in a turn of the user's own track, or None. Other speakers cannot give orders."""
-    if turn.speaker != "moi":
+    if speakers.speaker_id(turn.speaker) != "spk-1":
         return None
     wake, words = plain(wake_word), turn.text.split()
     for start in range(len(words) - len(wake) + 1):

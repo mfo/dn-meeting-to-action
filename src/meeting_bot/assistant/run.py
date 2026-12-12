@@ -12,8 +12,8 @@ from typing import Callable
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import Command
 
-from .. import config
-from . import graphs
+from .. import config, speakers
+from . import events, graphs
 from .log import Blocked, EventLog, ModelCalls, Port
 
 MEETING_THREAD = {"configurable": {"thread_id": "reunion"}}
@@ -127,11 +127,11 @@ class Run:
                 self.calls.forced = next((c for c in calls if c["n"] > event["n"] and c["node"] == "interpreter"), None)
             try:
                 if event["type"] == "turn":
-                    self.turn_list.append(event["turn"])
+                    self.turn_list.append(vars(events.turn_of(event["turn"])))
                 elif event["type"] == "meeting" and event.get("done"):
                     self.info["finished"] = True
                 elif event["type"] == "chunk":
-                    self.feed(event["chunk"])
+                    self.feed({**event["chunk"], "turns": [vars(events.turn_of(t)) for t in event["chunk"]["turns"]]})
                 elif event["type"] == "order":
                     self.command(event["text"], event["said_at"])
                 elif event["type"] == "action":
@@ -277,7 +277,7 @@ class Run:
                 entry["security"] = bool(security)
             if text and text.strip() and text.strip() != entry["text"]:
                 entry["text"] = text.strip()
-                entry["versions"] = entry["versions"] + [{"text": entry["text"], "at": entry["at"], "pos": pos, "by": "moi", "why": "corrigé à la main"}]
+                entry["versions"] = entry["versions"] + [{"text": entry["text"], "at": entry["at"], "pos": pos, "by": "personne", "why": "corrigé à la main"}]
 
         self.change_entry(entry_id, edit)
 
@@ -309,7 +309,7 @@ class Run:
 
         def passage(index):
             turn = turns[int(index)]
-            return {"at": turn["start"], "speaker": turn["speaker"], "text": turn["text"][:400], "found": True, "by": "moi"}
+            return {"at": turn["start"], "speaker": turn["speaker"], "text": turn["text"][:400], "found": True, "by": "personne"}
 
         if kind == "corriger_tour":
             before = turns[int(params["index"])]["text"]
@@ -424,6 +424,7 @@ class Run:
             "turns": self.turns(),
             "steps": self.steps,
             "info": self.info,
+            "speakers": speakers.names(self.log.events),
             "header": self.log.header(),
         }
 

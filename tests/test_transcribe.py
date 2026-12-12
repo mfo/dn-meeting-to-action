@@ -31,7 +31,7 @@ def test_render_writes_one_paragraph_per_turn():
     transcript = render([Line(65, 70, "les autres", "Salut.")], "Point hebdo", datetime(2026, 12, 10, 9, 30))
 
     assert "# Transcript — Point hebdo" in transcript
-    assert "**[00:01:05] les autres** : Salut." in transcript
+    assert "**[00:01:05] Locuteur 2** : Salut." in transcript
 
 
 def test_a_speaker_who_never_pauses_still_gets_several_turns():

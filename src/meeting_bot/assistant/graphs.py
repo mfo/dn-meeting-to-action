@@ -11,6 +11,8 @@ from typing import TypedDict
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
+from .. import speakers
+
 TYPES = ["decision", "action", "question", "ticket"]
 ISSUE_TYPES = ("action", "ticket")
 OPERATIONS = ["creer", "preciser", "fermer", "fusionner", "retirer"]
@@ -159,7 +161,7 @@ def analysis_input(state, glossary):
         + ("\n".join(line(**entry) + (" (relue : toute précision sera proposée)" if entry["frozen"] else "") for entry in within) or "Aucune."),
         "## Déjà relevé plus tôt, à ne pas répéter\n\n" + ("\n".join(f"- {e['type']} · {e['text']}" for e in earlier) or "Rien."),
         "## Nouveau morceau\n\n"
-        + "\n".join(f"{i}. [{stamp(t['start'])}] {t['speaker']} : {t['text']}" for i, t in enumerate(turns, 1)),
+        + "\n".join(f"{i}. [{stamp(t['start'])}] {speakers.label(t['speaker'])} : {t['text']}" for i, t in enumerate(turns, 1)),
     ])  # fmt: skip
 
 

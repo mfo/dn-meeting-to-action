@@ -4,7 +4,7 @@ import os
 import subprocess
 import time
 
-from .. import config, pi
+from .. import config, pi, speakers
 from . import graphs
 
 CONTEXT_SECONDS = 90
@@ -72,8 +72,8 @@ def request_text(entry, turns, instruction, previous, glossary):
     notes = [a["value"] for a in entry["attachments"] if a["kind"] in ("note", "lien")]
     parts = [
         f"## Entrée validée\n\n{entry['type']} [{graphs.stamp(entry['at'])}] : {entry['text']}",
-        "## Phrases qui fondent l'entrée\n\n" + "\n".join(f"- [{graphs.stamp(p['at'])}] {p['speaker']} : {p['text']}" for p in entry["passages"]),
-        "## Extrait de la réunion\n\n" + "\n".join(f"[{graphs.stamp(t['start'])}] {t['speaker']} : {t['text']}" for t in around),
+        "## Phrases qui fondent l'entrée\n\n" + "\n".join(f"- [{graphs.stamp(p['at'])}] {speakers.label(p['speaker'])} : {p['text']}" for p in entry["passages"]),
+        "## Extrait de la réunion\n\n" + "\n".join(f"[{graphs.stamp(t['start'])}] {speakers.label(t['speaker'])} : {t['text']}" for t in around),
         "## Notes et liens ajoutés à la main\n\n" + ("\n".join(f"- {note}" for note in notes) or "Aucun."),
         f"## Vocabulaire de l'équipe\n\n{glossary or 'Aucun.'}",
     ]

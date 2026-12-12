@@ -35,14 +35,14 @@ def test_an_utterance_across_two_segments_is_emitted_once(tmp_path):
     lines = []
     live.follow(tmp_path, FakeModel(), running=lambda: False, emit=lines.append)
 
-    assert [line.speaker for line in lines] == ["les autres", "les autres"]
+    assert [line.speaker for line in lines] == ["sortie", "sortie"]
     assert [round(line.start) for line in lines] == [3, 9]
     assert [round(line.end) for line in lines] == [7, 10]
 
 
 def test_the_open_segment_is_not_read_while_the_capture_runs(tmp_path):
     write_segments(tmp_path / "audio" / "others", np.concatenate((silence(1), tone(2), silence(7))))
-    track = live.Track("les autres", tmp_path / "audio" / "others")
+    track = live.Track("sortie", tmp_path / "audio" / "others")
 
     assert track.read_next(capture_over=False) is True
     assert track.read_next(capture_over=False) is False

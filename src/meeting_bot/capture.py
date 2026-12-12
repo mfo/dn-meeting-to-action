@@ -55,7 +55,7 @@ def others_are_silent(meeting_dir, last_seconds=None):
     """True when the others' track is digital silence, since the start or over the last seconds: nothing reaches BlackHole."""
     import soundfile as sf
 
-    paths = sorted((meeting_dir / "audio" / config.TRACKS["les autres"]).glob("*.wav"))[:-1]
+    paths = sorted((meeting_dir / "audio" / config.TRACKS["sortie"]).glob("*.wav"))[:-1]
     if last_seconds:
         count = last_seconds // config.SEGMENT_SECONDS
         if len(paths) < count:

@@ -8,7 +8,7 @@ import queue
 import statistics
 import threading
 
-from .. import config, live
+from .. import config, live, speakers
 from . import events, graphs
 from .run import LOG_NAME, Run
 
@@ -67,8 +67,10 @@ class Pipeline:
     def utterance(self, line):
         self.seen += 1
         if self.seen > self.logged:  # after a restart the capture is transcribed again from its start
-            self.run.emit("utterance", line.end, start=line.start, end=line.end, speaker=line.speaker, text=line.text)
-        closed = self.merger.add(events.Turn(line.start, line.end, line.speaker, line.text))
+            # the track is kept for the capture's sake; everything downstream reads the speaker
+            speaker = speakers.of_track(line.speaker)
+            self.run.emit("utterance", line.end, start=line.start, end=line.end, track=line.speaker, speaker=speaker, text=line.text)
+        closed = self.merger.add(events.Turn(line.start, line.end, speakers.speaker_id(line.speaker), line.text))
         if closed:
             self.feeder.turn(closed)
 
@@ -206,7 +208,7 @@ def reprocess(meeting_dir, setting, stage="analyse", model=None, **run_options):
     if stage == "transcription":
         process_audio(run, meeting_dir, model, clicks)
     else:
-        process_turns(run, [events.Turn(**event["turn"]) for event in source if event["type"] == "turn"], clicks)
+        process_turns(run, [events.turn_of(event["turn"]) for event in source if event["type"] == "turn"], clicks)
     return run
 
 
@@ -233,7 +235,7 @@ def measures(snapshot):
     seconds = [step["seconds"] for step in steps] or [0.0]
     late = lags(steps) or [0.0]
     delays = [entry["born"] - entry["at"] for entry in entries] or [0.0]
-    passages = [p for entry in entries for p in entry["passages"] if p.get("by") != "moi"]
+    passages = [p for entry in entries for p in entry["passages"] if p.get("by") != "personne"]
     outcomes = [outcome for step in steps for outcome in step["outcomes"]]
     duration = snapshot["turns"][-1]["end"] if snapshot["turns"] else 0.0
     return {
@@ -287,7 +289,7 @@ def report(snapshot, setting, name):
             if e.get("answer"):
                 lines.append(f"  - Réponse : {e['answer']}")
             for p in e["passages"]:
-                lines.append(f"  > [{graphs.stamp(p['at'])}] {p['speaker']} : {p['text']}" + ("" if p["found"] else " (citation non retrouvée)"))
+                lines.append(f"  > [{graphs.stamp(p['at'])}] {speakers.label(p['speaker'])} : {p['text']}" + ("" if p["found"] else " (citation non retrouvée)"))
         if not inside:
             lines.append("Rien de relevé.")
     return "\n".join(lines) + "\n"
