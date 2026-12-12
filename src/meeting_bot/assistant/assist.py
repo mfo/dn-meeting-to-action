@@ -8,8 +8,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from .. import capture, config, live
-from . import actions, events, graphs, process, settings
+from .. import capture, config, live, speakers
+from . import actions, drafts, events, graphs, process, settings
 from .run import Run
 from .server import Dashboard
 
@@ -17,7 +17,6 @@ STATE = config.HOME / ".assistant.json"
 RUN_DIR = "assistant"
 SILENT_DB = -80.0
 CHECK_SECONDS = 30
-LABELS = {"decision": "Décision", "action": "Action", "question": "Question", "ticket": "Sujet de ticket"}
 
 
 def wire(run, parent):
@@ -142,30 +141,50 @@ def wait_finished(meeting_dir, timeout=600):
 
 
 def write_entries(meeting_dir):
-    """entrees.md for the notes agent: what the dashboard holds, by review status. None without a run."""
+    """entrees.md for the notes agent: what the meeting left to do and what became of it. None without a run."""
     if not process.source_log(meeting_dir).is_file():
         return None
     snapshot = Run(meeting_dir / RUN_DIR, settings.load(config.GRAPH_SETTING)).snapshot()
     if not snapshot["steps"]:
-        return None  # a log rebuilt from the transcript holds turns only: nothing was reviewed
-    titles = {chapter["id"]: chapter["title"] for chapter in snapshot["chapters"]}
-    kept = [item for item in snapshot["entries"] if item["entry"]["state"] in ("ouverte", "fermee")]
-    groups = (
-        ("Validées", lambda item: item["status"] not in ("en_attente", "ecartee")),
-        ("Non relues", lambda item: item["status"] == "en_attente"),
-        ("Écartées", lambda item: item["status"] == "ecartee"),
-    )
-
-    def line(item):
-        entry = item["entry"]
-        answer = f" Réponse donnée en réunion : {entry['answer']}" if entry.get("answer") else ""
-        notes = "".join(f" Note : {a['value']}." for a in entry["attachments"] if a["kind"] in ("note", "lien"))
-        return f"- {LABELS[entry['type']]} [{graphs.stamp(entry['at'])}] ({titles.get(entry['chapter'], '')}) : {entry['text']}{answer}{notes}"
-
-    lines = ["# Entrées relevées pendant la réunion", "", "Sujets abordés : " + " ; ".join(titles.values()) + "."]
-    for title, keep in groups:
-        lines += ["", f"## {title}", ""]
-        lines += [line(item) for item in kept if keep(item)] or ["Rien."]
+        return None  # a log rebuilt from the transcript holds turns only: nothing was handled
     path = meeting_dir / "entrees.md"
-    path.write_text("\n".join(lines) + "\n")
+    path.write_text(entries_text(snapshot))
     return path
+
+
+DONE = {"issue_creee": "faites", "mail_ouvert": "faites", "pas_utile": "pas utiles"}
+
+
+def entries_text(snapshot):
+    """Done cards by chapter, with their issue or « mail ouvert »; then the cards not useful, then those left untouched."""
+    titles = {chapter["id"]: chapter["title"] for chapter in snapshot["chapters"]}
+    cards = [item for item in snapshot["entries"] if item["kind"] and item["entry"]["state"] == "ouverte"]
+
+    def line(item, done=False):
+        entry, kind = item["entry"], item["kind"]
+        shown = drafts.fields(kind, item.get("draft") or "")
+        what = shown.get("title") or shown.get("subject") or entry["text"]
+        who = speakers.label(entry["passages"][0]["speaker"], snapshot.get("speakers")) if entry["passages"] else "à préciser"
+        due = f" — {entry['due']}" if entry.get("due") else ""
+        result = ""
+        if done and item["status"] == "issue_creee":
+            result = f" — issue créée : {item['issue']['url']}"
+        elif done and item["status"] == "mail_ouvert":
+            result = f" — mail ouvert, à : {shown.get('to') or 'à préciser'}"
+        return f"- {'Issue' if kind == 'issue' else 'Mail'} : {what} — {who}{due}{result} [{graphs.stamp(entry['at'])}]"
+
+    lines = ["# Ce que la réunion laisse à faire", "", "Chapitres : " + " ; ".join(titles.values()) + "."]
+    if snapshot.get("recap"):
+        lines += ["", "## Résumé écrit pendant la réunion", "", snapshot["recap"]["text"]]
+    lines += ["", "## Faites"]
+    done = [item for item in cards if DONE.get(item["status"]) == "faites"]
+    for chapter_id, title in titles.items():
+        inside = [item for item in done if item["entry"]["chapter"] == chapter_id]
+        if inside:
+            lines += ["", f"### {title}", "", *[line(item, done=True) for item in inside]]
+    if not done:
+        lines += ["", "Rien."]
+    for heading, keep in (("Pas utiles", lambda item: item["status"] == "pas_utile"), ("Non traitées", lambda item: item["status"] not in DONE)):
+        lines += ["", f"## {heading}", ""]
+        lines += [line(item) for item in cards if keep(item)] or ["Rien."]
+    return "\n".join(lines) + "\n"

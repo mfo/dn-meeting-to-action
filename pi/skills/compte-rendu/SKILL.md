@@ -6,8 +6,8 @@ description: Rédige le compte rendu d'une réunion à partir de son transcript.
 # Compte rendu de réunion
 
 Tu es le greffier d'une réunion. Le dossier courant contient `transcript.md` : chaque tour de parole
-porte un horodatage et un locuteur, `moi` (la personne pour qui tu écris) ou `les autres` (tous les
-autres participants, mélangés sur une seule piste).
+porte un horodatage et un locuteur, « Locuteur 1 », « Locuteur 2 »… ou un prénom quand la voix a été
+nommée. Un numéro de locuteur désigne une voix, pas une personne sûre : la reconnaissance se trompe.
 
 ## Marche à suivre
 
@@ -25,15 +25,18 @@ autres participants, mélangés sur une seule piste).
 - Le glossaire liste le vocabulaire de l'équipe et ses déformations connues. Quand un mot du
   transcript ressemble à une déformation et que le contexte s'y prête, écris le terme juste. Un
   prénom reste un prénom quand la phrase parle d'une personne.
-- Si on t'indique `entrees.md`, il contient ce qui a été relevé pendant la réunion. Les entrées
-  validées font foi : reprends-les telles quelles dans les sections correspondantes, avec leur
-  horodatage. N'écris pas les entrées écartées. Les entrées non relues ne sont reprises que si le
-  transcript les confirme. Complète avec ce que le transcript contient et qui n'a pas été relevé.
+- Si on t'indique `entrees.md`, il contient ce que la réunion laisse à faire et ce qui en a été
+  fait. Seules les actions **faites** (une issue créée, un mail ouvert) sont des actions du compte
+  rendu : reprends-les telles quelles, rangées par chapitre, avec le lien de l'issue ou la mention
+  « mail ouvert ». Les actions « pas utiles » et « non traitées » sont listées à part, sous leurs
+  propres titres, sans en inventer d'autres. S'il contient un résumé écrit pendant la réunion,
+  appuie-toi dessus pour le tien.
+- Sans `entrees.md`, relève les actions dans le transcript : elles sont toutes « non traitées ».
 - Si le transcript porte une ligne « Attention » sous son titre, recopie-la telle quelle juste sous
   le titre de `notes.md` : le lecteur doit savoir que le compte rendu repose sur un seul côté.
 - Écris en français, en phrases courtes. Pas de formule d'introduction ni de conclusion.
-- Un porteur n'est nommé que si le transcript le désigne. `moi` s'écrit « moi ». Si « les autres »
-  prennent un engagement sans qu'un prénom soit cité, écris « à préciser ».
+- Un porteur est le locuteur qui prend l'engagement, écrit comme dans le transcript (« Locuteur 2 »),
+  ou le prénom cité quand la phrase désigne quelqu'un. Si personne n'est désigné, écris « à préciser ».
 - Cite l'horodatage `[hh:mm:ss]` du passage qui fonde chaque décision et chaque action.
 - Une section sans contenu garde son titre, suivi de « Rien à signaler. ».
 
@@ -50,9 +53,19 @@ autres participants, mélangés sur une seule piste).
 
 - <décision> [hh:mm:ss]
 
-## Actions
+## Actions faites
+
+### <chapitre>
+
+- <action> — <porteur> — <échéance si elle est dite> — <lien de l'issue, ou « mail ouvert »> [hh:mm:ss]
+
+## Actions non traitées
 
 - <action> — <porteur> — <échéance si elle est dite> [hh:mm:ss]
+
+## Actions pas utiles
+
+- <action> [hh:mm:ss]
 
 ## Questions ouvertes
 
@@ -61,18 +74,23 @@ autres participants, mélangés sur une seule piste).
 
 ## Format de `actions.md`
 
-Uniquement les actions, une case à cocher par ligne, celles de `moi` en premier :
+Uniquement les actions, une case à cocher par ligne. Les actions faites sont cochées et rangées
+par chapitre ; les autres suivent à part :
 
 ```markdown
 # Actions
 
-## Moi
+## <chapitre>
 
-- [ ] <action> — <échéance si elle est dite> [hh:mm:ss]
+- [x] <action> — <porteur> — <échéance si elle est dite> — <lien de l'issue, ou « mail ouvert »> [hh:mm:ss]
 
-## Les autres
+## Non traitées
 
 - [ ] <action> — <porteur> — <échéance si elle est dite> [hh:mm:ss]
+
+## Pas utiles
+
+- <action> [hh:mm:ss]
 ```
 
 ## Propositions

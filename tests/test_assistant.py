@@ -931,3 +931,26 @@ def test_a_summary_waits_for_the_analysis(tmp_path):
     pending.clear()
     run.jobs.join()
     assert run.recap is not None
+
+
+def test_the_notes_get_the_done_cards_by_chapter_and_the_rest_apart(tmp_path):
+    from meeting_bot.assistant import assist
+
+    three = {"ops": [op("creer", "Rendre l'export asynchrone.", type="issue", quote="Il faut passer en asynchrone."),
+                     {**op("creer", "Demander au support s'il faut un courriel.", type="mail", quote="Est-ce qu'on prévient par courriel ?", tour=2), "echeance": "jeudi"},
+                     op("creer", "Réécrire l'export en Rust.", type="issue", quote="Bonjour.")]}  # fmt: skip
+    drafts = {"e1": "# Rendre l'export PDF asynchrone\n\nTrop lent.", "e2": "À : support@exemple.fr\nObjet : Courriel ou interface ?\n\nBonjour,"}
+    run = Run(tmp_path, ACTIONS, chat=Summarizer(three), effects=True, draft=lambda entry_id, *a: drafts.get(entry_id, "# Rust"),
+              publish=lambda *a: "https://example.test/issues/7", is_private=lambda repo: True)  # fmt: skip
+    run.feed(FIRST)
+    for entry_id in ("e1", "e2", "e3"):
+        run.resume(entry_id, {"action": "preparer"})
+    run.resume("e1", {"action": "creer", "repo": "equipe/prive"}), run.resume("e2", {"action": "mail_ouvert"})
+    run.act("resumer")
+
+    text = assist.entries_text(run.snapshot())
+    done, rest = text.split("## Pas utiles")
+    assert "### Export PDF" in done and "Issue : Rendre l'export PDF asynchrone — Locuteur 2 — issue créée : https://example.test/issues/7 [00:00:00]" in done
+    assert "Mail : Courriel ou interface ? — Locuteur 1 — jeudi — mail ouvert, à : support@exemple.fr" in done
+    assert "## Résumé écrit pendant la réunion" in done
+    assert "## Non traitées\n\n- Issue : Rust" in rest and "moi" not in text.lower().split()
