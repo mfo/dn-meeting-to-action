@@ -227,7 +227,7 @@ button{cursor:pointer}
 <button onClick="{{cur.done}}" style="height: 56px; border-radius: var(--rb); border: 0; background: var(--accent); color: var(--on-accent); font-size: 16px; font-weight: 800" aria-label="{{cur.yesName}}" title="{{cur.yes}}">✓  {{cur.yesLabel}}</button>
 </sc-if>
 </div>
-<sc-if value="{{lastIssue}}" hint-placeholder-val="{{ false }}"><p style="margin: 0; font-size: 13px; color: var(--muted)">{{lastNote}}</p></sc-if>
+<sc-if value="{{lastIssue}}" hint-placeholder-val="{{ false }}"><p style="margin: 0; font-size: 13px; color: var(--muted)">{{lastNote}} <a href="{{lastUrl}}" target="_blank" rel="noreferrer">{{lastUrl}}</a></p></sc-if>
 <sc-if value="{{hasUndo}}" hint-placeholder-val="{{ false }}"><button onClick="{{undo}}" style="height: 32px; border: 0; background: transparent; color: var(--muted); font-size: 12px; text-decoration: underline">{{undoLabel}}</button></sc-if>
 </sc-if>
 
@@ -554,7 +554,9 @@ class Component extends DCLogic {
       playing: st.playing, paused: !st.playing, playLabel: st.playing ? 'Pause' : 'Lecture', play: () => this.setState({ playing: !st.playing, pos }),
       // as on the page: an issue created cannot be taken back from here, anything else can
       undoLabel: last ? 'Annuler : ' + (last[0] === 'dropped' ? 'pas utile' : 'mail ouvert') + ' « ' + A.find((a) => a.id === last[1]).title + ' »' : '',
-      lastIssue: !!lastIssue, lastNote: lastIssue ? 'Issue ' + (A.indexOf(lastIssue) + 1) + ' : issue créée — une issue créée ne se supprime pas d’ici.' : '',
+      // as on the page: the created issue's link, rather than a question about it
+      lastIssue: !!lastIssue, lastNote: lastIssue ? 'Issue ' + (A.indexOf(lastIssue) + 1) + ' créée :' : '',
+      lastUrl: lastIssue ? 'https://github.com/demarche-numerique/demarche.numerique.gouv.fr/issues/' + (12000 + A.indexOf(lastIssue)) : '',
       undo: () => { if (!last) return; const m = { ...st[last[0]] }; delete m[last[1]]; this.setState({ [last[0]]: m, history: st.history.slice(0, -1), order: [last[1], ...order.filter((x) => x !== last[1])] }); },
       hasUndo: !!last && !lastIssue,
       naming: !!st.naming, namingLabel: st.naming ? (names[st.naming] || 'Locuteur ' + st.naming.slice(4)) : '',
