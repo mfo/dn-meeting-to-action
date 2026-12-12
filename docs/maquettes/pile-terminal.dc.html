@@ -128,13 +128,23 @@ button{cursor:pointer}
 </div>
 <sc-if value="{{drawer}}" hint-placeholder-val="{{ false }}">
 <div role="region" aria-label="Transcript" style="max-height: 45vh; overflow-y: auto; margin: 0 -24px; padding: 6px 24px 12px; border-top: 1px solid var(--line)">
+<sc-if value="{{naming}}" hint-placeholder-val="{{ false }}">
+<form onSubmit="{{nameIt}}" aria-label="Nommer {{namingLabel}}" style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line)">
+<label for="voice-name">Nom de {{namingLabel}}</label>
+<input id="voice-name" name="name" placeholder="Prénom" style="width: 220px; height: 30px; border: 1px solid var(--border); border-radius: var(--rf); background: var(--bg); color: var(--text); padding: 0 8px"></input>
+<button style="min-height: 30px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--rf); background: transparent; color: var(--text); font-size: 12px">Nommer</button>
+<span>ou c'est la même voix que</span>
+<sc-for list="{{mergeInto}}" as="o" hint-placeholder-count="2"><button type="button" onClick="{{o.merge}}" style="min-height: 30px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--rf); background: transparent; color: var(--text); font-size: 12px">{{o.label}}</button></sc-for>
+<button type="button" onClick="{{closeNaming}}" style="min-height: 30px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--rf); background: transparent; color: var(--text); font-size: 12px">Fermer</button>
+</form>
+</sc-if>
 <sc-for list="{{script}}" as="l" hint-placeholder-count="8">
-<button id="{{l.id}}" aria-current="{{l.current}}" onClick="{{l.seek}}" style="display: grid; grid-template-columns: 44px 70px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; width: 100%; text-align: left; border: 0; border-radius: var(--rf); padding: 6px 6px; background: {{l.bg}}; color: var(--text2); font-size: 13px; line-height: 1.45">
-<span style="color: var(--muted); font-variant-numeric: tabular-nums">{{l.at}}</span>
-<strong style="color: var(--text)">{{l.who}}</strong>
-<span>{{l.text}}</span>
+<div id="{{l.id}}" aria-current="{{l.current}}" style="display: grid; grid-template-columns: 44px 96px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; width: 100%; border-radius: var(--rf); padding: 6px 6px; background: {{l.bg}}; color: var(--text2); font-size: 13px; line-height: 1.45">
+<button onClick="{{l.seek}}" aria-label="Aller à {{l.at}}" style="border: 0; background: none; padding: 0; text-align: left; color: var(--muted); font: inherit; font-variant-numeric: tabular-nums">{{l.at}}</button>
+<button onClick="{{l.name}}" title="Nommer cette voix" aria-label="{{l.who}} : nommer cette voix" style="border: 0; background: none; padding: 0; text-align: left; color: var(--text); font: inherit; font-weight: 800; text-decoration: underline dotted var(--mborder); text-underline-offset: 3px">{{l.who}}</button>
+<button onClick="{{l.seek}}" style="border: 0; background: none; padding: 0; text-align: left; color: inherit; font: inherit">{{l.text}}</button>
 <sc-if value="{{l.tagged}}" hint-placeholder-val="{{ false }}"><span style="font-size: 10px; font-weight: 800; text-transform: uppercase; padding: 2px 6px; border-radius: 4px; background: {{l.tagBg}}; color: var(--on-chip)">{{l.tag}}</span></sc-if>
-</button>
+</div>
 </sc-for>
 </div>
 </sc-if>
@@ -494,6 +504,11 @@ class Component extends DCLogic {
         body: 'Bonjour,\n\nLa base de recette sera migrée mardi matin. L’environnement sera indisponible pendant une heure environ. Pensez à décaler vos tests à l’après-midi.\n\nJacques' },
     ];
     const st = this.state;
+    const VOICES = { Jacques: 'spk-1', Thomas: 'spk-2', Aurélie: 'spk-3' };
+    const names = st.names || {};
+    const voice = (person, unsure) => { const id = VOICES[person]; if (!id) return person;
+      const label = names[id] || 'Locuteur ' + id.slice(4); return unsure ? label + ' ?' : label; };
+    const UNSURE = { 16: true };  // « Et le bouton sans nom ? » : too short for the diarisation to be sure
     const order = st.order || A.map((a) => a.id);
     const shut = (id) => st.done[id] || st.dropped[id];
     const queue = order.filter((id) => !shut(id)).map((id) => A.find((a) => a.id === id));
@@ -506,12 +521,12 @@ class Component extends DCLogic {
     };
     const enc = encodeURIComponent;
     const pickLabel = (list, key) => { let n = 0; for (const c of key) n = (n * 31 + c.charCodeAt(0)) >>> 0; return list[n % list.length]; };
-    const cur = front ? { ...front, num: A.indexOf(front) + 1, kindBg: C[front.kind], isIssue: front.kind === 'Issue', isMail: front.kind === 'Mail', notMail: front.kind !== 'Mail',
-      isTask: front.kind === 'Tâche' || front.kind === 'Agenda', at: mmss(T[front.line]), who: D[front.line][0], said: D[front.line][1],
+    const cur = front ? { ...front, owner: voice(front.owner), num: A.indexOf(front) + 1, kindBg: C[front.kind], isIssue: front.kind === 'Issue', isMail: front.kind === 'Mail', notMail: front.kind !== 'Mail',
+      isTask: front.kind === 'Tâche' || front.kind === 'Agenda', at: mmss(T[front.line]), who: voice(D[front.line][0]), said: D[front.line][1],
       mailto: front.to ? 'mailto:' + front.to + '?cc=' + enc(front.cc) + (front.bcc ? '&bcc=' + enc(front.bcc) : '') + '&subject=' + enc(front.subject) + '&body=' + enc(front.body) : '',
       chapter: [['Export PDF trop lent', 13], ['Accessibilité du formulaire', 23], ['Recette et clôture', 28]].find((c) => front.line < c[1])[0],
       context: D.slice(Math.max(0, front.line - 3), front.line + 4).map((d, k) => { const i = Math.max(0, front.line - 3) + k;
-        return { at: mmss(T[i]), who: d[0], text: d[1], bg: i === front.line ? 'var(--line)' : 'transparent', edge: i === front.line ? 'var(--accent)' : 'transparent', seek: () => this.setState({ pos: T[i] }) }; }),
+        return { at: mmss(T[i]), who: voice(d[0]), text: d[1], bg: i === front.line ? 'var(--line)' : 'transparent', edge: i === front.line ? 'var(--accent)' : 'transparent', seek: () => this.setState({ pos: T[i] }) }; }),
       // the labels are drawn for each card, the same every time: the accessible name still says what the button does
       yesLabel: pickLabel(['✅ APPROVED', 'LGTM', 'Let’s ship to prod', 'The velocity is vertical'], front.id),
       ignoreLabel: pickLabel(['Sorry for the confusion', 'Don’t touch this', 'Won’t do'], front.id + '-ignore'),
@@ -533,13 +548,19 @@ class Component extends DCLogic {
           color: on ? 'var(--accent)' : 'var(--muted)', weight: on ? '800' : '400', glow: on ? '0 0 6px rgba(57,255,106,.7)' : 'none' }; }),
       marks: A.map((x) => ({ left: pct(T[x.line]), label: x.kind + ' : ' + x.title, pick: () => { if (!shut(x.id)) toFront(x.id); },
         color: front && x.id === front.id ? 'var(--text)' : st.done[x.id] ? 'var(--mborder)' : st.dropped[x.id] ? 'var(--line)' : MK[x.kind] })),
-      posLabel: mmss(pos), posPct: pct(pos), line: { who: D[li][0], text: D[li][1] }, lineAt: mmss(T[li]),
+      posLabel: mmss(pos), posPct: pct(pos), line: { who: voice(D[li][0], UNSURE[li]), text: D[li][1] }, lineAt: mmss(T[li]),
       playing: st.playing, paused: !st.playing, playLabel: st.playing ? 'Pause' : 'Lecture', play: () => this.setState({ playing: !st.playing, pos }),
       // as on the page: an issue created cannot be taken back from here, anything else can
       undoLabel: last ? 'Annuler : ' + (last[0] === 'dropped' ? 'pas utile' : 'mail ouvert') + ' « ' + A.find((a) => a.id === last[1]).title + ' »' : '',
       lastIssue: !!lastIssue, lastNote: lastIssue ? 'Issue ' + (A.indexOf(lastIssue) + 1) + ' : issue créée — une issue créée ne se supprime pas d’ici.' : '',
       undo: () => { if (!last) return; const m = { ...st[last[0]] }; delete m[last[1]]; this.setState({ [last[0]]: m, history: st.history.slice(0, -1), order: [last[1], ...order.filter((x) => x !== last[1])] }); },
       hasUndo: !!last && !lastIssue,
+      naming: !!st.naming, namingLabel: st.naming ? (names[st.naming] || 'Locuteur ' + st.naming.slice(4)) : '',
+      mergeInto: Object.values(VOICES).filter((id) => id !== st.naming).map((id) => ({ label: names[id] || 'Locuteur ' + id.slice(4),
+        merge: () => this.setState({ names: { ...names, [st.naming]: names[id] || 'Locuteur ' + id.slice(4) }, naming: null }) })),
+      nameIt: (event) => { event.preventDefault(); const value = event.target.elements.name.value.trim();
+        if (value) this.setState({ names: { ...names, [st.naming]: value }, naming: null }); },
+      closeNaming: () => this.setState({ naming: null }),
       panelOn: !!st.panel, recapOn: st.panel === 'recap' ? 'true' : 'false', journalOn: st.panel === 'journal' ? 'true' : 'false', noRecap: st.panel !== 'recap',
       panelTitle: st.panel === 'journal' ? 'Journal des événements' : 'Résumé de la réunion',
       panelText: st.panel === 'journal'
@@ -559,11 +580,11 @@ class Component extends DCLogic {
       })(),
       prevLine: () => this.setState({ pos: T[Math.max(0, li - 1)] }), nextLine: () => this.setState({ pos: T[Math.min(T.length - 1, li + 1)] }),
       recap: A.map((x) => ({ kind: x.kind, kindBg: C[x.kind], title: x.title, status: st.done[x.id] ? 'fait' : 'pas utile', strike: st.dropped[x.id] ? 'line-through' : 'none',
-        who: D[x.line][0], at: mmss(T[x.line]), said: D[x.line][1], body: x.subject ? 'Objet : ' + x.subject + '\n\n' + x.body : x.body })),
+        who: voice(D[x.line][0]), at: mmss(T[x.line]), said: D[x.line][1], body: x.subject ? 'Objet : ' + x.subject + '\n\n' + x.body : x.body })),
       drawer: st.drawer, drawerOn: st.drawer ? 'true' : 'false', drawerHint: st.drawer ? 'Fermer ▴' : 'Transcript ▾', toggle: () => this.setState({ drawer: !st.drawer }),
       ctxOpen: st.ctx, ctxClosed: !st.ctx, ctxOn: st.ctx ? 'true' : 'false', wide: st.ctx ? '1180px' : '760px', toggleCtx: () => this.setState({ ctx: !st.ctx }),
       script: D.map((d, i) => { const act = A.find((x) => x.line === i);
-        return { id: 'ln-' + i, current: i === li ? 'true' : 'false', at: mmss(T[i]), who: d[0], text: d[1], seek: () => this.setState({ pos: T[i] }), bg: i === li ? 'var(--line)' : 'transparent',
+        return { id: 'ln-' + i, current: i === li ? 'true' : 'false', at: mmss(T[i]), who: voice(d[0], UNSURE[i]), name: () => this.setState({ naming: VOICES[d[0]] }), text: d[1], seek: () => this.setState({ pos: T[i] }), bg: i === li ? 'var(--line)' : 'transparent',
           tagged: !!act, tag: act ? act.kind : '', tagBg: act ? C[act.kind] : '' }; }).reverse(),
       reset: () => this.setState({ done: {}, dropped: {}, history: [], order: null, pos: null }),
     };
