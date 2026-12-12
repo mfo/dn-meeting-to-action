@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from meeting_bot import transcribe
+from meeting_bot import speakers, transcribe
 from meeting_bot.assistant import events, graphs, log, process, settings
 from meeting_bot.assistant.run import Run
 
@@ -981,3 +981,28 @@ def test_the_voices_are_labelled_for_the_page(dashboard):
 def test_a_summary_asked_from_the_page_waits_its_turn_and_the_film_cannot_ask(dashboard):
     dashboard.mode = "film"
     assert call(dashboard, "/api/summary", {"at": 0})[0] == 409
+
+
+# --- voices named by hand
+
+
+def test_a_voice_named_and_merged_by_hand_is_read_back_and_reaches_the_model(tmp_path):
+    run = Run(tmp_path, ACTIONS, chat=Model({"ops": []}, {"ops": []}))
+    run.feed(FIRST)
+    run.name_speaker("spk-2", "Aurélie"), run.merge_speakers("spk-5", "spk-2")
+    with pytest.raises(ValueError):
+        run.merge_speakers("spk-2", "spk-2")
+    assert speakers.names(Run(tmp_path, ACTIONS, chat=Forbidden()).log.events) == {"spk-2": "Aurélie", "spk-5": "Aurélie"}
+
+    run.feed(SECOND)
+    asked = [e for e in run.log.of("model_call") if e["node"] == "analyser"][-1]["input"]
+    assert "Aurélie : Avec un écran d'attente." in asked
+
+
+def test_a_voice_is_named_from_the_page_but_not_in_the_film(dashboard):
+    assert call(dashboard, "/api/speaker", {"action": "nommer", "speaker": "spk-2", "name": "Aurélie", "at": 3})[0] == 200
+    state = call(dashboard, "/api/state")[1]
+    assert state["labels"]["spk-2"] == "Aurélie" and state["voices"] == [{"pos": 3.0, "type": "speaker_named", "speaker": "spk-2", "name": "Aurélie", "from": None, "into": None}]
+    assert call(dashboard, "/api/speaker", {"action": "fondre", "speaker": "spk-1", "into": "spk-2"})[0] == 200
+    dashboard.mode = "film"
+    assert call(dashboard, "/api/speaker", {"action": "nommer", "speaker": "spk-1", "name": "Jacques"})[0] == 409

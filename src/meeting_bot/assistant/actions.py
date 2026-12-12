@@ -67,14 +67,14 @@ def screen_capture(folder):
     return capture
 
 
-def request_text(entry, turns, instruction, previous, glossary):
+def request_text(entry, turns, instruction, previous, glossary, names=None):
     around = [t for t in turns if any(abs(t["start"] - p["at"]) <= CONTEXT_SECONDS for p in entry["passages"])]
     notes = [a["value"] for a in entry["attachments"] if a["kind"] in ("note", "lien")]
     parts = [
         f"## Entrée relevée en réunion\n\n{entry['type']} [{graphs.stamp(entry['at'])}] : {entry['text']}"
         + (f"\n\nÉchéance dite : {entry['due']}" if entry.get("due") else ""),
-        "## Phrases qui fondent l'entrée\n\n" + "\n".join(f"- [{graphs.stamp(p['at'])}] {speakers.label(p['speaker'])} : {p['text']}" for p in entry["passages"]),
-        "## Extrait de la réunion\n\n" + "\n".join(f"[{graphs.stamp(t['start'])}] {speakers.label(t['speaker'])} : {t['text']}" for t in around),
+        "## Phrases qui fondent l'entrée\n\n" + "\n".join(f"- [{graphs.stamp(p['at'])}] {speakers.label(p['speaker'], names)} : {p['text']}" for p in entry["passages"]),
+        "## Extrait de la réunion\n\n" + "\n".join(f"[{graphs.stamp(t['start'])}] {speakers.label(t['speaker'], names)} : {t['text']}" for t in around),
         "## Notes et liens ajoutés à la main\n\n" + ("\n".join(f"- {note}" for note in notes) or "Aucun."),
         f"## Vocabulaire de l'équipe\n\n{glossary or 'Aucun.'}",
     ]
@@ -92,7 +92,7 @@ def drafter(run, folder):
         entry = run.content(entry_id)
         skill = "mail" if graphs.card_kind(entry["type"]) == "mail" else "issue"
         request, output = folder / f"{entry_id}-demande.md", folder / f"{entry_id}.md"
-        request.write_text(request_text(entry, run.turns(), instruction, previous, run.deps.glossary))
+        request.write_text(request_text(entry, run.turns(), instruction, previous, run.deps.glossary, run.deps.names()))
         output.unlink(missing_ok=True)
         prompt = f"/skill:{skill} Lis la demande {request.name} puis écris le brouillon {output.name}."
         env = {"MEETING_ISSUE_REQUEST": str(request), "MEETING_ISSUE_DRAFT": str(output)}

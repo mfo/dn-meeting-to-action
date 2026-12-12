@@ -298,7 +298,7 @@ def report(snapshot, setting, name):
             if e.get("answer"):
                 lines.append(f"  - Réponse : {e['answer']}")
             for p in e["passages"]:
-                lines.append(f"  > [{graphs.stamp(p['at'])}] {speakers.label(p['speaker'])} : {p['text']}" + ("" if p["found"] else " (citation non retrouvée)"))
+                lines.append(f"  > [{graphs.stamp(p['at'])}] {speakers.label(p['speaker'], snapshot.get('speakers'))} : {p['text']}" + ("" if p["found"] else " (citation non retrouvée)"))
         if not inside:
             lines.append("Rien de relevé.")
     return "\n".join(lines) + "\n"

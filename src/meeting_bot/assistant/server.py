@@ -67,6 +67,8 @@ class Dashboard:
         if self.mode != "direct":
             info = snapshot["info"] = {key: value for key, value in info.items() if key != "voice"}
         snapshot["labels"] = {turn["speaker"]: speakers.label(turn["speaker"], snapshot["speakers"]) for turn in self.run.turns()}
+        # names given during the meeting: the film shows each one from the moment it was given
+        snapshot["voices"] = [{key: e.get(key) for key in ("pos", "type", "speaker", "name", "from", "into")} for e in self.run.log.of("speaker_named", "speakers_merged")]
         since = info.get("working_since")
         return {
             **snapshot, "behind": time.time() - since if since else 0.0, "title": self.title, "mode": self.mode,
@@ -137,6 +139,14 @@ class Dashboard:
             self.run.info["summarizing"] = True
             self.run.in_background(lambda: self.write(body, self.run.summarize))
             return {"started": True}
+        if path == ["api", "speaker"]:
+            if body.get("action") == "nommer":
+                self.write(body, lambda: self.run.name_speaker(body["speaker"], body.get("name", "")))
+            elif body.get("action") == "fondre":
+                self.write(body, lambda: self.run.merge_speakers(body["speaker"], body["into"]))
+            else:
+                raise ValueError("Unknown voice gesture.")
+            return {"done": True}
         if path == ["api", "order"]:  # an order typed instead of spoken: same path as the voice
             at = body.get("at") or self.run.position()
             return self.write(body, lambda: self.run.command(body["text"], float(at), body.get("speaker")))

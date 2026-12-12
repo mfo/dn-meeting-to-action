@@ -32,17 +32,22 @@ def label(speaker, names=None):
     return f"Locuteur {match.group(1)}" if match else speaker
 
 
-def names(events):
-    """Names given by hand, through merges: speaker_named and speakers_merged events, in log order."""
+def names(events, until=None):
+    """What each voice is called after speaker_named and speakers_merged events, up to `until` in the meeting.
+
+    A voice merged into another reads as that one: its name, or its « Locuteur N ».
+    """
     named, into = {}, {}
     for event in events:
+        if until is not None and event["pos"] > until:
+            continue
         if event["type"] == "speakers_merged":
             into[event["from"]] = event["into"]
         elif event["type"] == "speaker_named":
             named[event["speaker"]] = event["name"]
-    for gone, kept in into.items():
-        while kept in into:
+    for gone in into:
+        kept = into[gone]
+        while kept in into and into[kept] != gone:
             kept = into[kept]
-        if kept in named:
-            named.setdefault(gone, named[kept])
+        named[gone] = named.get(kept) or label(kept)
     return named

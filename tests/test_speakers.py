@@ -21,3 +21,13 @@ def test_a_speaker_reads_as_a_numbered_voice_until_named():
 def test_a_name_follows_a_merge():
     log = [{"type": "speaker_named", "speaker": "spk-2", "name": "Aurélie"}, {"type": "speakers_merged", "from": "spk-5", "into": "spk-2"}]
     assert speakers.names(log) == {"spk-2": "Aurélie", "spk-5": "Aurélie"}
+
+
+def test_a_voice_merged_without_a_name_reads_as_the_one_it_joined():
+    log = [{"type": "speakers_merged", "from": "spk-4", "into": "spk-2", "pos": 10}]
+    assert speakers.label("spk-4", speakers.names(log)) == "Locuteur 2"
+
+
+def test_names_given_later_in_the_meeting_are_not_known_before():
+    log = [{"type": "speaker_named", "speaker": "spk-2", "name": "Aurélie", "pos": 300}]
+    assert speakers.names(log, until=120) == {} and speakers.names(log, until=300) == {"spk-2": "Aurélie"}

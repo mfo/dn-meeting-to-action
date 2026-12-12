@@ -152,7 +152,7 @@ def editable(state):
     ]  # fmt: skip
 
 
-def analysis_input(state, glossary, summary=True):
+def analysis_input(state, glossary, summary=True, names=None):
     chapters = state.get("chapters", [])
     current = chapters[-1] if chapters else None
     within = editable(state)
@@ -170,7 +170,7 @@ def analysis_input(state, glossary, summary=True):
         + ("\n".join(line(**entry) + (" (relue : toute précision sera proposée)" if entry["frozen"] else "") for entry in within) or "Aucune."),
         "## Déjà relevé plus tôt, à ne pas répéter\n\n" + ("\n".join(f"- {e['type']} · {e['text']}" for e in earlier) or "Rien."),
         "## Nouveau morceau\n\n"
-        + "\n".join(f"{i}. [{stamp(t['start'])}] {speakers.label(t['speaker'])} : {t['text']}" for i, t in enumerate(turns, 1)),
+        + "\n".join(f"{i}. [{stamp(t['start'])}] {speakers.label(t['speaker'], names)} : {t['text']}" for i, t in enumerate(turns, 1)),
     ])  # fmt: skip
 
 
@@ -269,13 +269,13 @@ def apply_operations(state, min_confidence, pos=0.0):
 SUMMARY_INPUT_CHARS = 60_000  # what a summary reads of a long meeting: each chapter keeps its share, from its start
 
 
-def summary_input(chapters, turns, entries, glossary):
+def summary_input(chapters, turns, entries, glossary, names=None):
     """The meeting for one summary call: its chapters and what was said in them, then the cards it left."""
     blocks = []
     share = SUMMARY_INPUT_CHARS // max(1, len(chapters))
     for chapter in chapters or [{"title": "Réunion", "start": 0, "end": None}]:
         inside = [t for t in turns if t["start"] >= chapter["start"] and (chapter["end"] is None or t["start"] < chapter["end"])]
-        said = "\n".join(f"[{stamp(t['start'])}] {speakers.label(t['speaker'])} : {t['text']}" for t in inside)
+        said = "\n".join(f"[{stamp(t['start'])}] {speakers.label(t['speaker'], names)} : {t['text']}" for t in inside)
         blocks.append(f"### {chapter['title']}\n\n{said[:share] or 'Rien de transcrit.'}")
     cards = [e for e in entries if card_kind(e["type"]) and e["state"] == "ouverte"]
     return "\n\n".join([
@@ -296,7 +296,7 @@ def build_meeting_graph(deps, checkpointer):
 
     def analyser(state):
         schema = analysis_schema(len(state["chunk"]["turns"]), [entry["id"] for entry in editable(state)], deps.setting)
-        user = analysis_input(state, deps.glossary, deps.setting.summary)
+        user = analysis_input(state, deps.glossary, deps.setting.summary, deps.names())
         answer, seconds, call = deps.calls.call("analyser", deps.setting, user, schema)
         return {"operations": answer["operations"], "topic": answer["sujet"], "summary": answer.get("resume", ""), "seconds": seconds, "call": call}
 

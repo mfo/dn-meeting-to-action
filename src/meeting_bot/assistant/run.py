@@ -35,6 +35,7 @@ class Deps:
     effects: bool
     entry: Callable
     ready: Callable
+    names: Callable = dict  # what each voice is called now, for what the model reads
     lookup: Callable | None = None
     draft: Callable | None = None
     publish: Callable | None = None
@@ -71,6 +72,7 @@ class Run:
         self.deps = Deps(
             calls=self.calls, setting=setting, glossary=glossary, effects=effects, entry=self.content, ready=self.ready,
             lookup=self.lookup if "lookup" in actions else None, draft=self.draft, publish=self.publish, is_private=self.is_private,
+            names=lambda: speakers.names(self.log.events),
         )  # fmt: skip
         checkpointer = MemorySaver()  # the graphs' state lives in memory only: the log rebuilds it
         self.meeting = graphs.build_meeting_graph(self.deps, checkpointer)
@@ -396,7 +398,7 @@ class Run:
         pos = self.position()
         self.emit("action", pos, kind="resumer", entry=None, params={"by": by})
         values = self.values()
-        user = graphs.summary_input(values.get("chapters", []), self.turns(), values.get("entries", []), self.deps.glossary)
+        user = graphs.summary_input(values.get("chapters", []), self.turns(), values.get("entries", []), self.deps.glossary, self.deps.names())
         self.info["summarizing"] = True
         try:
             answer, seconds, call = self.calls.call("resumer", self.setting, user, graphs.SUMMARY_SCHEMA, prompt=self.setting.summary_prompt)
@@ -404,6 +406,19 @@ class Run:
             self.info["summarizing"] = False
         self.recap = {"text": answer["resume"].strip(), "pos": pos, "by": by, "call": call, "seconds": seconds}
         return self.recap
+
+    # --- voices: a name, or two voices found to be one; facts of the log, read back by speakers.names
+
+    def name_speaker(self, speaker, name):
+        if not name.strip():
+            raise ValueError("A name cannot be empty.")
+        return self.emit("speaker_named", speaker=speakers.speaker_id(speaker), name=name.strip(), by="personne")
+
+    def merge_speakers(self, gone, kept):
+        gone, kept = speakers.speaker_id(gone), speakers.speaker_id(kept)
+        if gone == kept:
+            raise ValueError("A voice cannot be merged into itself.")
+        return self.emit("speakers_merged", **{"from": gone, "into": kept, "by": "personne"})
 
     # --- spoken orders
 
