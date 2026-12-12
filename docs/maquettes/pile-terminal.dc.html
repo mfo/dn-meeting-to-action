@@ -102,7 +102,7 @@ button{cursor:pointer}
 <span style="flex: none; width: 40px; text-align: right; font-size: 12px; color: var(--text); font-variant-numeric: tabular-nums">{{posLabel}}</span>
 <div style="position: relative; flex: 1; min-width: 0; height: 32px">
 <sc-for list="{{bands}}" as="b" hint-placeholder-count="3">
-<div style="position: absolute; top: 0; left: {{b.left}}; width: {{b.width}}; height: 10px; border-left: 2px solid var(--border); padding-left: 4px; font-size: 10px; line-height: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; box-sizing: border-box">{{b.title}}</div>
+<div aria-current="{{b.current}}" style="position: absolute; top: 0; left: {{b.left}}; width: {{b.width}}; height: 11px; border-left: 2px solid {{b.edge}}; padding-left: 4px; font-size: 10px; line-height: 10px; color: {{b.color}}; font-weight: {{b.weight}}; text-shadow: {{b.glow}}; white-space: nowrap; overflow: hidden; box-sizing: border-box">{{b.title}}</div>
 </sc-for>
 <div style="position: absolute; left: 0; right: 0; top: 19px; height: 4px; border-radius: 2px; background: var(--border)"></div>
 <div style="position: absolute; left: 0; width: {{posPct}}; top: 19px; height: 4px; border-radius: 2px; background: var(--text)"></div>
@@ -124,20 +124,14 @@ button{cursor:pointer}
 </button>
 </div>
 <sc-if value="{{drawer}}" hint-placeholder-val="{{ false }}">
-<div role="region" aria-label="Transcript" style="max-height: 45vh; overflow-y: auto; margin: 0 -24px; padding: 0 24px 12px; border-top: 1px solid var(--line)">
-<sc-for list="{{script}}" as="ch" hint-placeholder-count="3">
-<div style="position: sticky; top: 0; background: var(--bar); display: flex; align-items: baseline; gap: 10px; padding: 12px 0 6px; border-bottom: 1px solid var(--line)">
-<h2 style="margin: 0; font-size: 14px; font-weight: 800"><button onClick="{{ch.seek}}" style="border: 0; background: transparent; color: var(--text); padding: 0; font-weight: 800">{{ch.title}}</button></h2>
-<span style="font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums">{{ch.range}}</span>
-</div>
-<sc-for list="{{ch.lines}}" as="l" hint-placeholder-count="5">
+<div role="region" aria-label="Transcript" style="max-height: 45vh; overflow-y: auto; margin: 0 -24px; padding: 6px 24px 12px; border-top: 1px solid var(--line)">
+<sc-for list="{{script}}" as="l" hint-placeholder-count="8">
 <button id="{{l.id}}" aria-current="{{l.current}}" onClick="{{l.seek}}" style="display: grid; grid-template-columns: 44px 70px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; width: 100%; text-align: left; border: 0; border-radius: var(--rf); padding: 6px 6px; background: {{l.bg}}; color: var(--text2); font-size: 13px; line-height: 1.45">
 <span style="color: var(--muted); font-variant-numeric: tabular-nums">{{l.at}}</span>
 <strong style="color: var(--text)">{{l.who}}</strong>
 <span>{{l.text}}</span>
 <sc-if value="{{l.tagged}}" hint-placeholder-val="{{ false }}"><span style="font-size: 10px; font-weight: 800; text-transform: uppercase; padding: 2px 6px; border-radius: 4px; background: {{l.tagBg}}; color: var(--on-chip)">{{l.tag}}</span></sc-if>
 </button>
-</sc-for>
 </sc-for>
 </div>
 </sc-if>
@@ -520,7 +514,10 @@ class Component extends DCLogic {
     if (front) Object.assign(cur, { yesName: cur.yesLabel + ' : ' + cur.yes, ignoreName: cur.ignoreLabel + ' : pas utile' });
     return {
       cur, hasCard: !!front, empty: !front, left: queue.length, doneCount, dropCount, progress: ((doneCount + dropCount) / A.length * 100) + '%',
-      bands: CH.map(([title, a, b]) => ({ title, left: pct(T[a]), width: pct((b < 28 ? T[b] : total) - T[a]) })),
+      // the chapter of the line being read is the one the band shows: no chapter titles in the transcript
+      bands: CH.map(([title, a, b]) => { const on = li >= a && li < b;
+        return { title, left: pct(T[a]), width: pct((b < 28 ? T[b] : total) - T[a]), current: on ? 'true' : 'false', edge: on ? 'var(--accent)' : 'var(--border)',
+          color: on ? 'var(--accent)' : 'var(--muted)', weight: on ? '800' : '400', glow: on ? '0 0 6px rgba(57,255,106,.7)' : 'none' }; }),
       marks: A.map((x) => ({ left: pct(T[x.line]), label: x.kind + ' : ' + x.title, pick: () => { if (!shut(x.id)) toFront(x.id); },
         color: front && x.id === front.id ? 'var(--text)' : st.done[x.id] ? 'var(--mborder)' : st.dropped[x.id] ? 'var(--line)' : MK[x.kind] })),
       posLabel: mmss(pos), posPct: pct(pos), line: { who: D[li][0], text: D[li][1] }, lineAt: mmss(T[li]),
@@ -543,10 +540,9 @@ class Component extends DCLogic {
         who: D[x.line][0], at: mmss(T[x.line]), said: D[x.line][1], body: x.subject ? 'Objet : ' + x.subject + '\n\n' + x.body : x.body })),
       drawer: st.drawer, drawerOn: st.drawer ? 'true' : 'false', drawerHint: st.drawer ? 'Fermer ▴' : 'Transcript ▾', toggle: () => this.setState({ drawer: !st.drawer }),
       ctxOpen: st.ctx, ctxClosed: !st.ctx, ctxOn: st.ctx ? 'true' : 'false', wide: st.ctx ? '1180px' : '760px', toggleCtx: () => this.setState({ ctx: !st.ctx }),
-      script: CH.map(([title, a, b]) => ({ title, seek: () => this.setState({ pos: T[a] }), range: mmss(T[a]) + ' → ' + (b < 28 ? mmss(T[b]) : '02:55'),
-        lines: D.slice(a, b).map((d, k) => { const i = a + k, act = A.find((x) => x.line === i);
-          return { id: 'ln-' + i, current: i === li ? 'true' : 'false', at: mmss(T[i]), who: d[0], text: d[1], seek: () => this.setState({ pos: T[i] }), bg: i === li ? 'var(--line)' : 'transparent',
-            tagged: !!act, tag: act ? act.kind : '', tagBg: act ? C[act.kind] : '' }; }).reverse() })).reverse(),
+      script: D.map((d, i) => { const act = A.find((x) => x.line === i);
+        return { id: 'ln-' + i, current: i === li ? 'true' : 'false', at: mmss(T[i]), who: d[0], text: d[1], seek: () => this.setState({ pos: T[i] }), bg: i === li ? 'var(--line)' : 'transparent',
+          tagged: !!act, tag: act ? act.kind : '', tagBg: act ? C[act.kind] : '' }; }).reverse(),
       reset: () => this.setState({ done: {}, dropped: {}, history: [], order: null, pos: null }),
     };
   }
