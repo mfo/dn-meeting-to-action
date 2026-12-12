@@ -204,6 +204,11 @@ def reconstruct(meeting_dir, setting):
     return True
 
 
+def source_turns(source):
+    """The turns of a log, read the way today's code names speakers, however old the log."""
+    return [events.turn_of(event["turn"]) for event in source if event["type"] == "turn"]
+
+
 def reprocess_dir(meeting_dir, setting, stage):
     return meeting_dir / "replays" / f"{setting.name}-{stage}"
 
@@ -217,7 +222,7 @@ def reprocess(meeting_dir, setting, stage="analyse", model=None, **run_options):
     if stage == "transcription":
         process_audio(run, meeting_dir, model, clicks)
     else:
-        process_turns(run, [events.turn_of(event["turn"]) for event in source if event["type"] == "turn"], clicks)
+        process_turns(run, source_turns(source), clicks)
     return run
 
 

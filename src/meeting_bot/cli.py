@@ -132,7 +132,7 @@ def replay_meeting(meeting_dir, setting_name, stage, film):
                 config.LANGUAGE = language_of(meeting_dir)
                 stages.process_audio(run, meeting_dir, transcribe.load_model(), clicks)
             else:
-                stages.process_turns(run, [stages.events.Turn(**event["turn"]) for event in source if event["type"] == "turn"], clicks)
+                stages.process_turns(run, stages.source_turns(source), clicks)
             stages.write_report(run, meeting_dir.name)
         except Exception as error:
             run.info["error"] = f"Le retraitement s'est arrêté : {error}"

@@ -956,3 +956,8 @@ def test_a_draft_also_waits_for_the_chunks_queued_live(tmp_path, monkeypatch):
     items.put(("chunk", {}, 0.0))
     assert run.waiting() == 1
 
+
+def test_a_replay_reads_an_older_log_with_todays_speakers():
+    old = [{"type": "turn", "turn": {"start": 0, "end": 2, "speaker": "les autres", "text": "Bonjour."}}, {"type": "meeting"}]
+    assert [turn.speaker for turn in process.source_turns(old)] == ["spk-2"]
+
