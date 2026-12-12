@@ -35,17 +35,18 @@
   .player { display: flex; align-items: center; gap: 12px; }
   .play { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--text); color: var(--bg); display: flex; align-items: center; justify-content: center; }
   .time { flex: none; min-width: 44px; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }
-  .track { position: relative; flex: 1; min-width: 0; height: 34px; }
-  .band { position: absolute; top: 0; height: 11px; border: 0; border-left: 2px solid var(--border); padding: 0 0 0 4px; background: none; font-size: 10px; line-height: 10px;
-    color: var(--muted); white-space: nowrap; overflow: hidden; text-align: left; z-index: 2; }
+  .track { position: relative; flex: 1; min-width: 0; height: 46px; }
+  /* a chapter title takes two lines when it needs them; the full title is in its tooltip */
+  .band { position: absolute; top: 0; height: 24px; border: 0; border-left: 2px solid var(--border); padding: 0 6px 0 4px; background: none; font-size: 10px; line-height: 12px;
+    color: var(--muted); text-align: left; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; z-index: 2; }
   .band.on { color: var(--accent); font-weight: 800; border-left-color: var(--accent); text-shadow: 0 0 6px rgba(57,255,106,.7); }
-  .rail, .filled, .working { position: absolute; top: 19px; height: 4px; border-radius: 2px; }
+  .rail, .filled, .working { position: absolute; top: 31px; height: 4px; border-radius: 2px; }
   .rail { left: 0; right: 0; background: var(--border); } .filled { left: 0; background: var(--text); }
   .working { background: repeating-linear-gradient(45deg, var(--text) 0 3px, var(--mborder) 3px 6px); }
-  #seek { position: absolute; left: 0; right: 0; top: 12px; width: 100%; height: 18px; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
-  .mark { position: absolute; top: 14px; width: 14px; height: 14px; margin-left: -7px; padding: 0; border: 2px solid var(--bar); border-radius: 50%; z-index: 2; }
+  #seek { position: absolute; left: 0; right: 0; top: 24px; width: 100%; height: 18px; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
+  .mark { position: absolute; top: 26px; width: 14px; height: 14px; margin-left: -7px; padding: 0; border: 2px solid var(--bar); border-radius: 50%; z-index: 2; }
   .mark.issue { background: var(--issue); } .mark.mail { background: var(--mail); } .mark.over { background: var(--mborder); } .mark.front { background: var(--head); }
-  .head { position: absolute; top: 15px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--head); box-shadow: 0 0 0 3px var(--bar); pointer-events: none; z-index: 3; }
+  .head { position: absolute; top: 27px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--head); box-shadow: 0 0 0 3px var(--bar); pointer-events: none; z-index: 3; }
   .head.live { background: #FF8A80; }
   select { height: 28px; border: 1px solid var(--border); border-radius: 2px; background: var(--bg); font-size: 12px; }
 
@@ -103,8 +104,6 @@
   .tline .at { color: var(--muted); font-variant-numeric: tabular-nums; } .tline strong { color: var(--text); }
   .tag { font-size: 10px; font-weight: 800; text-transform: uppercase; padding: 2px 6px; border-radius: 2px; color: var(--on-accent); }
   .tag.issue { background: var(--issue); } .tag.mail { background: var(--mail); }
-  #order { display: flex; gap: 8px; align-items: center; padding: 8px 0 0; font-size: 12px; color: var(--muted); }
-  #order input { flex: 1; }
   .bar-row { display: flex; align-items: center; gap: 4px; margin: 0 -8px; border-top: 1px solid var(--line); }
   .arrow { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; }
   .now { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 8px 8px 2px; border: 0; background: transparent; text-align: left; }
@@ -563,10 +562,7 @@ function renderDrawer(state, index) {
   fill($("drawer"), newestFirst(ui.turns.map((t, i) => ({ ...t, i }))).map(t => h("button", { class: `tline${current && t.i === current.i ? " here" : ""}`, id: `line-${t.i}`, "aria-current": current && t.i === current.i ? "true" : null,
       on: { click: () => { ui.line = isLive() ? t.i : null; goTo(t.start); } } },
       h("span", { class: "at" }, stamp(t.start)), h("strong", {}, labelOf(t.speaker, state.labels)), h("span", {}, t.text),
-      tags[t.start] ? h("span", { class: `tag ${tags[t.start]}` }, tags[t.start]) : h("span", {}))),
-    !readOnly() && h("form", { id: "order", on: { submit: event => { event.preventDefault(); const box = event.target.querySelector("input");
-      if (box.value.trim()) api("/api/order", { text: box.value, ...(isLive() ? {} : { at: ui.cursor }) }).then(refresh).catch(error => say(error.message)); box.value = ""; } } },
-      h("label", { for: "order-text" }, "Donner un ordre"), h("input", { type: "text", id: "order-text", placeholder: "écarte la une" }), h("button", { class: "quiet" }, "Envoyer")));
+      tags[t.start] ? h("span", { class: `tag ${tags[t.start]}` }, tags[t.start]) : h("span", {}))));
   const line = $(`line-${index}`);
   if (index === ui.turns.length - 1) $("drawer").scrollTop = 0;  // the latest line is at the top
   else if (line) line.scrollIntoView({ block: "nearest" });
