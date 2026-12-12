@@ -36,13 +36,20 @@ class Feeder:
             self.flush()  # nobody spoke for a while: what was said is analysed without waiting for a full chunk
         if index >= self.already_heard:
             self.run.heard(vars(turn))
-        order = events.spoken_order(turn, config.WAKE_WORD)
-        if order:
-            # an order is not meeting content; what was said before it is analysed first, so that it can name it
-            self.flush()
-            self.chunker.seen += 1
+        found = events.split_order(turn, config.WAKE_WORD)
+        if found:
+            # the order is not meeting content, what came before it in the turn is: it is analysed first,
+            # so that the order can name what it raised
+            before, order = found
+            if before:
+                for chunk in self.chunker.add(events.Turn(turn.start, turn.end, turn.speaker, before)):
+                    self.emit(chunk)
+                self.flush()
+            else:
+                self.flush()
+                self.chunker.seen += 1
             if index >= self.done:
-                self.on_order(order, turn.start)
+                self.on_order(order, turn.start, turn.speaker)
             return
         for chunk in self.chunker.add(turn):
             self.emit(chunk)
@@ -157,7 +164,7 @@ def process_audio(run, meeting_dir, model, clicks=None):
                 items.task_done()
 
     threading.Thread(target=analyse, daemon=True).start()
-    pipeline = Pipeline(run, lambda chunk: items.put(("chunk", chunk)), lambda order, at: items.put(("order", order, at)))
+    pipeline = Pipeline(run, lambda chunk: items.put(("chunk", chunk)), lambda *order: items.put(("order", *order)))
     live.follow(meeting_dir, model, lambda: False, pipeline.utterance, poll_seconds=0, tick=lambda tracks: pipeline.frontier(track_frontier(tracks)))
     pipeline.finish()
     items.join()

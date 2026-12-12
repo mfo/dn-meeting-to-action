@@ -118,30 +118,34 @@ def plain(text):
     return re.sub(r"[^a-z0-9 ]+", " ", text).split()
 
 
-# short words that come before a noun or a verb in ordinary speech: never taken for a misheard « ok »
-ORDINARY = {"le", "la", "les", "un", "une", "du", "des", "au", "ce", "mon", "ton", "son", "nos", "vos", "je", "tu", "il", "on", "ne", "se", "me", "te"}
+# what the transcription makes of a spoken « ok »: only these stand for it, so that « sur », « cet » or
+# « par » in front of the long word stay plain speech
+OK_HEARD = {"ok", "okay", "oke", "o", "oh", "au", "aux", "eau", "haut", "et", "eh", "he", "hey", "hop", "pied", "oc", "hoc"}
 
 
 def sounds_like(heard, word):
     """« greffié » for « greffier »: the transcription rarely spells it the same twice.
 
-    A short word such as « ok » is often heard as another short word (« et », « pied »): any is taken,
-    except the ordinary ones, so that « le greffier » stays plain speech. The long word is the anchor
-    and stays strict: at 0.6 it accepted « griffin » but also took « je préfère » for an order.
+    A short word such as « ok » is heard as another short word (« et », « pied »): only those known to
+    stand for it are taken. The long word is the anchor and stays strict: at 0.6 it accepted « griffin »
+    but also took « je préfère » for an order.
     """
     if len(word) <= 3:
-        return difflib.SequenceMatcher(None, heard, word).ratio() >= 0.6 or (len(heard) <= 4 and heard not in ORDINARY)
+        return heard in OK_HEARD or difflib.SequenceMatcher(None, heard, word).ratio() >= 0.6
     return difflib.SequenceMatcher(None, heard, word).ratio() >= 0.75
 
 
-def spoken_order(turn, wake_word):
-    """What follows the wake word in a turn of the user's own track, or None. Other speakers cannot give orders."""
-    if speakers.speaker_id(turn.speaker) != "spk-1":
-        return None
+def split_order(turn, wake_word):
+    """(what was said before the wake word, the order after it), or None. Anyone in the meeting may give one."""
     wake, words = plain(wake_word), turn.text.split()
     for start in range(len(words) - len(wake) + 1):
         window = ["".join(plain(raw)) for raw in words[start : start + len(wake)]]
         if all(sounds_like(heard, word) for heard, word in zip(window, wake)):
             order = " ".join(words[start + len(wake) :]).strip(" ,.:;")
-            return order or None
+            return (" ".join(words[:start]).strip(" ,;:"), order) if order else None
     return None
+
+
+def spoken_order(turn, wake_word):
+    found = split_order(turn, wake_word)
+    return found[1] if found else None

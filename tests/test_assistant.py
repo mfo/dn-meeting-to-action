@@ -458,16 +458,25 @@ def test_the_transcript_and_an_entry_are_enriched_by_hand(tmp_path):
 # --- spoken orders
 
 
-def test_only_the_user_can_give_an_order_and_the_wake_word_may_be_misheard():
+def test_anyone_can_give_an_order_and_the_wake_word_may_be_misheard():
     assert events.spoken_order(turn(0, "spk-1", "Donc voilà. OK greffier, valide le ticket 1."), "OK greffier") == "valide le ticket 1"
     assert events.spoken_order(turn(0, "spk-1", "Okay greffié complète la une"), "OK greffier") == "complète la une"
-    assert events.spoken_order(turn(0, "spk-2", "OK greffier, valide le ticket 1."), "OK greffier") is None
+    assert events.spoken_order(turn(0, "spk-2", "OK greffier, valide le ticket 1."), "OK greffier") == "valide le ticket 1"
     assert events.spoken_order(turn(0, "spk-1", "Le greffier du tribunal est OK."), "OK greffier") is None
     assert events.spoken_order(turn(0, "spk-1", "OK greffier."), "OK greffier") is None
     assert events.spoken_order(turn(0, "spk-1", "Et greffier, complète l'entrée 2."), "OK greffier") == "complète l'entrée 2."[:-1]
     assert events.spoken_order(turn(0, "spk-1", "On a vu le greffier hier."), "OK greffier") is None
     assert events.spoken_order(turn(0, "spk-1", "Je préfère qu'on le traite à part."), "OK greffier") is None
     assert events.spoken_order(turn(0, "spk-1", "Et pendant que j'y pense, ok, greffié, valide l'entrée 1."), "OK greffier") == "valide l'entrée 1"
+
+
+@pytest.mark.parametrize("said", [
+    "On l'a affiché sur l'ordinateur de la salle.",
+    "Il faut redémarrer cet ordinateur avant la démo.",
+    "Le fichier est passé par ordinateur, pas par la clé.",
+])  # fmt: skip
+def test_the_computer_named_in_a_sentence_is_not_an_order(said):
+    assert events.spoken_order(turn(0, "spk-2", said), "OK ordinateur") is None
 
 
 def test_a_spoken_order_does_what_a_click_would(tmp_path):
@@ -736,7 +745,7 @@ def test_an_order_is_run_after_what_was_said_before_it_and_is_not_meeting_conten
 
     run = run_with(tmp_path, CREATE, {"commande": "valider", "entree": "1", "texte": ""})
     seen = []
-    feeder = Feeder(run, lambda c: (seen.append("morceau"), run.feed(c)), lambda order, at: (seen.append(order), run.command(order, at)))
+    feeder = Feeder(run, lambda c: (seen.append("morceau"), run.feed(c)), lambda order, at, speaker: (seen.append(order), run.command(order, at, speaker)))
     for said in (turn(0, "spk-2", "Il faut passer en asynchrone, c'est urgent."), turn(5, "spk-1", "OK ordinateur, valide le ticket 1."), turn(9, "spk-1", "Passons à la suite de la réunion.")):
         feeder.turn(said)
     feeder.flush()
@@ -785,7 +794,7 @@ def test_a_model_call_records_its_tokens_and_its_reasoning_time(tmp_path, monkey
 
 def test_an_utterance_carries_its_speaker_and_keeps_its_track(tmp_path):
     run = run_with(tmp_path)
-    pipeline = process.Pipeline(run, lambda chunk: None, lambda order, at: None)
+    pipeline = process.Pipeline(run, lambda chunk: None, lambda *order: None)
     pipeline.utterance(transcribe.Line(0, 2, "sortie", "Bonjour à tous."))
     pipeline.finish()
 
@@ -802,3 +811,23 @@ def test_an_older_log_that_named_the_tracks_is_read_with_speakers(tmp_path):
     path.write_text("".join(json.dumps(event) + "\n" for event in old))
 
     assert [turn["speaker"] for turn in Run(tmp_path, SETTING).turns()] == ["spk-2", "spk-1"]
+
+
+def test_what_was_said_before_the_order_in_its_turn_is_analysed(tmp_path):
+    from meeting_bot.assistant.process import Feeder
+
+    run = run_with(tmp_path, CREATE, {"commande": "valider", "entree": "1", "texte": ""})
+    chunks, orders = [], []
+    feeder = Feeder(run, lambda c: (chunks.append(c), run.feed(c)), lambda order, at, speaker: orders.append((order, speaker)))
+    feeder.turn(turn(0, "spk-2", "Il faut passer en asynchrone, et pendant que j'y pense, OK ordinateur, valide le ticket 1."))
+    feeder.flush()
+
+    assert [t["text"] for c in chunks for t in c["turns"]] == ["Il faut passer en asynchrone, et pendant que j'y pense"]
+    assert orders == [("valide le ticket 1", "spk-2")]
+    assert run.turns_done == 1
+
+
+def test_an_order_keeps_who_gave_it(tmp_path):
+    run = run_with(tmp_path, {"commande": "inconnue", "entree": "", "texte": ""})
+    run.command("fais-moi un café", at=3, speaker="spk-2")
+    assert run.log.of("order")[0]["speaker"] == "spk-2"

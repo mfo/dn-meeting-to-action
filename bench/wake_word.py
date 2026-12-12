@@ -27,7 +27,7 @@ def main():
                     subprocess.run(["say", "-v", voice, "-o", aiff, f"{lead}{config.WAKE_WORD}, {order}."], check=True)
                     subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", aiff, "-ac", "1", "-ar", "16000", wav], check=True)
                     text = transcribe.text_of(model, sf.read(wav, dtype="float32")[0])
-                    found = events.spoken_order(events.Turn(0, 1, "moi", text), config.WAKE_WORD)
+                    found = events.spoken_order(events.Turn(0, 1, "spk-1", text), config.WAKE_WORD)
                     heard, total = heard + bool(found), total + 1
                     if not found:
                         print(f"  manqué ({voice}) : {text}")

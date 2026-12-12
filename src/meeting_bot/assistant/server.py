@@ -127,7 +127,7 @@ class Dashboard:
             return {"done": True}
         if path == ["api", "order"]:  # an order typed instead of spoken: same path as the voice
             at = body.get("at") or self.run.position()
-            return self.write(body, lambda: self.run.command(body["text"], float(at)))
+            return self.write(body, lambda: self.run.command(body["text"], float(at), body.get("speaker")))
         if len(path) == 3 and path[:2] == ["api", "entries"]:
             return self.act(path[2], body)
         raise LookupError(path)

@@ -66,7 +66,7 @@ def work_forever(run, items):
         run.info["working_since"] = batch[0][-1]
         try:
             if batch[0][0] == "order":
-                run.command(batch[0][1], batch[0][2])
+                run.command(*batch[0][1:4])
             else:
                 run.feed(events.merge(carried + [item[1] for item in batch]))
                 carried = []
@@ -89,7 +89,7 @@ def follow_capture(state):
     serve(run, state["name"], "direct", meeting_dir)
     items = queue.Queue()
     threading.Thread(target=work_forever, args=(run, items), daemon=True).start()
-    pipeline = process.Pipeline(run, lambda chunk: items.put(("chunk", chunk, time.time())), lambda order, at: items.put(("order", order, at, time.time())))
+    pipeline = process.Pipeline(run, lambda chunk: items.put(("chunk", chunk, time.time())), lambda order, at, speaker: items.put(("order", order, at, speaker, time.time())))
     seen = {"check": 0.0, "segments": {}, "alerts": None}
 
     def tick(tracks):

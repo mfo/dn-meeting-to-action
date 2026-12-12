@@ -133,7 +133,7 @@ class Run:
                 elif event["type"] == "chunk":
                     self.feed({**event["chunk"], "turns": [vars(events.turn_of(t)) for t in event["chunk"]["turns"]]})
                 elif event["type"] == "order":
-                    self.command(event["text"], event["said_at"])
+                    self.command(event["text"], event["said_at"], event.get("speaker"))
                 elif event["type"] == "action":
                     self.act(event["kind"], event.get("entry"), **event["params"])
             except Exception:
@@ -346,10 +346,10 @@ class Run:
 
     # --- spoken orders
 
-    def command(self, text, at):
-        """Have the graph interpret a spoken order, then do what a click would have done."""
+    def command(self, text, at, speaker=None):
+        """Have the graph interpret a spoken order, then do what a click would have done. Anyone may give one."""
         with self.lock:
-            self.emit("order", text=text, said_at=at)
+            self.emit("order", text=text, said_at=at, speaker=speaker)
             self.depth += 1
             try:
                 understood = self.meeting.invoke({"chunk": {"command": text, "at": at, "turns": [], "through": self.turns_done}}, MEETING_THREAD)["understood"]
