@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Pile d'actions, version terminal</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:var(--bg)}
+a{color:var(--accent)}a:hover{color:var(--accent)}
+button,select,input{font:inherit}
+button{cursor:pointer}
+.t-geek{--font:'JetBrains Mono',ui-monospace,Menlo,monospace;--bg:#050A06;--bar:#020403;--card:#08110B;--panel:#060D08;--back1:#0A1A0E;--back2:#0D2413;--line:#0F3319;--border:#1F5C32;--mborder:#2E7D45;--text:#B8FFC9;--text2:#86E8A0;--muted:#5BB874;--accent:#39FF6A;--on-accent:#021006;--on-chip:#021006;--head:#E6FFE9;--shadow:rgba(57,255,106,0.16);--r:2px;--rf:2px;--rb:2px;--k-issue:#00E5FF;--k-mail:#FF3DDB;--k-task:#86E8A0;--k-agenda:#86E8A0;--m-issue:#00E5FF;--m-mail:#FF3DDB;--m-task:#86E8A0;--m-agenda:#86E8A0}
+.t-geek{background-image:repeating-linear-gradient(0deg,rgba(57,255,106,0.035) 0 1px,transparent 1px 3px)!important}
+@keyframes rain{from{transform:translateY(-100%)}to{transform:translateY(110vh)}}
+@media (prefers-reduced-motion: reduce){.rain{animation:none!important;transform:none!important}}
+.t-geek h1{text-shadow:0 0 10px rgba(57,255,106,0.7);letter-spacing:0.04em}
+.t-geek h1::before{content:'> ';color:#39FF6A}
+.t-geek h1::after{content:'_';color:#39FF6A}
+.t-geek article{outline:1px solid rgba(57,255,106,0.25)}
+</style>
+</helmet>
+<div class="{{themeClass}}" style="position: relative; overflow: clip; font-family: var(--font); color: var(--text); background: var(--bg); min-height: 100vh; display: flex; flex-direction: column">
+<div aria-hidden="true" style="position: absolute; inset: 0; pointer-events: none; z-index: 0">
+<sc-for list="{{rain}}" as="c" hint-placeholder-count="20">
+<span class="rain" style="position: absolute; top: 0; left: {{c.left}}; writing-mode: vertical-rl; text-orientation: upright; font-size: {{c.size}}; line-height: 1; font-weight: 800; color: #39FF6A; opacity: {{c.op}}; text-shadow: 0 0 6px rgba(57,255,106,0.8); white-space: nowrap; text-transform: uppercase; -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 85%, #000 100%); mask-image: linear-gradient(to bottom, transparent 0%, #000 85%, #000 100%); animation: rain {{c.dur}} linear {{c.delay}} infinite">{{c.text}}</span>
+</sc-for>
+</div>
+
+<header style="position: sticky; top: 0; z-index: 3; background: var(--bar); border-bottom: 1px solid var(--line); padding: 10px 24px 8px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px">
+<span></span>
+<h1 style="margin: 0; text-align: center; font-size: 15px; font-weight: 800">Export PDF trop lent</h1>
+<span></span>
+</div>
+<div style="display: flex; align-items: center; gap: 12px">
+<button onClick="{{play}}" aria-label="{{playLabel}}" style="flex: none; width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--text); color: var(--bg); display: flex; align-items: center; justify-content: center">
+<sc-if value="{{playing}}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 2h3v10H3zM8 2h3v10H8z" fill="currentColor"></path></svg></sc-if>
+<sc-if value="{{paused}}" hint-placeholder-val="{{ true }}"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3.5 2v10l8-5z" fill="currentColor"></path></svg></sc-if>
+</button>
+<span style="flex: none; width: 40px; text-align: right; font-size: 12px; color: var(--text); font-variant-numeric: tabular-nums">{{posLabel}}</span>
+<div style="position: relative; flex: 1; min-width: 0; height: 32px">
+<sc-for list="{{bands}}" as="b" hint-placeholder-count="3">
+<div style="position: absolute; top: 0; left: {{b.left}}; width: {{b.width}}; height: 10px; border-left: 2px solid var(--border); padding-left: 4px; font-size: 10px; line-height: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; box-sizing: border-box">{{b.title}}</div>
+</sc-for>
+<div style="position: absolute; left: 0; right: 0; top: 19px; height: 4px; border-radius: 2px; background: var(--border)"></div>
+<div style="position: absolute; left: 0; width: {{posPct}}; top: 19px; height: 4px; border-radius: 2px; background: var(--text)"></div>
+<sc-for list="{{marks}}" as="m" hint-placeholder-count="10">
+<button onClick="{{m.pick}}" aria-label="{{m.label}}" title="{{m.label}}" style="position: absolute; left: {{m.left}}; top: 14px; width: 14px; height: 14px; margin-left: -7px; padding: 0; border: 2px solid var(--bar); border-radius: 50%; background: {{m.color}}"></button>
+</sc-for>
+<div aria-hidden="true" style="position: absolute; left: {{posPct}}; top: 15px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--head); box-shadow: 0 0 0 3px var(--bar)"></div>
+</div>
+<span style="flex: none; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums">02:55</span>
+<select aria-label="Vitesse" style="height: 28px; border: 1px solid var(--border); border-radius: var(--rf); background: var(--bg); color: var(--text); font-size: 12px"><option>×0,5</option><option selected="selected">×1</option><option>×2</option><option>×4</option></select>
+</div>
+</header>
+
+<main style="position: relative; z-index: 1; flex: 1; padding: 28px 24px 40px; display: flex; flex-direction: column; align-items: center; gap: 18px">
+
+<sc-if value="{{hasCard}}" hint-placeholder-val="{{ true }}">
+<div style="width: 100%; max-width: {{wide}}; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 13px; color: var(--muted)">
+<span><strong style="color: var(--text)">{{left}}</strong> à traiter</span>
+<span style="flex: 1; height: 4px; border-radius: 2px; background: var(--line); position: relative; overflow: hidden"><span style="position: absolute; left: 0; top: 0; bottom: 0; width: {{progress}}; background: var(--accent)"></span></span>
+<span>{{doneCount}} faites · {{dropCount}} pas utiles</span>
+<label style="display: flex; align-items: center; gap: 8px; min-height: 44px; color: var(--text); cursor: pointer"><input type="checkbox" checked="{{ctxOpen}}" onChange="{{toggleCtx}}" style="width: 18px; height: 18px; accent-color: var(--accent)"></input>Passage autour</label>
+</div>
+
+<div style="width: 100%; max-width: {{wide}}">
+<div style="position: relative; padding-top: 20px">
+<div aria-hidden="true" style="position: absolute; left: 36px; right: 36px; top: 0; height: 40px; border-radius: var(--r); background: var(--back1)"></div>
+<div aria-hidden="true" style="position: absolute; left: 18px; right: 18px; top: 10px; height: 40px; border-radius: var(--r); background: var(--back2)"></div>
+<article style="position: relative; background: var(--card); border: 1px solid var(--border); border-radius: var(--r); padding: 22px 24px; display: flex; flex-wrap: wrap; gap: 20px; box-shadow: 0 12px 32px var(--shadow)">
+<div style="flex: 1 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px">
+<span style="font-size: 11px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; padding: 3px 10px; border-radius: 4px; background: {{cur.kindBg}}; color: var(--on-chip)">{{cur.kind}}</span>
+<span style="font-size: 13px; color: var(--muted)">{{cur.owner}} · {{cur.due}}</span>
+<span style="flex: 1"></span>
+<button onClick="{{cur.listen}}" style="height: 30px; padding: 0 12px; border-radius: var(--rb); border: 1px solid var(--border); background: transparent; color: var(--accent); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums">▶ {{cur.at}}</button>
+</div>
+<p style="margin: 0; font-size: 13px; line-height: 1.45; color: var(--text2)"><strong style="color: var(--text)">{{cur.who}}</strong> — « {{cur.said}} »</p>
+
+<sc-if value="{{cur.isIssue}}" hint-placeholder-val="{{ true }}">
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted)">Titre
+<input value="{{cur.title}}" style="height: 40px; border: 1px solid var(--border); border-radius: var(--rf); background: var(--bg); color: var(--text); padding: 0 12px; font-size: 16px; font-weight: 700"></input>
+</label>
+<div style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted)">Description · equipe/produit
+<div contenteditable="true" aria-label="Description" style="white-space: pre-wrap; border: 1px solid var(--border); border-radius: var(--rf); background: var(--bg); color: var(--text); padding: 10px 12px; font-size: 13px; line-height: 1.5">{{cur.body}}</div>
+</div>
+</sc-if>
+
+<sc-if value="{{cur.isMail}}" hint-placeholder-val="{{ false }}">
+<div style="display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 6px 10px; align-items: center; font-size: 12px; color: var(--muted)">
+<label for="to">À</label><input id="to" value="{{cur.to}}" style="height: 34px; border: 1px solid var(--border); border-radius: var(--rf); background: var(--bg); color: var(--text); padding: 0 10px; font-size: 14px"></input>
+<label for="cc">Cc</label><input id="cc" value="{{cur.cc}}" style="height: 34px; border: 1px solid var(--border); border-radius: var(--rf); background: var(--bg); color: var(--text); padding: 0 10px; font-size: 14px"></input>
+<label for="bcc">Cci</label><input id="bcc" value="{{cur.bcc}}" style="height: 34px; border: 1px solid var(--border); border-radius: var(--rf); background: var(--bg); color: var(--text); padding: 0 10px; font-size: 14px"></input>
+<label for="subj">Objet</label><input id="subj" value="{{cur.subject}}" style="height: 34px; border: 1px solid var(--border); border-radius: var(--rf); background: var(--bg); color: var(--text); padding: 0 10px; font-size: 14px; font-weight: 700"></input>
+</div>
+<div contenteditable="true" aria-label="Corps du mail" style="white-space: pre-wrap; border: 1px solid var(--border); border-radius: var(--rf); background: var(--bg); color: var(--text); padding: 10px 12px; font-size: 13px; line-height: 1.5">{{cur.body}}</div>
+</sc-if>
+
+</div>
+<sc-if value="{{ctxOpen}}" hint-placeholder-val="{{ false }}">
+<aside aria-label="Passage autour de la phrase d'origine" style="flex: 1 1 320px; min-width: 0; border-left: 1px solid var(--border); padding: 0 0 0 20px; display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); padding: 0 6px 6px">Passage · {{cur.chapter}}</span>
+<sc-for list="{{cur.context}}" as="l" hint-placeholder-count="5">
+<button onClick="{{l.seek}}" style="display: flex; flex-direction: column; gap: 2px; text-align: left; border: 0; border-left: 3px solid {{l.edge}}; border-radius: var(--rf); padding: 6px 8px; background: {{l.bg}}; color: var(--text2); font-size: 13px; line-height: 1.45">
+<span style="font-size: 12px"><strong style="color: var(--text)">{{l.who}}</strong> <span style="color: var(--muted); font-variant-numeric: tabular-nums">{{l.at}}</span></span>
+<span>{{l.text}}</span>
+</button>
+</sc-for>
+</aside>
+</sc-if>
+</article>
+</div>
+
+</div>
+
+<div style="width: 100%; max-width: {{wide}}; display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: center">
+<button onClick="{{cur.drop}}" style="height: 56px; border-radius: var(--rb); border: 2px solid var(--mborder); background: transparent; color: var(--text); font-size: 16px; font-weight: 800">✕  Pas utile</button>
+<button onClick="{{cur.later}}" style="height: 44px; padding: 0 16px; border-radius: var(--rb); border: 0; background: transparent; color: var(--muted); font-weight: 700; text-decoration: underline">Plus tard</button>
+<sc-if value="{{cur.isMail}}" hint-placeholder-val="{{ false }}">
+<a href="{{cur.mailto}}" onClick="{{cur.done}}" style="display: flex; align-items: center; justify-content: center; height: 56px; border-radius: var(--rb); background: var(--accent); color: var(--on-accent); font-size: 16px; font-weight: 800; text-decoration: none">✓  {{cur.yes}}</a>
+</sc-if>
+<sc-if value="{{cur.notMail}}" hint-placeholder-val="{{ true }}">
+<button onClick="{{cur.done}}" style="height: 56px; border-radius: var(--rb); border: 0; background: var(--accent); color: var(--on-accent); font-size: 16px; font-weight: 800">✓  {{cur.yes}}</button>
+</sc-if>
+</div>
+<sc-if value="{{hasUndo}}" hint-placeholder-val="{{ false }}"><button onClick="{{undo}}" style="height: 32px; border: 0; background: transparent; color: var(--muted); font-size: 12px; text-decoration: underline">{{undoLabel}}</button></sc-if>
+</sc-if>
+
+<sc-if value="{{empty}}" hint-placeholder-val="{{ false }}">
+<div style="width: 100%; max-width: 640px; text-align: center; display: flex; flex-direction: column; gap: 12px; padding-top: 32px">
+<p style="margin: 0; font-size: 44px; font-weight: 800; letter-spacing: -0.02em">Rien à traiter.</p>
+<p style="margin: 0; font-size: 15px; color: var(--muted)">{{doneCount}} faites, {{dropCount}} pas utiles. Le compte rendu ne reprend que les actions faites.</p>
+<div style="display: flex; flex-direction: column; gap: 8px; text-align: left; margin-top: 8px">
+<sc-for list="{{recap}}" as="r" hint-placeholder-count="10">
+<details style="border: 1px solid var(--line); border-radius: var(--r); padding: 10px 14px; background: var(--panel)">
+<summary style="cursor: pointer; display: flex; gap: 10px; align-items: center; font-size: 14px">
+<span style="font-size: 10px; font-weight: 800; text-transform: uppercase; padding: 2px 6px; border-radius: 4px; background: {{r.kindBg}}; color: var(--on-chip)">{{r.kind}}</span>
+<span style="flex: 1; font-weight: 600; text-decoration: {{r.strike}}">{{r.title}}</span>
+<span style="font-size: 12px; color: var(--muted)">{{r.status}}</span>
+</summary>
+<div style="margin-top: 8px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.45; color: var(--text2)">
+<span><strong style="color: var(--text)">{{r.who}}</strong> à {{r.at}} — « {{r.said}} »</span>
+<span style="white-space: pre-wrap; color: var(--muted)">{{r.body}}</span>
+</div>
+</details>
+</sc-for>
+</div>
+<button onClick="{{reset}}" style="align-self: center; height: 44px; padding: 0 20px; border-radius: var(--rb); border: 1px solid var(--mborder); background: transparent; color: var(--text); font-weight: 700">Revoir la pile</button>
+</div>
+</sc-if>
+</main>
+
+<footer style="position: sticky; bottom: 0; z-index: 3; background: var(--bar); border-top: 1px solid var(--line)">
+<sc-if value="{{drawer}}" hint-placeholder-val="{{ false }}">
+<div role="region" aria-label="Transcript, du plus récent au plus ancien" style="max-height: 52vh; overflow-y: auto; padding: 8px 24px 12px; border-bottom: 1px solid var(--line)">
+<sc-for list="{{script}}" as="ch" hint-placeholder-count="3">
+<div style="position: sticky; top: -8px; background: var(--bar); display: flex; align-items: baseline; gap: 10px; padding: 12px 0 6px; border-bottom: 1px solid var(--line)">
+<h2 style="margin: 0; font-size: 14px; font-weight: 800"><button onClick="{{ch.seek}}" style="border: 0; background: transparent; color: var(--text); padding: 0; font-weight: 800">{{ch.title}}</button></h2>
+<span style="font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums">{{ch.range}}</span>
+</div>
+<sc-for list="{{ch.lines}}" as="l" hint-placeholder-count="5">
+<button id="{{l.id}}" aria-current="{{l.current}}" onClick="{{l.seek}}" style="display: grid; grid-template-columns: 44px 70px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; width: 100%; text-align: left; border: 0; border-radius: var(--rf); padding: 6px 6px; background: {{l.bg}}; color: var(--text2); font-size: 13px; line-height: 1.45">
+<span style="color: var(--muted); font-variant-numeric: tabular-nums">{{l.at}}</span>
+<strong style="color: var(--text)">{{l.who}}</strong>
+<span>{{l.text}}</span>
+<sc-if value="{{l.tagged}}" hint-placeholder-val="{{ false }}"><span style="font-size: 10px; font-weight: 800; text-transform: uppercase; padding: 2px 6px; border-radius: 4px; background: {{l.tagBg}}; color: var(--on-chip)">{{l.tag}}</span></sc-if>
+</button>
+</sc-for>
+</sc-for>
+</div>
+</sc-if>
+<div style="display: flex; align-items: center; gap: 4px; padding: 0 12px 0 16px">
+<button onClick="{{prevLine}}" aria-label="Réplique précédente" style="flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: transparent; color: var(--text); display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2"></path></svg></button>
+<button onClick="{{nextLine}}" aria-label="Réplique suivante" style="flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: transparent; color: var(--text); display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2"></path></svg></button>
+<button onClick="{{toggle}}" aria-expanded="{{drawerOn}}" style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 10px 8px; border: 0; background: var(--bar); color: var(--text); text-align: left">
+<span style="font-size: 12px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums">{{lineAt}}</span>
+<span style="flex: 1; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis"><strong>{{line.who}}</strong> — {{line.text}}</span>
+<span style="font-size: 12px; color: var(--muted)">{{drawerHint}}</span>
+</button>
+</div>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { drawer: false, ctx: false, order: null, pos: null, playing: false, done: {}, dropped: {}, history: [] }; }
+  componentDidUpdate() {
+    if (!this.state.drawer) return;
+    const el = document.getElementById('ln-' + this.li);
+    if (el) el.scrollIntoView({ block: 'nearest' });
+  }
+  renderVals() {
+    const D = [['Thomas', 'Bonjour à tous, on commence. Le sujet du jour, c’est l’export des dossiers en PDF. Les instructeurs nous disent qu’il est beaucoup trop lent.'], ['Jacques', 'Oui, j’ai regardé hier. Le problème vient des pièces justificatives. On les télécharge une par une, et pour un gros dossier ça prend plus d’une minute.'], ['Aurélie', 'Combien de démarches sont concernées ? Est-ce qu’on a un chiffre ?'], ['Jacques', 'Pas encore. Je peux sortir les statistiques sur la base de recette avant vendredi.'], ['Thomas', 'Très bien. Et pour la solution, qu’est-ce que tu proposes ?'], ['Jacques', 'Je propose de passer par un traitement asynchrone. L’instructeur lance l’export, il continue son travail, et il reçoit le fichier quand il est prêt.'], ['Aurélie', 'Ça me va. Il faudra un écran d’attente clair, sinon les gens vont cliquer dix fois sur le bouton.'], ['Thomas', 'D’accord, on part sur le traitement asynchrone, c’est décidé. Camille, tu peux préparer la maquette de l’écran d’attente pour jeudi ?'], ['Aurélie', 'Oui, je m’en occupe pour jeudi.'], ['Jacques', 'De mon côté, j’ouvre un ticket pour décrire le travail, et j’y mets les statistiques dès que je les ai.'], ['Thomas', 'Parfait. Il reste une question. Est-ce qu’on prévient l’instructeur par courriel quand l’export est prêt, ou seulement dans l’interface ?'], ['Aurélie', 'Je ne sais pas. Il faudrait demander aux équipes du support ce qu’elles en pensent.'], ['Jacques', 'On n’a pas la réponse aujourd’hui. Je propose qu’on en reparle la semaine prochaine.'], ['Thomas', 'Entendu. Deuxième sujet, l’accessibilité du formulaire de dépôt. Aurélie, tu as fait le tour avec un lecteur d’écran ?'], ['Aurélie', 'Oui. Globalement ça fonctionne, mais j’ai trouvé deux défauts. Les messages d’erreur ne sont pas annoncés, et le bouton pour ajouter une pièce n’a pas de nom lisible.'], ['Jacques', 'Les messages d’erreur, je vois d’où ça vient. Il manque une région d’annonce sur le formulaire. C’est une petite correction, je peux la faire lundi.'], ['Thomas', 'Et le bouton sans nom ?'], ['Jacques', 'C’est dans un composant partagé, donc ça touche plusieurs écrans. Je préfère qu’on le traite à part, avec une relecture.'], ['Aurélie', 'Je peux écrire le scénario de test pour les deux défauts. Comme ça on vérifie avant et après la correction.'], ['Thomas', 'Très bien. Donc on corrige les messages d’erreur tout de suite, et le bouton passe dans une deuxième livraison. On est d’accord ?'], ['Jacques', 'Oui, d’accord.'], ['Aurélie', 'D’accord aussi. Par contre, est-ce qu’on a une date pour l’audit externe ? Si c’est en janvier, il faut que tout soit livré avant les vacances.'], ['Thomas', 'Je n’ai pas la date. Je demande à la direction et je vous redis mercredi.'], ['Jacques', 'Dernier point de mon côté. La migration de la base de recette est prévue mardi matin. L’environnement sera indisponible pendant une heure environ.'], ['Aurélie', 'Merci de prévenir. Je décale mes tests à mardi après-midi.'], ['Thomas', 'Au fait, pour le ticket de l’export que tu ouvres, précise bien qu’il doit couvrir aussi l’écran d’attente, et qu’il est à livrer avant l’audit.'], ['Jacques', 'Oui, je l’ajoute au ticket. Et pendant que j’y pense, OK ordinateur, valide l’entrée un.'], ['Thomas', 'Parfait, on a fait le tour. Merci à tous, bonne journée.']];
+    const total = 175, chars = D.reduce((s, d) => s + d[1].length, 0);
+    let acc = 0; const T = D.map((d) => { const t = acc / chars * total; acc += d[1].length; return t; });
+    const mmss = (s) => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+    const pct = (s) => (s / total * 100).toFixed(1) + '%';
+    const C = { Issue: 'var(--k-issue)', Mail: 'var(--k-mail)', Tâche: 'var(--k-task)', Agenda: 'var(--k-agenda)' };
+    const MK = { Issue: 'var(--m-issue)', Mail: 'var(--m-mail)', Tâche: 'var(--m-task)', Agenda: 'var(--m-agenda)' };
+    const A = [
+      { id: 'i1', kind: 'Issue', line: 9, owner: 'Jacques', due: 'avant l’audit', yes: 'Créer l’issue', title: 'Rendre l’export PDF asynchrone, avec un écran d’attente',
+        body: '## Contexte\nL’export d’un gros dossier dépasse une minute : les pièces justificatives sont téléchargées une par une. Décidé le 11/12 : traitement asynchrone.\n\n## À faire\n- L’instructeur lance l’export, continue son travail, reçoit le fichier quand il est prêt.\n- Écran d’attente clair (maquette jeudi).\n- Statistiques des démarches concernées (vendredi).\n\n## Échéance\nAvant l’audit externe d’accessibilité (précisé par Thomas à 02:42).' },
+      { id: 'm1', kind: 'Mail', line: 11, owner: 'Aurélie', due: 'avant le prochain point', yes: 'Ouvrir le mail pré-rempli', title: 'Demander au support',
+        to: 'support@exemple.fr', cc: 'thomas@exemple.fr, jacques@exemple.fr', bcc: '', subject: 'Export PDF : comment prévenir l’instructeur ?',
+        body: 'Bonjour,\n\nNous rendons l’export PDF des dossiers asynchrone : l’instructeur lance l’export et reçoit le fichier quand il est prêt.\n\nFaut-il le prévenir par courriel, ou un avis dans l’interface suffit-il ? Vos retours d’usagers nous aideront à trancher au prochain point.\n\nMerci,\nAurélie' },
+      { id: 'i2', kind: 'Issue', line: 15, owner: 'Jacques', due: 'lundi', yes: 'Créer l’issue', title: 'Annoncer les messages d’erreur du formulaire de dépôt',
+        body: '## Contexte\nTest au lecteur d’écran : les messages d’erreur ne sont pas annoncés. Il manque une région d’annonce sur le formulaire.\n\n## À faire\n- Ajouter la région d’annonce.\n- Vérifier avec le scénario de test d’Aurélie.' },
+      { id: 'i3', kind: 'Issue', line: 17, owner: 'à attribuer', due: '2e livraison', yes: 'Créer l’issue', title: 'Donner un nom lisible au bouton d’ajout de pièce',
+        body: '## Contexte\nLe bouton n’a pas de nom pour un lecteur d’écran. Il vient d’un composant partagé, utilisé sur plusieurs écrans.\n\n## À faire\n- Corriger le composant, avec une relecture.\n- Livrer dans la deuxième livraison.' },
+      { id: 'm2', kind: 'Mail', line: 22, owner: 'Thomas', due: 'réponse mercredi', yes: 'Ouvrir le mail pré-rempli', title: 'Demander la date de l’audit',
+        to: 'direction@exemple.fr', cc: 'equipe-produit@exemple.fr', bcc: '', subject: 'Date de l’audit externe d’accessibilité',
+        body: 'Bonjour,\n\nAvez-vous la date de l’audit externe d’accessibilité ? S’il a lieu en janvier, nous devons tout livrer avant les vacances.\n\nMerci,\nThomas' },
+      { id: 'm3', kind: 'Mail', line: 23, owner: 'Jacques', due: 'avant mardi', yes: 'Ouvrir le mail pré-rempli', title: 'Prévenir de la migration',
+        to: 'recette@exemple.fr', cc: 'equipe-produit@exemple.fr', bcc: 'partenaires-recette@exemple.fr', subject: 'Recette indisponible mardi matin (migration)',
+        body: 'Bonjour,\n\nLa base de recette sera migrée mardi matin. L’environnement sera indisponible pendant une heure environ. Pensez à décaler vos tests à l’après-midi.\n\nJacques' },
+    ];
+    const st = this.state;
+    const order = st.order || A.map((a) => a.id);
+    const shut = (id) => st.done[id] || st.dropped[id];
+    const queue = order.filter((id) => !shut(id)).map((id) => A.find((a) => a.id === id));
+    const front = queue[0];
+    const pos = st.pos ?? (front ? T[front.line] : total);
+    const toFront = (id) => this.setState({ order: [id, ...order.filter((x) => x !== id)], pos: T[A.find((a) => a.id === id).line] });
+    const settle = (kind) => () => {
+      const n = queue[1];
+      this.setState({ [kind]: { ...st[kind], [front.id]: true }, history: [...st.history, [kind, front.id]], pos: n ? T[n.line] : total });
+    };
+    const enc = encodeURIComponent;
+    const cur = front ? { ...front, kindBg: C[front.kind], isIssue: front.kind === 'Issue', isMail: front.kind === 'Mail', notMail: front.kind !== 'Mail',
+      isTask: front.kind === 'Tâche' || front.kind === 'Agenda', at: mmss(T[front.line]), who: D[front.line][0], said: D[front.line][1],
+      mailto: front.to ? 'mailto:' + front.to + '?cc=' + enc(front.cc) + (front.bcc ? '&bcc=' + enc(front.bcc) : '') + '&subject=' + enc(front.subject) + '&body=' + enc(front.body) : '',
+      chapter: [['Export PDF trop lent', 13], ['Accessibilité du formulaire', 23], ['Recette et clôture', 28]].find((c) => front.line < c[1])[0],
+      context: D.slice(Math.max(0, front.line - 3), front.line + 4).map((d, k) => { const i = Math.max(0, front.line - 3) + k;
+        return { at: mmss(T[i]), who: d[0], text: d[1], bg: i === front.line ? 'var(--line)' : 'transparent', edge: i === front.line ? 'var(--accent)' : 'transparent', seek: () => this.setState({ pos: T[i] }) }; }),
+      listen: () => this.setState({ pos: T[front.line], playing: true }), done: settle('done'), drop: settle('dropped'),
+      later: () => { const n = queue[1]; this.setState({ order: [...order.filter((x) => x !== front.id), front.id], pos: n ? T[n.line] : pos }); } } : {};
+    const last = st.history[st.history.length - 1];
+    const CH = [['Export PDF trop lent', 0, 13], ['Accessibilité du formulaire', 13, 23], ['Recette et clôture', 23, 28]];
+    let li = 0; T.forEach((t, i) => { if (t <= pos + 0.01) li = i; });
+    this.li = li;
+    const doneCount = Object.keys(st.done).length, dropCount = Object.keys(st.dropped).length;
+    return {
+      cur, hasCard: !!front, empty: !front, left: queue.length, doneCount, dropCount, progress: ((doneCount + dropCount) / A.length * 100) + '%',
+      bands: CH.map(([title, a, b]) => ({ title, left: pct(T[a]), width: pct((b < 28 ? T[b] : total) - T[a]) })),
+      marks: A.map((x) => ({ left: pct(T[x.line]), label: x.kind + ' : ' + x.title, pick: () => { if (!shut(x.id)) toFront(x.id); },
+        color: front && x.id === front.id ? 'var(--text)' : st.done[x.id] ? 'var(--mborder)' : st.dropped[x.id] ? 'var(--line)' : MK[x.kind] })),
+      posLabel: mmss(pos), posPct: pct(pos), line: { who: D[li][0], text: D[li][1] }, lineAt: mmss(T[li]),
+      playing: st.playing, paused: !st.playing, playLabel: st.playing ? 'Pause' : 'Lecture', play: () => this.setState({ playing: !st.playing, pos }),
+      undoLabel: last ? 'Annuler : ' + (last[0] === 'done' ? 'fait' : 'pas utile') + ' « ' + A.find((a) => a.id === last[1]).title + ' »' : '',
+      undo: () => { if (!last) return; const m = { ...st[last[0]] }; delete m[last[1]]; this.setState({ [last[0]]: m, history: st.history.slice(0, -1), order: [last[1], ...order.filter((x) => x !== last[1])] }); },
+      hasUndo: !!last,
+      themeClass: 't-geek',
+      rain: (() => {
+        const P = ['let’s circle back', 'we filed a ticket in june', 'approved in three seconds', 'velocity is vertical', 'lgtm',
+          'the checks are all green', 'great catch, sorry for the confusion', 'make no mistakes', 'now the bot reviews the bot',
+          'we don’t have a backup', 'ship it to prod', 'does anybody have greg’s number?'];
+        return Array.from({ length: 24 }, (_, i) => { const r = (n) => { const x = Math.sin((i + 1) * 12.9898 + n * 78.233) * 43758.5453; return x - Math.floor(x); };
+          return { text: P[i % P.length], left: (i * 4.1 + r(1) * 2).toFixed(1) + '%', size: (13 + Math.round(r(2) * 8)) + 'px',
+            op: (0.10 + r(3) * 0.14).toFixed(2), dur: (14 + r(4) * 18).toFixed(1) + 's', delay: (-r(5) * 30).toFixed(1) + 's' }; });
+      })(),
+      prevLine: () => this.setState({ pos: T[Math.max(0, li - 1)] }), nextLine: () => this.setState({ pos: T[Math.min(T.length - 1, li + 1)] }),
+      recap: A.map((x) => ({ kind: x.kind, kindBg: C[x.kind], title: x.title, status: st.done[x.id] ? 'fait' : 'pas utile', strike: st.dropped[x.id] ? 'line-through' : 'none',
+        who: D[x.line][0], at: mmss(T[x.line]), said: D[x.line][1], body: x.subject ? 'Objet : ' + x.subject + '\n\n' + x.body : x.body })),
+      drawer: st.drawer, drawerOn: st.drawer ? 'true' : 'false', drawerHint: st.drawer ? 'Fermer le transcript ▾' : 'Transcript ▴', toggle: () => this.setState({ drawer: !st.drawer }),
+      ctxOpen: st.ctx, ctxClosed: !st.ctx, ctxOn: st.ctx ? 'true' : 'false', wide: st.ctx ? '1180px' : '760px', toggleCtx: () => this.setState({ ctx: !st.ctx }),
+      script: CH.map(([title, a, b]) => ({ title, seek: () => this.setState({ pos: T[a] }), range: mmss(T[a]) + ' → ' + (b < 28 ? mmss(T[b]) : '02:55'),
+        lines: D.slice(a, b).map((d, k) => { const i = a + k, act = A.find((x) => x.line === i);
+          return { id: 'ln-' + i, current: i === li ? 'true' : 'false', at: mmss(T[i]), who: d[0], text: d[1], seek: () => this.setState({ pos: T[i] }), bg: i === li ? 'var(--line)' : 'transparent',
+            tagged: !!act, tag: act ? act.kind : '', tagBg: act ? C[act.kind] : '' }; }).reverse() })).reverse(),
+      reset: () => this.setState({ done: {}, dropped: {}, history: [], order: null, pos: null }),
+    };
+  }
+}
+</script>
+</body>
+</html>
