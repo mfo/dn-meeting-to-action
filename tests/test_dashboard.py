@@ -1,8 +1,9 @@
-"""The page's geometry, run in node: every row of the thread must sit on the same axis."""
+"""The page's own logic, run in node: the axis, the pile, the transcript, the mail link."""
 import json
 import shutil
 import subprocess
 from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
 
 import pytest
 
@@ -12,9 +13,14 @@ pytestmark = pytest.mark.skipif(not shutil.which("node"), reason="node is needed
 
 def run(expression):
     text = PAGE.read_text()
+    head = text[text.index("const DONE") : text.index("const ui =")]
     geometry = text[text.index("// ---- geometry") : text.index("// ---- end of geometry")]
-    script = f"{geometry}\nconsole.log(JSON.stringify({expression}));"
+    script = f"{head}\n{geometry}\nconsole.log(JSON.stringify({expression}));"
     return json.loads(subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True).stdout)
+
+
+def card(number, born, status="brouillon", later=()):
+    return {"entry": {"id": f"e{number}", "born": born}, "status": status, "clicks": [{"kind": "plus_tard", "pos": pos} for pos in later]}
 
 
 def test_a_span_starts_at_its_share_of_the_axis():
@@ -22,26 +28,45 @@ def test_a_span_starts_at_its_share_of_the_axis():
     assert run("span(2300, 2600, 2400)")["width"] == pytest.approx(100 - 2300 / 24)  # never past the end
 
 
-def test_a_chapter_and_the_entries_inside_it_line_up():
-    chapter, mark = run("[span(840, 1110, 2526), span(900, 900, 2526)]")
-    assert chapter["left"] <= mark["left"] <= chapter["left"] + chapter["width"]
+def test_the_pile_puts_new_cards_behind_and_a_card_put_off_under_the_others():
+    cards = [card(1, 10), card(2, 20), card(3, 30, "issue_creee"), card(4, 40)]
+    pile = run(f"pile({json.dumps(cards)}, null)")
+    assert [c["entry"]["id"] for c in pile["open"]] == ["e1", "e2", "e4"] and [c["entry"]["id"] for c in pile["done"]] == ["e3"]
+    cards[0] = card(1, 10, later=[50])
+    assert [c["entry"]["id"] for c in run(f"pile({json.dumps(cards)}, null)")["open"]] == ["e2", "e4", "e1"]
+    assert [c["entry"]["id"] for c in run(f"pile({json.dumps(cards)}, 'e4')")["open"]] == ["e4", "e2", "e1"]  # brought forward from the band
 
 
-def test_speech_is_the_share_of_each_slice_a_speaker_filled():
-    turns = [{"speaker": "moi", "start": 0, "end": 30}, {"speaker": "les autres", "start": 30, "end": 60}, {"speaker": "moi", "start": 90, "end": 150}]
-    assert run(f"speech({json.dumps(turns)}, 'moi', 240, 240, 4)") == [0.5, 0.5, 0.5, 0]
-    assert run(f"speech({json.dumps(turns)}, 'moi', 240, 100, 4)") == [0.5, pytest.approx(10 / 60), 0, 0]  # nothing past now
+def test_the_transcript_reads_from_the_latest_line_of_the_latest_chapter():
+    turns = [{"start": s, "text": str(s)} for s in (0, 30, 70, 100)]
+    chapters = [{"id": "c1", "title": "Export", "start": 0, "end": 60}, {"id": "c2", "title": "Recette", "start": 60, "end": None}]
+    blocks = run(f"newestFirst({json.dumps(turns)}, {json.dumps(chapters)})")
+    assert [(b["chapter"]["title"], [t["start"] for t in b["lines"]]) for b in blocks] == [("Recette", [100, 70]), ("Export", [30, 0])]
 
 
-def test_as_it_was_live_only_shows_the_chunks_already_analysed():
-    steps = [{"first_start": 0, "last_end": 60, "ready": 80}, {"first_start": 60, "last_end": 120, "ready": 170}]
-    seen = run(f"visibleSteps({json.dumps(steps)}, true, 150)")
-    assert [s["first_start"] for s in seen["steps"]] == [0] and seen["working"] == [60, 120]
-    assert len(run(f"visibleSteps({json.dumps(steps)}, false, 0)")["steps"]) == 2
+def test_the_passage_around_a_card_keeps_three_lines_on_each_side():
+    turns = [{"start": s} for s in range(0, 100, 10)]
+    shown = run(f"around({json.dumps(turns)}, 52, 3, 3)")
+    assert [t["start"] for t in shown["lines"]] == [20, 30, 40, 50, 60, 70, 80] and shown["index"] == 5
 
 
-def test_the_band_shows_the_end_of_a_long_turn():
-    said = "Au début on parle d'autre chose. " * 10 + "Et la dernière phrase compte."
-    shown = run(f"ending({json.dumps(said)}, 60)")
-    assert shown.startswith("… ") and shown.endswith("Et la dernière phrase compte.") and len(shown) <= 62
-    assert run("ending('Court.', 60)") == "Court."
+def test_a_mail_link_carries_every_field_and_leaves_the_empty_ones_out():
+    link = run("""mailto({to: "support@exemple.fr, jacques@exemple.fr", cc: "", bcc: "chef@exemple.fr", subject: "Export PDF : prévenir ?", body: "Bonjour,\\n\\nÀ bientôt"})""")
+    url = urlparse(link)
+    assert url.scheme == "mailto" and unquote(url.path) == "support@exemple.fr,jacques@exemple.fr"
+    query = parse_qs(url.query)
+    assert "cc" not in query and query["bcc"] == ["chef@exemple.fr"] and query["subject"] == ["Export PDF : prévenir ?"]
+    assert query["body"] == ["Bonjour,\r\n\r\nÀ bientôt"]
+    assert run("mailto({to: '', subject: 'Seul'})") == "mailto:?subject=Seul"
+
+
+def test_a_spoken_order_shows_from_when_it_was_said_and_not_before():
+    orders = [{"pos": 100, "heard": "écarte la une"}]
+    assert run(f"echoAt({json.dumps(orders)}, 0, 12)") is None  # the film no longer shows it from the start
+    assert run(f"echoAt({json.dumps(orders)}, 105, 12)")["heard"] == "écarte la une"
+    assert run(f"echoAt({json.dumps(orders)}, 130, 12)") is None
+
+
+def test_a_voice_reads_as_its_name_or_its_number_and_a_card_keeps_its_label():
+    assert run("labelOf('spk-2', {})") == "Locuteur 2" and run("labelOf('spk-2', {'spk-2': 'Aurélie'})") == "Aurélie"
+    assert run("pick(YES, 'e3')") == run("pick(YES, 'e3')") and run("pick(YES, 'e3')") in ["✅ APPROVED", "LGTM", "Let's ship to prod", "The velocity is vertical"]

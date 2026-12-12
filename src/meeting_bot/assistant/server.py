@@ -8,7 +8,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from .. import audio, config
+from .. import audio, config, speakers
+from . import drafts
 from .log import Blocked
 
 PAGE = Path(__file__).with_name("dashboard.html")
@@ -60,6 +61,12 @@ class Dashboard:
         ]  # fmt: skip
         for entry in snapshot["entries"]:
             entry["error"] = self.errors.get(entry["entry"]["id"]) or entry.get("error")
+            entry["fields"] = drafts.fields(entry["kind"], entry.get("draft") or "")
+        # a spoken order shows where it was said: only the live meeting has a « last one heard »
+        snapshot["orders"] = [{key: e.get(key) for key in ("pos", "heard", "commande", "entree", "done")} for e in self.run.log.of("understood")]
+        if self.mode != "direct":
+            info = snapshot["info"] = {key: value for key, value in info.items() if key != "voice"}
+        snapshot["labels"] = {turn["speaker"]: speakers.label(turn["speaker"], snapshot["speakers"]) for turn in self.run.turns()}
         since = info.get("working_since")
         return {
             **snapshot, "behind": time.time() - since if since else 0.0, "title": self.title, "mode": self.mode,
@@ -116,6 +123,8 @@ class Dashboard:
     def post(self, path, body):
         if path == ["api", "edit"]:
             params = {key: value for key, value in body.items() if key not in ("kind", "entry", "at")}
+            if body.get("kind") == "champs":  # a card's fields, joined back into the one draft the log keeps
+                return self.act(body["entry"], {"action": "editer", "draft": drafts.draft_of(body["card"], body["fields"]), "at": body.get("at")})
             result = self.write(body, lambda: self.run.edit(body["kind"], body.get("entry"), **params))
             return {"suggestion": glossary_line(result["before"], result["after"])} if body["kind"] == "corriger_tour" else {"done": True}
         if path == ["api", "glossary"]:

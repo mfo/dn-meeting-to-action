@@ -954,3 +954,30 @@ def test_the_notes_get_the_done_cards_by_chapter_and_the_rest_apart(tmp_path):
     assert "Mail : Courriel ou interface ? — Locuteur 1 — jeudi — mail ouvert, à : support@exemple.fr" in done
     assert "## Résumé écrit pendant la réunion" in done
     assert "## Non traitées\n\n- Issue : Rust" in rest and "moi" not in text.lower().split()
+
+
+def test_a_card_shows_its_fields_and_saves_them_back_into_its_draft(dashboard):
+    call(dashboard, "/api/entries/e1", {"action": "preparer"})
+    drafted = wait_for(dashboard, "e1", lambda e: e.get("draft") and not e["busy"])
+    assert drafted["fields"]["title"] == "Brouillon de e1"
+    assert call(dashboard, "/api/edit", {"kind": "champs", "entry": "e1", "card": "issue", "fields": {"title": "Export asynchrone", "description": "Trop lent."}})[0] == 200
+    saved = by_id(dashboard, "e1")
+    assert saved["draft"] == "# Export asynchrone\n\nTrop lent.\n" and saved["fields"]["description"] == "Trop lent."
+
+
+def test_a_spoken_order_is_shown_where_it_was_said_never_from_the_start(dashboard):
+    dashboard.run.info["voice"] = {"heard": "écarte la une", "done": "fait"}
+    dashboard.run.log.append("understood", 120.0, commande="ecarter", entree="1", texte="", heard="écarte la une", at=118.0, done="Entrée 1 marquée pas utile.")
+    state = call(dashboard, "/api/state")[1]
+    assert "voice" not in state["info"] and state["orders"] == [{"pos": 120.0, "heard": "écarte la une", "commande": "ecarter", "entree": "1", "done": "Entrée 1 marquée pas utile."}]
+    dashboard.mode = "direct"
+    assert call(dashboard, "/api/state")[1]["info"]["voice"]["heard"] == "écarte la une"
+
+
+def test_the_voices_are_labelled_for_the_page(dashboard):
+    assert call(dashboard, "/api/state")[1]["labels"] == {"spk-2": "Locuteur 2", "spk-1": "Locuteur 1"}
+
+
+def test_a_summary_asked_from_the_page_waits_its_turn_and_the_film_cannot_ask(dashboard):
+    dashboard.mode = "film"
+    assert call(dashboard, "/api/summary", {"at": 0})[0] == 409
