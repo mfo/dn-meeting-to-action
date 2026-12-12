@@ -90,9 +90,12 @@ button{cursor:pointer}
 
 <header style="position: sticky; top: 0; z-index: 3; background: var(--bar); border-bottom: 1px solid var(--line); padding: 10px 24px 8px; display: flex; flex-direction: column; gap: 6px">
 <div style="display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px">
-<span></span>
+<span style="justify-self: start; font-size: 12px; font-weight: 800; color: var(--muted)">REJEU</span>
 <h1 style="margin: 0; text-align: center; font-size: 15px; font-weight: 800">Export PDF trop lent</h1>
-<span></span>
+<div style="justify-self: end; display: flex; gap: 8px">
+<button onClick="{{showRecap}}" aria-expanded="{{recapOn}}" style="min-height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--rf); background: transparent; color: var(--text); font-size: 12px">Résumé</button>
+<button onClick="{{showJournal}}" aria-expanded="{{journalOn}}" style="min-height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--rf); background: transparent; color: var(--text); font-size: 12px">Journal</button>
+</div>
 </div>
 <div style="display: flex; align-items: center; gap: 12px">
 <button onClick="{{play}}" aria-label="{{playLabel}}" style="flex: none; width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--text); color: var(--bg); display: flex; align-items: center; justify-content: center">
@@ -102,7 +105,7 @@ button{cursor:pointer}
 <span style="flex: none; width: 40px; text-align: right; font-size: 12px; color: var(--text); font-variant-numeric: tabular-nums">{{posLabel}}</span>
 <div style="position: relative; flex: 1; min-width: 0; height: 44px">
 <sc-for list="{{bands}}" as="b" hint-placeholder-count="3">
-<div aria-current="{{b.current}}" style="position: absolute; top: 0; left: {{b.left}}; width: {{b.width}}; height: 24px; border-left: 2px solid {{b.edge}}; padding: 0 6px 0 4px; font-size: 10px; line-height: 12px; color: {{b.color}}; font-weight: {{b.weight}}; text-shadow: {{b.glow}}; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; box-sizing: border-box">{{b.title}}</div>
+<button onClick="{{b.seek}}" aria-current="{{b.current}}" title="{{b.title}}" style="border: 0; border-left: 2px solid {{b.edge}}; background: none; text-align: left; cursor: pointer; position: absolute; top: 0; left: {{b.left}}; width: {{b.width}}; height: 24px; padding: 0 6px 0 4px; font-size: 10px; line-height: 12px; color: {{b.color}}; font-weight: {{b.weight}}; text-shadow: {{b.glow}}; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; box-sizing: border-box">{{b.title}}</button>
 </sc-for>
 <div style="position: absolute; left: 0; right: 0; top: 31px; height: 4px; border-radius: 2px; background: var(--border)"></div>
 <div style="position: absolute; left: 0; width: {{posPct}}; top: 31px; height: 4px; border-radius: 2px; background: var(--text)"></div>
@@ -112,7 +115,7 @@ button{cursor:pointer}
 <div data-playhead aria-hidden="true" style="position: absolute; left: {{posPct}}; top: 27px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--head); box-shadow: 0 0 0 3px var(--bar)"></div>
 </div>
 <span style="flex: none; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums">02:55</span>
-<select aria-label="Vitesse" style="height: 28px; border: 1px solid var(--border); border-radius: var(--rf); background: var(--bg); color: var(--text); font-size: 12px"><option>×0,5</option><option selected="selected">×1</option><option>×2</option><option>×4</option></select>
+<select aria-label="Vitesse" style="height: 28px; border: 1px solid var(--border); border-radius: var(--rf); background: var(--bg); color: var(--text); font-size: 12px"><option>×0,5</option><option selected="selected">×1</option><option>×1,5</option><option>×2</option><option>×4</option><option>×8</option><option>×16</option></select>
 </div>
 <div style="display: flex; align-items: center; gap: 4px; margin: 0 -8px; border-top: 1px solid var(--line)">
 <button onClick="{{prevLine}}" aria-label="Réplique précédente" style="flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: transparent; color: var(--text); display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2"></path></svg></button>
@@ -138,6 +141,12 @@ button{cursor:pointer}
 </header>
 
 <main style="position: relative; z-index: 1; flex: 1; padding: 28px 24px 90px; display: flex; flex-direction: column; align-items: center; gap: 18px">
+<sc-if value="{{panelOn}}" hint-placeholder-val="{{ false }}">
+<section aria-label="{{panelTitle}}" style="width: 100%; max-width: 1100px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--r); padding: 16px 20px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 12px"><h2 style="margin: 0; font-size: 15px">{{panelTitle}}</h2><span style="flex: 1"></span><button onClick="{{closePanel}}" style="min-height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--rf); background: transparent; color: var(--text); font-size: 12px">Fermer</button></div>
+<p style="margin: 0; white-space: pre-wrap; font-size: 13px; line-height: 1.5; color: var(--text2)">{{panelText}}</p>
+</section>
+</sc-if>
 
 <sc-if value="{{hasCard}}" hint-placeholder-val="{{ true }}">
 <div style="width: 100%; max-width: {{wide}}; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 13px; color: var(--muted)">
@@ -154,7 +163,7 @@ button{cursor:pointer}
 <article style="position: relative; background: var(--card); border: 1px solid var(--border); border-radius: var(--r); padding: 22px 24px; display: flex; flex-wrap: wrap; gap: 20px; box-shadow: 0 12px 32px var(--shadow)">
 <div style="flex: 1 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px">
-<span style="font-size: 11px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; padding: 3px 10px; border-radius: 4px; background: {{cur.kindBg}}; color: var(--on-chip)">{{cur.kind}}</span>
+<span style="font-size: 11px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; padding: 3px 10px; border-radius: 4px; background: {{cur.kindBg}}; color: var(--on-chip)">{{cur.kind}} {{cur.num}}</span>
 <span style="font-size: 13px; color: var(--muted)">{{cur.owner}} · {{cur.due}}</span>
 <span style="flex: 1"></span>
 <button onClick="{{cur.listen}}" style="height: 30px; padding: 0 12px; border-radius: var(--rb); border: 1px solid var(--border); background: transparent; color: var(--accent); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums">▶ {{cur.at}}</button>
@@ -165,7 +174,7 @@ button{cursor:pointer}
 <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted)">Titre
 <input value="{{cur.title}}" style="height: 40px; border: 1px solid var(--border); border-radius: var(--rf); background: var(--bg); color: var(--text); padding: 0 12px; font-size: 16px; font-weight: 700"></input>
 </label>
-<div style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted)">Description · equipe/produit
+<div style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted)">Description · demarche-numerique/demarche.numerique.gouv.fr
 <div contenteditable="true" aria-label="Description" style="white-space: pre-wrap; border: 1px solid var(--border); border-radius: var(--rf); background: var(--bg); color: var(--text); padding: 10px 12px; font-size: 13px; line-height: 1.5">{{cur.body}}</div>
 </div>
 </sc-if>
@@ -179,6 +188,7 @@ button{cursor:pointer}
 </div>
 <div contenteditable="true" aria-label="Corps du mail" style="white-space: pre-wrap; border: 1px solid var(--border); border-radius: var(--rf); background: var(--bg); color: var(--text); padding: 10px 12px; font-size: 13px; line-height: 1.5">{{cur.body}}</div>
 </sc-if>
+<button style="align-self: center; min-height: 32px; border: 0; background: none; padding: 0; color: var(--accent); font-size: 12px; font-weight: 700; text-decoration: underline">Réécrire avec pi</button>
 
 </div>
 <sc-if value="{{ctxOpen}}" hint-placeholder-val="{{ false }}">
@@ -207,6 +217,7 @@ button{cursor:pointer}
 <button onClick="{{cur.done}}" style="height: 56px; border-radius: var(--rb); border: 0; background: var(--accent); color: var(--on-accent); font-size: 16px; font-weight: 800" aria-label="{{cur.yesName}}" title="{{cur.yes}}">✓  {{cur.yesLabel}}</button>
 </sc-if>
 </div>
+<sc-if value="{{lastIssue}}" hint-placeholder-val="{{ false }}"><p style="margin: 0; font-size: 13px; color: var(--muted)">{{lastNote}}</p></sc-if>
 <sc-if value="{{hasUndo}}" hint-placeholder-val="{{ false }}"><button onClick="{{undo}}" style="height: 32px; border: 0; background: transparent; color: var(--muted); font-size: 12px; text-decoration: underline">{{undoLabel}}</button></sc-if>
 </sc-if>
 
@@ -229,6 +240,7 @@ button{cursor:pointer}
 </details>
 </sc-for>
 </div>
+<sc-if value="{{noRecap}}" hint-placeholder-val="{{ true }}"><button onClick="{{showRecap}}" style="align-self: center; height: 44px; padding: 0 20px; border-radius: var(--rf); border: 1px solid var(--border); background: transparent; color: var(--text); font-weight: 700">Générer le résumé</button></sc-if>
 <button onClick="{{reset}}" style="align-self: center; height: 44px; padding: 0 20px; border-radius: var(--rb); border: 1px solid var(--mborder); background: transparent; color: var(--text); font-weight: 700">Revoir la pile</button>
 </div>
 </sc-if>
@@ -241,7 +253,7 @@ button{cursor:pointer}
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
-  constructor(props) { super(props); this.state = { drawer: false, ctx: false, order: null, pos: null, playing: false, done: {}, dropped: {}, history: [] }; }
+  constructor(props) { super(props); this.state = { panel: null, drawer: false, ctx: false, order: null, pos: null, playing: false, done: {}, dropped: {}, history: [] }; }
   componentDidMount() {
     const strip = document.querySelector('[data-bot-strip]');
     if (!strip || strip.childElementCount) return;
@@ -494,7 +506,7 @@ class Component extends DCLogic {
     };
     const enc = encodeURIComponent;
     const pickLabel = (list, key) => { let n = 0; for (const c of key) n = (n * 31 + c.charCodeAt(0)) >>> 0; return list[n % list.length]; };
-    const cur = front ? { ...front, kindBg: C[front.kind], isIssue: front.kind === 'Issue', isMail: front.kind === 'Mail', notMail: front.kind !== 'Mail',
+    const cur = front ? { ...front, num: A.indexOf(front) + 1, kindBg: C[front.kind], isIssue: front.kind === 'Issue', isMail: front.kind === 'Mail', notMail: front.kind !== 'Mail',
       isTask: front.kind === 'Tâche' || front.kind === 'Agenda', at: mmss(T[front.line]), who: D[front.line][0], said: D[front.line][1],
       mailto: front.to ? 'mailto:' + front.to + '?cc=' + enc(front.cc) + (front.bcc ? '&bcc=' + enc(front.bcc) : '') + '&subject=' + enc(front.subject) + '&body=' + enc(front.body) : '',
       chapter: [['Export PDF trop lent', 13], ['Accessibilité du formulaire', 23], ['Recette et clôture', 28]].find((c) => front.line < c[1])[0],
@@ -507,6 +519,7 @@ class Component extends DCLogic {
       listen: () => this.setState({ pos: T[front.line], playing: true }), done: settle('done'), drop: settle('dropped'),
       later: () => { const n = queue[1]; this.setState({ order: [...order.filter((x) => x !== front.id), front.id], pos: n ? T[n.line] : pos }); } } : {};
     const last = st.history[st.history.length - 1];
+    const lastIssue = last && last[0] === 'done' && A.find((a) => a.id === last[1] && a.kind === 'Issue');
     const CH = [['Export PDF trop lent', 0, 13], ['Accessibilité du formulaire', 13, 23], ['Recette et clôture', 23, 28]];
     let li = 0; T.forEach((t, i) => { if (t <= pos + 0.01) li = i; });
     this.li = li;
@@ -516,15 +529,24 @@ class Component extends DCLogic {
       cur, hasCard: !!front, empty: !front, left: queue.length, doneCount, dropCount, progress: ((doneCount + dropCount) / A.length * 100) + '%',
       // the chapter of the line being read is the one the band shows: no chapter titles in the transcript
       bands: CH.map(([title, a, b]) => { const on = li >= a && li < b;
-        return { title, left: pct(T[a]), width: pct((b < 28 ? T[b] : total) - T[a]), current: on ? 'true' : 'false', edge: on ? 'var(--accent)' : 'var(--border)',
+        return { title, seek: () => this.setState({ pos: T[a] }), left: pct(T[a]), width: pct((b < 28 ? T[b] : total) - T[a]), current: on ? 'true' : 'false', edge: on ? 'var(--accent)' : 'var(--border)',
           color: on ? 'var(--accent)' : 'var(--muted)', weight: on ? '800' : '400', glow: on ? '0 0 6px rgba(57,255,106,.7)' : 'none' }; }),
       marks: A.map((x) => ({ left: pct(T[x.line]), label: x.kind + ' : ' + x.title, pick: () => { if (!shut(x.id)) toFront(x.id); },
         color: front && x.id === front.id ? 'var(--text)' : st.done[x.id] ? 'var(--mborder)' : st.dropped[x.id] ? 'var(--line)' : MK[x.kind] })),
       posLabel: mmss(pos), posPct: pct(pos), line: { who: D[li][0], text: D[li][1] }, lineAt: mmss(T[li]),
       playing: st.playing, paused: !st.playing, playLabel: st.playing ? 'Pause' : 'Lecture', play: () => this.setState({ playing: !st.playing, pos }),
-      undoLabel: last ? 'Annuler : ' + (last[0] === 'done' ? 'fait' : 'pas utile') + ' « ' + A.find((a) => a.id === last[1]).title + ' »' : '',
+      // as on the page: an issue created cannot be taken back from here, anything else can
+      undoLabel: last ? 'Annuler : ' + (last[0] === 'dropped' ? 'pas utile' : 'mail ouvert') + ' « ' + A.find((a) => a.id === last[1]).title + ' »' : '',
+      lastIssue: !!lastIssue, lastNote: lastIssue ? 'Issue ' + (A.indexOf(lastIssue) + 1) + ' : issue créée — une issue créée ne se supprime pas d’ici.' : '',
       undo: () => { if (!last) return; const m = { ...st[last[0]] }; delete m[last[1]]; this.setState({ [last[0]]: m, history: st.history.slice(0, -1), order: [last[1], ...order.filter((x) => x !== last[1])] }); },
-      hasUndo: !!last,
+      hasUndo: !!last && !lastIssue,
+      panelOn: !!st.panel, recapOn: st.panel === 'recap' ? 'true' : 'false', journalOn: st.panel === 'journal' ? 'true' : 'false', noRecap: st.panel !== 'recap',
+      panelTitle: st.panel === 'journal' ? 'Journal des événements' : 'Résumé de la réunion',
+      panelText: st.panel === 'journal'
+        ? '00:49 · model_call · analyser · 31 s · 4 200→380 jetons\n00:49 · operation · creer 1 · appliquée · engagement explicite\n00:59 · action · preparer · carte 1 · auto\n01:12 · effect · draft · fait\n02:31 · operation · creer 4 · appliquée · annonce aux utilisateurs de la recette'
+        : '**Export PDF trop lent** : l’export d’un gros dossier dépasse une minute ; le groupe décide de le rendre asynchrone, avec un écran d’attente. Reste à savoir s’il faut prévenir par courriel.\n\n**Accessibilité du formulaire** : deux défauts au lecteur d’écran ; les messages d’erreur sont corrigés tout de suite, le bouton passe dans une deuxième livraison.\n\n**Recette et clôture** : la base de recette est migrée mardi matin.',
+      showRecap: () => this.setState({ panel: st.panel === 'recap' ? null : 'recap' }), showJournal: () => this.setState({ panel: st.panel === 'journal' ? null : 'journal' }),
+      closePanel: () => this.setState({ panel: null }),
       themeClass: 't-geek',
 
       rain: (() => {
