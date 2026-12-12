@@ -38,6 +38,7 @@
   .track { position: relative; flex: 1; min-width: 0; height: 34px; }
   .band { position: absolute; top: 0; height: 11px; border: 0; border-left: 2px solid var(--border); padding: 0 0 0 4px; background: none; font-size: 10px; line-height: 10px;
     color: var(--muted); white-space: nowrap; overflow: hidden; text-align: left; z-index: 2; }
+  .band.on { color: var(--accent); font-weight: 800; border-left-color: var(--accent); text-shadow: 0 0 6px rgba(57,255,106,.7); }
   .rail, .filled, .working { position: absolute; top: 19px; height: 4px; border-radius: 2px; }
   .rail { left: 0; right: 0; background: var(--border); } .filled { left: 0; background: var(--text); }
   .working { background: repeating-linear-gradient(45deg, var(--text) 0 3px, var(--mborder) 3px 6px); }
@@ -95,11 +96,7 @@
   details.recap p { margin: 8px 0 0; color: var(--text2); font-size: 13px; white-space: pre-wrap; }
 
   footer { position: fixed; left: 0; right: 0; bottom: 0; height: 0; z-index: 2; pointer-events: none; }
-  #drawer { max-height: 45vh; overflow-y: auto; margin: 0 -24px; padding: 0 24px 12px; border-top: 1px solid var(--line); }
-  .chapter-head { position: sticky; top: 0; background: var(--bar); display: flex; align-items: baseline; gap: 10px; padding: 12px 0 6px; border-bottom: 1px solid var(--line); }
-  .chapter-head h2 { margin: 0; font-size: 14px; }
-  .chapter-head button { border: 0; background: none; padding: 0; font-weight: 800; }
-  .chapter-head span { font-size: 12px; color: var(--muted); }
+  #drawer { max-height: 45vh; overflow-y: auto; margin: 0 -24px; padding: 6px 24px 12px; border-top: 1px solid var(--line); }
   .tline { display: grid; grid-template-columns: 44px 96px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; width: 100%; text-align: left; border: 0; border-radius: 2px;
     padding: 6px; background: transparent; color: var(--text2); font-size: 13px; }
   .tline.here { background: var(--line); }
@@ -302,11 +299,13 @@ function pile(cards, front) {
   if (first > 0) open.unshift(...open.splice(first, 1));
   return { open, done: cards.filter(card => DONE.includes(card.status)) };
 }
-// The transcript under the bar: the last line said first, right under it, then the ones before, chapter by chapter.
-function newestFirst(turns, chapters) {
-  const blocks = (chapters.length ? chapters : [{ id: "c0", title: "Réunion", start: 0, end: null }]).map((c, i, all) => ({
-    chapter: c, lines: turns.filter(t => (i === 0 || t.start >= c.start) && (c.end == null || t.start < c.end) && (i + 1 >= all.length || t.start < all[i + 1].start)) }));
-  return blocks.reverse().map(block => ({ ...block, lines: [...block.lines].reverse() }));
+// The transcript under the bar: the last line said first, right under it, then the ones before.
+function newestFirst(turns) {
+  return [...turns].reverse();
+}
+// The chapter a moment belongs to: the band that the timeline shows as the current one.
+function chapterAt(chapters, t) {
+  return chapters.filter(c => c.start <= t + 0.5).pop() || chapters[0] || null;
 }
 // The lines around a moment: `before` lines before the one said then, `after` lines after it.
 function around(turns, at, before, after) {
@@ -404,10 +403,12 @@ function renderBand(state) {
   const seek = $("seek");
   seek.disabled = live; seek.max = String(Math.round(total)); seek.value = String(Math.round(now));
   seek.setAttribute("aria-valuetext", `${stamp(now)} sur ${stamp(total)}`);
+  // the chapter of the line being read is the one the band shows: no chapter titles in the transcript
+  const reading = ui.turns[lineIndex(state)], active = chapterAt(state.chapters, reading ? reading.start : now);
   fill($("bands"), state.chapters.map(c => {
-    const at = span(c.start, c.end ?? (live ? now : duration(state)), total);
-    return h("button", { class: "band", style: `left:${at.left}%;width:${at.width}%`, title: c.title, "aria-label": `Chapitre ${c.title}, ${stamp(c.start)}`,
-      on: { click: () => goTo(c.start) } }, c.title);
+    const at = span(c.start, c.end ?? (live ? now : duration(state)), total), on = active && c.id === active.id;
+    return h("button", { class: `band${on ? " on" : ""}`, style: `left:${at.left}%;width:${at.width}%`, title: c.title, "aria-current": on ? "true" : null,
+      "aria-label": `Chapitre ${c.title}, ${stamp(c.start)}${on ? ", en cours" : ""}`, on: { click: () => goTo(c.start) } }, c.title);
   }));
   const { open } = pile(cardsOf(state), ui.front);
   const top = open[0] && open[0].entry.id;
@@ -553,19 +554,16 @@ function renderBottom(state) {
   if (open) renderDrawer(state, index);
 }
 function renderDrawer(state, index) {
-  const key = JSON.stringify([ui.turns.length, index, state.chapters.map(c => [c.title, c.start]), cardsOf(state).length]);
+  const key = JSON.stringify([ui.turns.length, index, cardsOf(state).length]);
   if (key === ui.drawerKey) return;
   ui.drawerKey = key;
   const tags = {};
   for (const item of cardsOf(state)) if (item.entry.passages[0]) tags[item.entry.passages[0].at] = item.kind;
   const current = ui.turns[index];
-  fill($("drawer"), newestFirst(ui.turns.map((t, i) => ({ ...t, i })), state.chapters).map(block => [
-    h("div", { class: "chapter-head" }, h("h2", {}, h("button", { on: { click: () => goTo(block.chapter.start) } }, block.chapter.title)),
-      h("span", {}, `${stamp(block.chapter.start)} → ${block.chapter.end != null ? stamp(block.chapter.end) : isLive() ? "en cours" : stamp(duration(state))}`)),
-    block.lines.map(t => h("button", { class: `tline${current && t.i === current.i ? " here" : ""}`, id: `line-${t.i}`, "aria-current": current && t.i === current.i ? "true" : null,
+  fill($("drawer"), newestFirst(ui.turns.map((t, i) => ({ ...t, i }))).map(t => h("button", { class: `tline${current && t.i === current.i ? " here" : ""}`, id: `line-${t.i}`, "aria-current": current && t.i === current.i ? "true" : null,
       on: { click: () => { ui.line = isLive() ? t.i : null; goTo(t.start); } } },
       h("span", { class: "at" }, stamp(t.start)), h("strong", {}, labelOf(t.speaker, state.labels)), h("span", {}, t.text),
-      tags[t.start] ? h("span", { class: `tag ${tags[t.start]}` }, tags[t.start]) : h("span", {})))]),
+      tags[t.start] ? h("span", { class: `tag ${tags[t.start]}` }, tags[t.start]) : h("span", {}))),
     !readOnly() && h("form", { id: "order", on: { submit: event => { event.preventDefault(); const box = event.target.querySelector("input");
       if (box.value.trim()) api("/api/order", { text: box.value, ...(isLive() ? {} : { at: ui.cursor }) }).then(refresh).catch(error => say(error.message)); box.value = ""; } } },
       h("label", { for: "order-text" }, "Donner un ordre"), h("input", { type: "text", id: "order-text", placeholder: "écarte la une" }), h("button", { class: "quiet" }, "Envoyer")));

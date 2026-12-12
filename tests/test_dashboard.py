@@ -38,10 +38,14 @@ def test_the_pile_puts_new_cards_behind_and_a_card_put_off_under_the_others():
 
 
 def test_the_transcript_under_the_bar_starts_with_the_last_line_said():
-    turns = [{"start": s, "text": str(s)} for s in (0, 30, 70, 100)]
-    chapters = [{"id": "c1", "title": "Export", "start": 0, "end": 60}, {"id": "c2", "title": "Recette", "start": 60, "end": None}]
-    blocks = run(f"newestFirst({json.dumps(turns)}, {json.dumps(chapters)})")
-    assert [(b["chapter"]["title"], [t["start"] for t in b["lines"]]) for b in blocks] == [("Recette", [100, 70]), ("Export", [30, 0])]
+    turns = [{"start": s} for s in (0, 30, 70, 100)]
+    assert [t["start"] for t in run(f"newestFirst({json.dumps(turns)})")] == [100, 70, 30, 0]
+
+
+def test_the_timeline_shows_the_chapter_of_the_line_being_read():
+    chapters = [{"id": "c1", "start": 0}, {"id": "c2", "start": 60}, {"id": "c3", "start": 300}]
+    assert run(f"chapterAt({json.dumps(chapters)}, 70)")["id"] == "c2"
+    assert run(f"chapterAt({json.dumps(chapters)}, 0)")["id"] == "c1" and run(f"chapterAt([], 5)") is None
 
 
 def test_the_passage_around_a_card_keeps_three_lines_on_each_side():
