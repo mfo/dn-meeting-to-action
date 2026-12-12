@@ -5,6 +5,8 @@ lines into a second loopback device standing in for the microphone, so the test 
 nobody to talk. While it plays, the live assistant fills its dashboard; the test validates an action
 there and has its issue drafted. Run with `uv run python tests/e2e/run.py`. It takes several minutes.
 """
+import difflib
+import itertools
 import json
 import os
 import re
@@ -28,10 +30,9 @@ ME_LOOPBACK_DEVICE = os.environ.get("E2E_ME_DEVICE", "Microsoft Teams Audio")
 DASHBOARD = "http://127.0.0.1:8799"  # not the default port: a real meeting's dashboard may be open
 
 # said once in the dialogue, and a transcription that garbles them is not usable
-EXPECTED_IN_TRANSCRIPT = {  # the track says who: the sound's side is « Locuteur 2 », the microphone's « Locuteur 1 »
-    "Locuteur 2": ["instructeurs", "maquette", "jeudi", "courriel", "lecteur d'écran", "audit externe", "mercredi"],
-    "Locuteur 1": ["pièces justificatives", "statistiques", "asynchrone", "vendredi", "composant partagé", "lundi", "migration"],
-}
+EXPECTED_IN_TRANSCRIPT = ["instructeurs", "maquette", "jeudi", "courriel", "lecteur d'écran", "audit externe", "mercredi",
+                          "pièces justificatives", "statistiques", "asynchrone", "vendredi", "composant partagé", "lundi", "migration"]
+MIN_PURITY = 0.9  # share of utterances the diarisation puts on the right person of the dialogue
 EXPECTED_IN_NOTES = ["asynchrone", "maquette", "jeudi", "statistiques", "vendredi", "courriel", "lecteur d'écran", "lundi", "audit", "migration"]
 
 
@@ -132,6 +133,20 @@ def review_in_dashboard(failures):
     return issue["entry"]["id"] if issue else None
 
 
+def diarised(journal):
+    """How many voices the live meeting found, and the share of utterances on the right person of the dialogue."""
+    lines = [line.split("|") for line in (HERE / "dialogue.txt").read_text().splitlines() if line.strip()]
+    said = [e for e in journal if e["type"] == "utterance"]
+    pairs = []
+    for utterance in said:
+        score, person = max((difflib.SequenceMatcher(None, plain(utterance["text"]), plain(line[2])).ratio(), line[1]) for line in lines)
+        if score >= 0.5:
+            pairs.append((utterance["speaker"]["id"], person))
+    found, people = sorted({v for v, _ in pairs}), sorted({p for _, p in pairs})
+    best = max((sum(dict(zip(found, chosen)).get(v) == p for v, p in pairs) for chosen in itertools.permutations(people, min(len(people), len(found)))), default=0)
+    return len({e["speaker"]["id"] for e in said}), best / len(pairs) if pairs else 0.0
+
+
 def view(entries):
     return [(e["entry"]["id"], e["entry"]["text"], e["entry"]["state"], e["status"], bool(e.get("draft"))) for e in entries]
 
@@ -213,10 +228,12 @@ def main():
     check("mail ouvert" in done_cards, "entrees.md : le mail ouvert est transmis au compte rendu, rangé par chapitre", failures)
     check("## Pas utiles" in entries and "## Non traitées" in entries, "entrees.md : pas utiles et non traitées à part", failures)
     check(any(e["type"] == "action" and e["kind"] == "pas_utile" for e in journal), "journal : un geste « pas utile » est enregistré", failures)
-    for speaker, words in EXPECTED_IN_TRANSCRIPT.items():
-        said = plain(" ".join(text for _, who, text in turns if who == speaker))
-        for word in words:
-            check(plain(word) in said, f"transcript : « {word} » dit par {speaker}", failures)
+    said = plain(" ".join(text for _, _, text in turns))
+    for word in EXPECTED_IN_TRANSCRIPT:
+        check(plain(word) in said, f"transcript : « {word} »", failures)
+    voices, purity = diarised(journal)
+    check(voices == 3, f"diarisation : trois voix trouvées ({voices})", failures)
+    check(purity >= MIN_PURITY, f"diarisation : {purity:.0%} des prises de parole attribuées à la bonne personne", failures)
     speakers = [who for _, who, _ in turns]
     changes = sum(1 for previous, following in zip(speakers, speakers[1:]) if previous != following)
     check(changes >= 14,f"transcript : les deux pistes sont entrelacées ({changes} changements de locuteur)", failures)

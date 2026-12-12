@@ -13,8 +13,8 @@ dans votre propre messagerie, qui l'envoie.
 
 Un dossier par réunion dans `~/meetings/<date>-<nom>/` :
 
-- `transcript.md` : les tours de parole horodatés, attribués à un locuteur (« Locuteur 1 » pour le
-  micro, « Locuteur 2 » pour le son de la visio, en attendant une vraie reconnaissance des voix) ;
+- `transcript.md` : les tours de parole horodatés, attribués à un locuteur reconnu à sa voix
+  (« Locuteur 1 », « Locuteur 2 »…, ou le nom que vous lui avez donné) ;
 - `notes.md` : résumé, décisions, actions faites par chapitre, actions non traitées ou pas utiles,
   questions ouvertes ;
 - `actions.md` : les actions seules, en cases à cocher : les faites cochées, par chapitre ;
@@ -156,6 +156,8 @@ Réglages par variables d'environnement, avec leurs valeurs par défaut :
 | `MEETING_GRAPH_SETTING` | `actions` (issues et mails, `analyse-v6`) ; `base` garde l'analyse d'avant |
 | `MEETING_PORT` | `8765` |
 | `MEETING_WAKE_WORD` | `OK ordinateur` |
+| `MEETING_DIARIZATION` | `on` : la voix dit qui parle ; `off` : un locuteur par piste |
+| `MEETING_DIARIZATION_MODEL` | `mlx-community/diar_streaming_sortformer_4spk-v2.1-fp16` |
 
 Les noms de périphériques sont ceux de `ffmpeg -f avfoundation -list_devices true -i ""`.
 
@@ -169,6 +171,21 @@ Les noms de périphériques sont ceux de `ffmpeg -f avfoundation -list_devices t
    `pi/extensions/confine.ts` limite l'agent à lire le dossier de la réunion, à écrire `notes.md`,
    `actions.md` et les brouillons de `propositions/`, et à lancer `gh issue create` après confirmation. La commande vérifie d'abord que le transcript tient dans le contexte servi par
    Ollama, qui tronque sans prévenir.
+
+## Qui parle
+
+Chaque piste passe, segment par segment, dans un modèle de diarisation en flux (Sortformer, via
+`mlx-audio`, choisi dans `bench/diarisation.md`). Chaque prise de parole reçoit le locuteur qui la
+couvre le plus, numéroté dans l'ordre où les voix apparaissent, et la part qu'il couvre comme
+confiance ; sous 0,5, la page affiche « Locuteur N ? ». Une prise que le modèle ne place pas garde
+le locuteur de sa piste. Le micro peut porter plusieurs voix, en salle par exemple ; au-delà de
+quatre voix sur une piste, le modèle les confond.
+
+Rien de la voix n'est gardé : le cache du modèle ne vit qu'en mémoire, le temps de la réunion, et le
+journal ne retient que l'identifiant et la confiance. Il n'y a pas de reconnaissance d'une réunion
+à l'autre. Dans le transcript de la page, un clic sur un locuteur lui donne un nom ou le fond dans un
+autre ; ces gestes sont des faits du journal et le nom s'applique partout, compte rendu compris.
+Si le calcul ne suit plus le son, le direct continue avec un locuteur par piste et le signale.
 
 ## Le graphe de décision
 
@@ -362,8 +379,9 @@ participants pour une voix de synthèse. Les phrases `said` des branches sont le
   chaque morceau, ce qui devrait raccourcir l'analyse : ce n'est pas encore mesuré.
 - Les entrées relevées restent nombreuses et longues sur une réunion dense.
 - Un ordre dicté met une dizaine de secondes à agir, davantage si l'analyse a du retard.
-- Tous les autres participants partagent une piste : tant qu'aucune reconnaissance des voix ne
-  remplit `speaker`, ils sont tous « Locuteur 2 ».
+- Les voix sont reconnues au mieux : sur la réunion de test, trois voix de synthèse, toutes les
+  prises de parole sont attribuées à la bonne personne ; sur une vraie visio, des voix proches ou
+  un son dégradé se confondent. Une prise très courte reste souvent attribuée à sa piste.
 - Les deux pistes peuvent être décalées de quelques dixièmes de seconde l'une par rapport à l'autre.
 - Si aucune parole n'est captée, aucun compte rendu n'est écrit.
 - Le son conservé pèse de l'ordre de 100 Mo par heure de réunion pour les deux pistes.
