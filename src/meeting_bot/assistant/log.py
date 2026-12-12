@@ -60,14 +60,27 @@ class Blocked(Exception):
 
 def ollama_chat(model, think, system, user, schema):
     body = {
-        "model": model, "stream": False, "format": schema, "think": think, "options": {"temperature": 0},
+        "model": model, "stream": False, "format": schema, "think": think,
+        "options": {"temperature": 0, "seed": config.LLM_SEED, "num_ctx": config.LLM_NUM_CTX},
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
     }  # fmt: skip
     request = urllib.request.Request(
         config.OLLAMA_URL + "/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"}
     )
     with urllib.request.urlopen(request, timeout=600) as response:
-        return json.load(response)["message"]["content"]
+        answer = json.load(response)
+    return {"content": answer["message"]["content"], **usage(answer)}
+
+
+def usage(answer):
+    """What a call cost. Ollama does not time the reasoning apart: its share of the output text estimates it."""
+    thinking, content = answer["message"].get("thinking") or "", answer["message"]["content"]
+    generating = answer.get("eval_duration", 0) / 1e9
+    return {
+        "tokens_in": answer.get("prompt_eval_count", 0), "tokens_out": answer.get("eval_count", 0),
+        "thinking_chars": len(thinking), "generating_seconds": round(generating, 3),
+        "thinking_seconds": round(generating * len(thinking) / max(1, len(thinking) + len(content)), 3),
+    }  # fmt: skip
 
 
 class ModelCalls:
@@ -98,9 +111,10 @@ class ModelCalls:
             self.logged.add(key)
         if event is None:
             started = time.monotonic()
-            output = self.chat(setting.model, setting.think, system, user, schema)
+            answer = self.chat(setting.model, setting.think, system, user, schema)
+            output, spent = (answer["content"], {k: v for k, v in answer.items() if k != "content"}) if isinstance(answer, dict) else (answer, {})
             json.loads(output)  # an unparsable answer must fail before it is recorded
-            call = dict(key=key, node=node, model=setting.model, prompt=prompt, input=user, output=output, seconds=time.monotonic() - started)
+            call = dict(key=key, node=node, model=setting.model, prompt=prompt, input=user, output=output, seconds=time.monotonic() - started, **spent)
             event = self.known[key] = self.emit("model_call", **call) or call
             self.logged.add(key)
         return json.loads(event["output"]), event["seconds"], event.get("n")

@@ -751,3 +751,32 @@ def test_an_event_written_after_a_line_cut_by_a_crash_is_kept(tmp_path):
     log.EventLog(path).append("turn", 3.0, turn={"start": 1, "end": 3, "speaker": "spk-1", "text": "Bonjour."})
 
     assert [event["type"] for event in log.EventLog(path).events] == ["meeting", "turn"]
+
+
+def test_a_model_call_records_its_tokens_and_its_reasoning_time(tmp_path, monkeypatch):
+    sent = {}
+
+    class Answer:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            return json.dumps({"message": {"content": '{"ok": true}', "thinking": "x" * 300}, "prompt_eval_count": 1200,
+                               "eval_count": 400, "eval_duration": 8e9}).encode()  # fmt: skip
+
+    def urlopen(request, timeout):
+        sent.update(json.loads(request.data))
+        return Answer()
+
+    monkeypatch.setattr(log.urllib.request, "urlopen", urlopen)
+    calls = log.ModelCalls(lambda kind, **data: {**data, "n": 0})
+    calls.chat = log.ollama_chat
+    calls.call("analyser", SETTING, "texte", {"type": "object"})
+
+    assert sent["options"] == {"temperature": 0, "seed": 42, "num_ctx": 32768}
+    recorded = calls.known[next(iter(calls.known))]
+    assert (recorded["tokens_in"], recorded["tokens_out"], recorded["thinking_chars"]) == (1200, 400, 300)
+    assert recorded["thinking_seconds"] == pytest.approx(8 * 300 / 312, abs=0.001)
