@@ -4,6 +4,7 @@ Every change goes through an event: it is written to the log, then applied. Open
 log through the same code, with the model and the effects answered from the log: nothing else is stored.
 """
 import hashlib
+import queue
 import threading
 import time
 from dataclasses import dataclass
@@ -19,9 +20,11 @@ from .log import Blocked, EventLog, ModelCalls, Port
 MEETING_THREAD = {"configurable": {"thread_id": "reunion"}}
 COMPLETE_SECONDS = 45  # « complète avec ce que je viens de dire » : how far back that reaches
 LOG_NAME = "journal.jsonl"
-DECISIONS = ("valider", "ecarter")
-REQUESTS = ("preparer", "reprendre", "editer", "creer")
+GESTURES = graphs.GESTURES
+LEGACY = {"ecarter": "pas_utile"}  # what older logs called a gesture of today; « valider » only froze the entry
+TAKEN = ("editer", "creer", "mail_ouvert", "pas_utile")  # a person took the card: the model may only suggest from then on
 INNER = ("model_call", "effect", "operation", "understood")  # written even inside an event already written
+DEFERRED = ("auto", "suivi")  # gestures the code made in the background, never replayed as a person's
 
 
 @dataclass
@@ -57,7 +60,9 @@ class Run:
         self.busy, self.busy_lock = set(), threading.Lock()
         self.recording, self.rebuilding, self.local = False, False, threading.local()
         self.clock, self.cursor = None, None  # live: seconds since the meeting started; replay: where the viewer is
-        self.follow_drafts = False  # live and on-screen runs let a draft follow its entry
+        self.follow_drafts = False  # live and on-screen runs draft each card, and let a draft follow its entry
+        self.analysing, self.waiting = 0, lambda: 0  # an analysis running, or waiting in the live queue
+        self.jobs = None
         self.info, self.turn_list, self.edits, self.steps, self.orders = {}, [], {}, [], []
         self.calls = ModelCalls(self.emit, self.log.of("model_call"), borrowed=known_calls, **({"chat": chat} if chat else {}))
         self.port = Port(self.emit, self.log.of("effect"))
@@ -195,6 +200,7 @@ class Run:
         span = [chunk["turns"][0]["start"], chunk["turns"][-1]["end"]]
         with self.lock:
             self.info["working"] = span  # the dashboard's processing track shows it while the model thinks
+            self.analysing += 1
             try:
                 values = self.meeting.invoke({"chunk": chunk}, MEETING_THREAD)
             except Exception:
@@ -203,6 +209,7 @@ class Run:
                 raise
             finally:
                 self.info["working"] = None
+                self.analysing -= 1
             # written once analysed, at the moment its result shows: replaying it gives the same moment back
             self.emit("chunk", values["ready"], chunk=chunk)
             step = {
@@ -223,7 +230,28 @@ class Run:
         for entry in self.values().get("entries", []):
             thread = entry_thread(entry["id"])
             if not self.entries.get_state(thread).values:
-                self.entries.invoke({"entry_id": entry["id"], "status": "en_attente"}, thread)
+                self.entries.invoke({"entry_id": entry["id"], "status": "a_traiter"}, thread)
+                if self.follow_drafts and self.recording and graphs.card_kind(entry["type"]):
+                    self.in_background(lambda entry_id=entry["id"]: self.resume(entry_id, {"action": "preparer", "by": "auto"}))
+
+    def in_background(self, job):
+        """Run a job once nothing waits to be analysed: an analysis always goes before a draft or a summary."""
+        if self.jobs is None:
+            self.jobs = queue.Queue()
+            threading.Thread(target=self.work_in_background, daemon=True).start()
+        self.jobs.put(job)
+
+    def work_in_background(self):
+        while True:
+            job = self.jobs.get()
+            while self.analysing or self.waiting():
+                time.sleep(0.5)
+            try:
+                job()
+            except (ValueError, KeyError):
+                pass  # someone acted on the card first
+            finally:
+                self.jobs.task_done()
 
     def change(self, edit):
         """Apply edit(entries, chapters) to the meeting state."""
@@ -243,21 +271,36 @@ class Run:
 
     def act(self, kind, entry_id=None, **params):
         """The single entrance for a person's action. Raises ValueError or KeyError when it cannot apply."""
-        if kind in DECISIONS + REQUESTS:
-            return self.resume(entry_id, {"action": kind, **params})
+        if kind == "valider":  # an older log's review: it froze the entry and changed nothing else
+            pos = self.position()
+            self.emit("action", pos, kind=kind, entry=entry_id, params=params)
+            self.content(entry_id)
+            return self.freeze(entry_id, pos, params.get("text"), params.get("security"))
+        if kind in GESTURES or kind in LEGACY:
+            return self.resume(entry_id, {"action": LEGACY.get(kind, kind), **params})
+        if kind == "resumer":
+            return self.summarize(**params)
         return self.edit(kind, entry_id, **params)
+
+    def allowed(self, entry_id):
+        """The gestures a card accepts now."""
+        state = self.entries.get_state(entry_thread(entry_id))
+        if entry_id in self.busy or not state.next:
+            return ()
+        return graphs.gestures(graphs.card_kind(self.content(entry_id)["type"]), state.values.get("status"), bool(state.values.get("draft")))
 
     def resume(self, entry_id, payload):
         thread = entry_thread(entry_id)
+        payload = {**payload, "action": LEGACY.get(payload["action"], payload["action"])}
         with self.busy_lock:
-            if entry_id in self.busy or not self.entries.get_state(thread).next:
-                raise ValueError(f"Entry {entry_id} is not waiting for anything.")
+            if payload["action"] not in self.allowed(entry_id) and not (payload["action"] == "creer" and payload.get("draft") and "editer" in self.allowed(entry_id)):
+                raise ValueError(f"Entry {entry_id} does not accept {payload['action']} now.")
             self.busy.add(entry_id)
         try:
             pos = self.position()
             self.emit("action", pos, kind=payload["action"], entry=entry_id, params={k: v for k, v in payload.items() if k != "action"})
             self.depth += 1
-            if payload["action"] in DECISIONS:
+            if payload["action"] in TAKEN:
                 self.freeze(entry_id, pos, payload.get("text"), payload.get("security"))
             values = self.entries.invoke(Command(resume=payload), thread)
             if values.get("draft") and self.recording:  # the log is the truth; the file is its readable copy
@@ -284,8 +327,7 @@ class Run:
     def follow_draft(self, entry_id):
         """The entry gained context: its draft is written again, unless a person already edited it."""
         state = self.entries.get_state(entry_thread(entry_id))
-        waiting = [interruption.value["attend"] for interruption in state.interrupts]
-        if state.values.get("draft") and not state.values.get("draft_edited") and waiting == ["demande"]:
+        if state.values.get("draft") and not state.values.get("draft_edited") and state.values.get("status") == "brouillon":
             try:
                 self.resume(entry_id, {"action": "reprendre", "instruction": "Intègre le contexte ajouté à l'entrée depuis ce brouillon.", "by": "suivi"})
             except ValueError:
@@ -373,14 +415,16 @@ class Run:
         if command == "inconnue" or not entry_id:
             return "Ordre non compris : rien n'a été fait."
         number = entry_id[1:]
-        if command in DECISIONS:
-            self.resume(entry_id, {"action": command})
-            return f"Entrée {number} {'validée' if command == 'valider' else 'écartée'}."
+        # nothing leaves the machine by voice: creating an issue or opening a mail stays a click
+        if command == "valider":
+            self.act("valider", entry_id)
+            return f"Entrée {number} retenue : elle attend dans la pile."
+        if command == "ecarter":
+            self.resume(entry_id, {"action": "pas_utile"})
+            return f"Entrée {number} marquée pas utile."
         if command == "preparer_issue":
-            if self.entry(entry_id)["waiting"] == "decision":
-                self.resume(entry_id, {"action": "valider"})
-            self.resume(entry_id, {"action": "preparer"})
-            return f"Brouillon d'issue préparé pour l'entrée {number}."
+            self.resume(entry_id, {"action": "reprendre" if self.entry(entry_id).get("draft") else "preparer"})
+            return f"Brouillon préparé pour l'entrée {number}."
         if command == "completer":
             recent = [turn for turn in self.turns() if at - COMPLETE_SECONDS <= turn["start"] < at]
             for turn in recent:
@@ -401,7 +445,9 @@ class Run:
     def entry(self, entry_id):
         state = self.entries.get_state(entry_thread(entry_id))
         waiting = [interruption.value["attend"] for interruption in state.interrupts]
-        return {**state.values, "entry": self.content(entry_id), "waiting": waiting[0] if waiting else None, "busy": entry_id in self.busy}
+        content = self.content(entry_id)
+        return {**state.values, "entry": content, "kind": graphs.card_kind(content["type"]), "waiting": waiting[0] if waiting else None,
+                "busy": entry_id in self.busy, "gestures": list(self.allowed(entry_id))}  # fmt: skip
 
     def snapshot(self):
         """Everything the dashboard and the reports show."""
@@ -411,8 +457,8 @@ class Run:
             if event.get("entry"):
                 clicks.setdefault(event["entry"], []).append({"pos": event["pos"], "kind": event["kind"]})
         for event in self.log.of("understood"):  # a decision given by voice counts as one made by a click
-            if event["commande"] in DECISIONS and event["entree"] and not event["done"].startswith("Impossible"):
-                clicks.setdefault(f"e{event['entree']}", []).append({"pos": event["pos"], "kind": event["commande"]})
+            if event["commande"] in ("valider", "ecarter") and event["entree"] and not event["done"].startswith("Impossible"):
+                clicks.setdefault(f"e{event['entree']}", []).append({"pos": event["pos"], "kind": LEGACY.get(event["commande"], event["commande"])})
         for made in clicks.values():
             made.sort(key=lambda click: click["pos"])
         entries = [{**self.entry(entry["id"]), "clicks": clicks.get(entry["id"], [])} for entry in values.get("entries", [])]

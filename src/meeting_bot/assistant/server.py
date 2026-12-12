@@ -10,7 +10,6 @@ from urllib.parse import parse_qs, urlparse
 
 from .. import audio, config
 from .log import Blocked
-from .run import DECISIONS, REQUESTS
 
 PAGE = Path(__file__).with_name("dashboard.html")
 SLOW = ("preparer", "reprendre")  # pi writes for tens of seconds: answer at once, the page polls
@@ -96,11 +95,9 @@ class Dashboard:
                 self.run.cursor = None
 
     def act(self, entry_id, body):
-        """Resume the entry's graph with what was clicked. Raises ValueError when it is not waiting for that."""
+        """Resume the card's graph with the gesture made. Raises ValueError when it does not accept it now."""
         action = body.get("action")
-        waiting = self.run.entry(entry_id).get("waiting")
-        expected = DECISIONS if waiting == "decision" else REQUESTS if waiting == "demande" else ()
-        if action not in expected:
+        if action not in self.run.allowed(entry_id) and not (action == "creer" and body.get("draft")):
             raise ValueError(f"Entry {entry_id} does not accept {action} now.")
         payload = {"action": action, **{key: body[key] for key in PAYLOAD if body.get(key) is not None and body.get(key) != ""}}
         self.errors.pop(entry_id, None)

@@ -50,7 +50,8 @@ class MeetingState(TypedDict, total=False):
 class EntryState(TypedDict, total=False):
     entry_id: str
     status: str
-    decision: dict
+    previous: str
+    later: int
     request: dict
     draft: str
     draft_edited: bool
@@ -323,53 +324,68 @@ def build_meeting_graph(deps, checkpointer):
     return graph.compile(checkpointer=checkpointer)
 
 
+MAIL_TYPES = ("mail",)
+GESTURES = ("preparer", "reprendre", "editer", "creer", "mail_ouvert", "pas_utile", "plus_tard", "annuler")
+
+
+def card_kind(entry_type):
+    """What an entry leaves to do: an issue to create, a mail to send, or nothing (a decision, a question)."""
+    return "issue" if entry_type in ISSUE_TYPES else "mail" if entry_type in MAIL_TYPES else None
+
+
+def gestures(kind, status, has_draft):
+    """What a person may do with a card in this state. The graph follows; the page shows only these."""
+    if kind is None or status in ("redaction", "issue_creee"):
+        return ()
+    if status in ("pas_utile", "mail_ouvert"):
+        return ("annuler",)
+    done = ("creer",) if kind == "issue" else ("mail_ouvert",)
+    return ("preparer", "reprendre", "editer", "pas_utile", "plus_tard") + (done if has_draft else ())
+
+
 def build_entry_graph(deps, checkpointer):
-    """deps: entry(id) -> the live entry, draft(id, instruction, previous) -> markdown,
-    publish(title, body, repo) -> url, is_private(repo), effects."""
+    """One card's life: drafted, edited, then done (an issue created, a mail opened), not useful or put off.
 
-    def attendre_decision(state):
-        return {"decision": interrupt({"attend": "decision"})}
+    deps: entry(id) -> the live entry, draft(id, instruction, previous) -> markdown,
+    publish(title, body, repo) -> url, is_private(repo), effects. Everything but a created issue can be undone."""
 
-    def apres_decision(state):
-        return "ecarter" if state["decision"]["action"] == "ecarter" else "valider"
+    def attendre(state):
+        return {"request": interrupt({"attend": "geste"})}
 
-    def ecarter(state):
-        return {"status": "ecartee"}
-
-    def valider(state):
-        return {"status": "validee"}
-
-    def apres_validation(state):
-        return "attendre_demande" if deps.entry(state["entry_id"])["type"] in ISSUE_TYPES else END
-
-    def attendre_demande(state):
-        return {"request": interrupt({"attend": "demande"})}
-
-    def apres_demande(state):
-        action = state["request"]["action"]
-        if action in ("preparer", "reprendre"):
-            return "annoncer"
-        if action == "editer":
-            return "enregistrer_brouillon"
-        if action == "creer" and (state.get("draft") or state["request"].get("draft")):
-            return "verifier_publication"
-        return "attendre_demande"
+    def apres_geste(state):
+        action, kind = state["request"]["action"], card_kind(deps.entry(state["entry_id"])["type"])
+        if action not in gestures(kind, state.get("status"), bool(state.get("draft") or state["request"].get("draft"))):
+            return "attendre"
+        return {"preparer": "annoncer", "reprendre": "annoncer", "editer": "enregistrer_brouillon", "creer": "verifier_publication",
+                "mail_ouvert": "ouvrir_mail", "pas_utile": "ecarter", "plus_tard": "remettre", "annuler": "annuler"}[action]  # fmt: skip
 
     def annoncer(state):
-        return {"status": "redaction", "error": ""}
+        return {"status": "redaction", "previous": state.get("status", "a_traiter"), "error": ""}
 
     def rediger(state):
-        """A failure of pi is a state like another: the entry goes back to waiting, with the reason shown."""
-        before = "brouillon" if state.get("draft") else "validee"
+        """A failure of pi is a state like another: the card goes back to what it was, with the reason shown."""
         try:
             draft = deps.draft(state["entry_id"], state["request"].get("instruction", ""), state.get("draft", ""))
         except Exception as error:
-            return {"status": before, "error": f"La rédaction a échoué : {error}"}
-        return {"draft": draft, "status": "brouillon", "said": "Le brouillon de l'issue est prêt à être relu."}
+            return {"status": state.get("previous") or "a_traiter", "error": f"La rédaction a échoué : {error}"}
+        return {"draft": draft, "status": "brouillon", "said": "Le brouillon est prêt à être relu."}
 
     def enregistrer_brouillon(state):
         """The draft as edited in the dashboard replaces the one pi wrote, and pi stops touching it."""
         return {"draft": state["request"]["draft"], "draft_edited": True, "status": "brouillon"}
+
+    def ouvrir_mail(state):
+        """The mail left in the person's own mail client: the meeting only knows it was opened there."""
+        return {"status": "mail_ouvert", "previous": state.get("status")}
+
+    def ecarter(state):
+        return {"status": "pas_utile", "previous": state.get("status")}
+
+    def remettre(state):
+        return {"later": state.get("later", 0) + 1}
+
+    def annuler(state):
+        return {"status": state.get("previous") or ("brouillon" if state.get("draft") else "a_traiter"), "previous": ""}
 
     def verifier_publication(state):
         """The only way to the node that leaves the machine. What is published is the text sent with the request."""
@@ -388,7 +404,7 @@ def build_entry_graph(deps, checkpointer):
         return {**result, "issue": {"repo": repo}}
 
     def apres_verification(state):
-        return "creer_issue" if set(state["issue"]) == {"repo"} else "attendre_demande"
+        return "creer_issue" if set(state["issue"]) == {"repo"} else "attendre"
 
     def creer_issue(state):
         draft, repo = state["draft"], state["issue"]["repo"]
@@ -402,28 +418,18 @@ def build_entry_graph(deps, checkpointer):
         return {"issue": {"repo": repo, "url": url}, "status": "issue_creee", "said": "L'issue est créée."}
 
     def apres_creation(state):
-        return END if state["issue"].get("url") else "attendre_demande"
+        return END if state["issue"].get("url") else "attendre"
 
-    nodes = (attendre_decision, ecarter, valider, attendre_demande, annoncer, rediger, enregistrer_brouillon, verifier_publication, creer_issue)
+    nodes = (attendre, annoncer, rediger, enregistrer_brouillon, ouvrir_mail, ecarter, remettre, annuler, verifier_publication, creer_issue)
     graph = StateGraph(EntryState)
     for node in nodes:
         graph.add_node(node.__name__, node)
-    graph.add_edge(START, "attendre_decision")
-    graph.add_conditional_edges("attendre_decision", apres_decision, {"ecarter": "ecarter", "valider": "valider"})
-    graph.add_edge("ecarter", END)
-    graph.add_conditional_edges("valider", apres_validation, {"attendre_demande": "attendre_demande", END: END})
-    graph.add_conditional_edges(
-        "attendre_demande", apres_demande,
-        {
-            "annoncer": "annoncer", "enregistrer_brouillon": "enregistrer_brouillon",
-            "verifier_publication": "verifier_publication", "attendre_demande": "attendre_demande",
-        },
-    )  # fmt: skip
+    graph.add_edge(START, "attendre")
+    graph.add_conditional_edges("attendre", apres_geste, {name: name for name in (
+        "attendre", "annoncer", "enregistrer_brouillon", "verifier_publication", "ouvrir_mail", "ecarter", "remettre", "annuler")})  # fmt: skip
     graph.add_edge("annoncer", "rediger")
-    graph.add_edge("rediger", "attendre_demande")
-    graph.add_edge("enregistrer_brouillon", "attendre_demande")
-    graph.add_conditional_edges(
-        "verifier_publication", apres_verification, {"attendre_demande": "attendre_demande", "creer_issue": "creer_issue"}
-    )
-    graph.add_conditional_edges("creer_issue", apres_creation, {"attendre_demande": "attendre_demande", END: END})
+    for node in ("rediger", "enregistrer_brouillon", "ouvrir_mail", "ecarter", "remettre", "annuler"):
+        graph.add_edge(node, "attendre")
+    graph.add_conditional_edges("verifier_publication", apres_verification, {"attendre": "attendre", "creer_issue": "creer_issue"})
+    graph.add_conditional_edges("creer_issue", apres_creation, {"attendre": "attendre", END: END})
     return graph.compile(checkpointer=checkpointer)

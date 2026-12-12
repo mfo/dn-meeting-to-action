@@ -70,7 +70,7 @@ def test_an_entry_is_created_with_the_sentence_that_founds_it(tmp_path):
     assert entry["passages"] == [{"at": 0, "speaker": "spk-2", "text": "Il faut passer en asynchrone.", "found": True}]
     assert run.content("e2")["passages"][0]["speaker"] == "spk-1"
     assert run.snapshot()["chapters"] == [{"id": "c1", "title": "Export PDF", "start": 0, "end": None}]
-    assert [e["status"] for e in run.snapshot()["entries"]] == ["en_attente", "en_attente"]
+    assert [e["status"] for e in run.snapshot()["entries"]] == ["a_traiter", "a_traiter"]
 
 
 def test_a_quote_the_model_made_up_is_marked_not_found(tmp_path):
@@ -97,7 +97,7 @@ def test_once_a_person_took_an_entry_the_model_only_suggests(tmp_path):
     other = op("preciser", "Passer l'export en asynchrone et prévenir par courriel à la fin.", id="e1", quote="Avec un écran d'attente.")
     run = run_with(tmp_path, CREATE, {"ops": [refine, op("retirer", id="e1")]}, {"ops": [other]})
     run.feed(FIRST)
-    run.resume("e1", {"action": "valider", "text": "Rendre l'export asynchrone."})
+    run.act("valider", "e1", text="Rendre l'export asynchrone.")
     run.feed(SECOND)
 
     entry = run.content("e1")
@@ -197,8 +197,7 @@ def test_the_state_is_rebuilt_from_the_log_alone_without_model_or_effect(tmp_pat
                      effects=True, draft=world.draft, publish=world.publish, is_private=lambda repo: True)  # fmt: skip
     heard(first, turn(0, "spk-2", "Il faut passer en asynchrone."))
     first.feed(FIRST), first.feed(SECOND)
-    first.resume("e2", {"action": "ecarter"})
-    first.resume("e1", {"action": "valider", "text": "Rendre l'export asynchrone."})
+    first.act("valider", "e1", text="Rendre l'export asynchrone.")
     first.resume("e1", {"action": "preparer"})
     first.resume("e1", {"action": "creer", "repo": "equipe/prive"})
     first.edit("renommer_chapitre", chapter="c1", title="Export")
@@ -233,7 +232,7 @@ def test_no_replay_can_publish_whatever_its_log_says(tmp_path):
     published = []
     forged = run_with(tmp_path, CREATE, effects=True, draft=lambda *a: "# Brouillon", publish=lambda *a: published.append(a) or "url", is_private=lambda repo: True)
     forged.feed(FIRST)
-    forged.resume("e1", {"action": "valider"}), forged.resume("e1", {"action": "preparer"})
+    forged.resume("e1", {"action": "preparer"})
     with (tmp_path / "journal.jsonl").open("a") as output:  # a creation request with no recorded result behind it
         output.write(json.dumps({"v": 1, "n": 99, "type": "action", "at": 0, "pos": 50, "kind": "creer", "entry": "e1", "params": {"repo": "equipe/public"}}) + "\n")
 
@@ -248,7 +247,7 @@ def test_why_an_operation_was_refused_is_recorded(tmp_path):
                      op("preciser", "Autre chose.", id="e1", quote="x"), op("fermer", "Oui.", id="e1", quote="x")]}  # fmt: skip
     run = run_with(tmp_path, CREATE, again)
     run.feed(FIRST)
-    run.resume("e1", {"action": "valider"})
+    run.act("valider", "e1")
     run.feed(SECOND)
 
     recorded = [(e["op"], e["applied"], e["reason"]) for e in run.log.of("operation")][2:]
@@ -263,11 +262,13 @@ def test_why_an_operation_was_refused_is_recorded(tmp_path):
 
 def test_reprocessing_from_the_analysis_reuses_the_turns_and_replays_the_clicks(tmp_path, monkeypatch):
     meeting = tmp_path / "reunion"
-    original = Run(meeting / "assistant", SETTING, chat=Model(CREATE))
+    two = {"ops": [op("creer", "Passer l'export en asynchrone.", quote="Il faut passer en asynchrone."),
+                   op("creer", "Prévient-on par courriel ?", quote="Est-ce qu'on prévient par courriel ?", tour=2)]}  # fmt: skip
+    original = Run(meeting / "assistant", SETTING, chat=Model(two))
     for said in (turn(0, "spk-2", "Bonjour. L'export est trop lent. Il faut passer en asynchrone."), turn(5, "spk-1", "Est-ce qu'on prévient par courriel ?")):
         original.heard(vars(said))
     original.feed(FIRST)
-    original.resume("e1", {"action": "valider"}), original.resume("e2", {"action": "ecarter"})
+    original.act("valider", "e1"), original.resume("e2", {"action": "pas_utile"})
 
     def no_sound(*args, **kwargs):
         raise AssertionError("the transcription stage ran again")
@@ -303,12 +304,12 @@ def test_an_interrupted_run_resumes_without_duplicates(tmp_path):
     model = Model(CREATE)
     run = Run(tmp_path, SETTING, chat=model)
     run.feed(FIRST)
-    run.resume("e2", {"action": "ecarter"})
+    run.resume("e1", {"action": "pas_utile"})
 
     resumed = Run(tmp_path, SETTING, chat=model)
     assert resumed.turns_done == 2
     resumed.feed(SECOND)
-    assert [(e["entry"]["id"], e["status"]) for e in resumed.snapshot()["entries"]] == [("e1", "en_attente"), ("e2", "ecartee")]
+    assert [(e["entry"]["id"], e["status"]) for e in resumed.snapshot()["entries"]] == [("e1", "pas_utile"), ("e2", "a_traiter")]
 
 
 def test_a_long_silence_closes_the_chunk_in_progress(tmp_path):
@@ -355,35 +356,55 @@ def entry_run(tmp_path, effects=True, security=False):
     return run, world
 
 
-def test_a_discarded_entry_goes_nowhere(tmp_path):
+def test_a_card_not_useful_does_nothing_more_until_the_gesture_is_undone(tmp_path):
     run, _ = entry_run(tmp_path)
-    assert run.resume("e1", {"action": "ecarter"})["status"] == "ecartee"
+    assert run.resume("e1", {"action": "pas_utile"})["status"] == "pas_utile"
     with pytest.raises(ValueError):
         run.resume("e1", {"action": "preparer"})
+    assert run.resume("e1", {"action": "annuler"})["status"] == "a_traiter"
+    assert run.resume("e1", {"action": "preparer"})["status"] == "brouillon"
 
 
-def test_a_decision_cannot_become_an_issue(tmp_path):
+def test_a_decision_is_not_a_card(tmp_path):
     run, _ = entry_run(tmp_path)
-    validated = run.resume("e2", {"action": "valider"})
-    assert (validated["status"], validated["waiting"]) == ("validee", None)
+    assert (run.entry("e2")["kind"], run.entry("e2")["gestures"]) == (None, [])
+    with pytest.raises(ValueError):
+        run.resume("e2", {"action": "preparer"})
+
+
+def test_a_card_put_off_keeps_its_state_and_counts_it(tmp_path):
+    run, _ = entry_run(tmp_path)
+    run.resume("e1", {"action": "preparer"})
+    put_off = run.resume("e1", {"action": "plus_tard"})
+    assert (put_off["status"], put_off["later"]) == ("brouillon", 1)
 
 
 def test_what_is_published_is_the_text_on_screen(tmp_path):
     run, world = entry_run(tmp_path)
-    run.resume("e1", {"action": "valider"})
-    assert run.resume("e1", {"action": "creer", "repo": "equipe/prive"})["waiting"] == "demande"  # no draft yet
+    with pytest.raises(ValueError):
+        run.resume("e1", {"action": "creer", "repo": "equipe/prive"})  # no draft yet
     run.resume("e1", {"action": "preparer"})
     done = run.resume("e1", {"action": "creer", "repo": "equipe/prive", "draft": "# Titre retouché\n\nSans la phrase retirée."})
-    assert done["status"] == "issue_creee" and done["issue"]["url"].endswith("/issues/1")
+    assert done["status"] == "issue_creee" and done["issue"]["url"].endswith("/issues/1") and done["gestures"] == []
     assert world.published == [("Titre retouché", "# Titre retouché\n\nSans la phrase retirée.", "equipe/prive")]
+    assert run.content("e1")["frozen"]
+
+
+def test_a_mail_is_opened_elsewhere_and_that_can_be_undone(tmp_path):
+    run = Run(tmp_path, ACTIONS, chat=Model({"ops": [op("creer", "Prévenir le support.", type="mail", quote="x")]}), draft=lambda *a: "À : support@exemple.fr\nObjet : Export\n\nBonjour.")
+    run.feed(FIRST)
+    assert "creer" not in run.allowed("e1") and "mail_ouvert" not in run.allowed("e1")  # nothing to send before a draft
+    run.resume("e1", {"action": "preparer"})
+    assert "mail_ouvert" in run.allowed("e1") and "creer" not in run.allowed("e1")
+    assert run.resume("e1", {"action": "mail_ouvert"})["status"] == "mail_ouvert"
+    assert run.resume("e1", {"action": "annuler"})["status"] == "brouillon"
 
 
 def test_a_failure_of_pi_leaves_the_entry_ready_for_another_try(tmp_path):
     run, world = entry_run(tmp_path)
-    run.resume("e1", {"action": "valider"})
     world.fail_draft = "pi n'a écrit aucun brouillon"
     failed = run.resume("e1", {"action": "preparer"})
-    assert (failed["status"], failed["waiting"]) == ("validee", "demande") and "échoué" in failed["error"]
+    assert (failed["status"], failed["waiting"]) == ("a_traiter", "geste") and "échoué" in failed["error"]
     world.fail_draft = None
     again = run.resume("e1", {"action": "preparer"})
     assert again["status"] == "brouillon" and again["error"] == ""
@@ -391,10 +412,10 @@ def test_a_failure_of_pi_leaves_the_entry_ready_for_another_try(tmp_path):
 
 def test_a_failure_of_gh_leaves_the_draft_editable(tmp_path):
     run, world = entry_run(tmp_path)
-    run.resume("e1", {"action": "valider"}), run.resume("e1", {"action": "preparer"})
+    run.resume("e1", {"action": "preparer"})
     world.fail_publish = RuntimeError("HTTP 403")
     failed = run.resume("e1", {"action": "creer", "repo": "equipe/prive"})
-    assert failed["waiting"] == "demande" and "HTTP 403" in failed["issue"]["refused"]
+    assert failed["status"] == "brouillon" and "HTTP 403" in failed["issue"]["refused"]
     assert run.resume("e1", {"action": "editer", "draft": "# Corrigé"})["draft"] == "# Corrigé"
     world.fail_publish = None
     assert run.resume("e1", {"action": "creer", "repo": "equipe/prive"})["status"] == "issue_creee"
@@ -402,7 +423,7 @@ def test_a_failure_of_gh_leaves_the_draft_editable(tmp_path):
 
 def test_after_a_timeout_nothing_is_created_again_without_a_forced_retry(tmp_path):
     run, world = entry_run(tmp_path)
-    run.resume("e1", {"action": "valider"}), run.resume("e1", {"action": "preparer"})
+    run.resume("e1", {"action": "preparer"})
     world.fail_publish = graphs.Uncertain("GitHub n'a pas répondu à temps.")
     assert "Vérifie" in run.resume("e1", {"action": "creer", "repo": "equipe/prive"})["issue"]["uncertain"]
     world.fail_publish = None
@@ -413,7 +434,7 @@ def test_after_a_timeout_nothing_is_created_again_without_a_forced_retry(tmp_pat
 def test_a_security_subject_never_goes_to_a_public_repository(tmp_path):
     run, world = entry_run(tmp_path)  # the model did not flag it
     world.private = False
-    run.resume("e1", {"action": "valider", "security": True})  # the reader did
+    run.edit("securite", "e1", value=True)  # the reader did
     run.resume("e1", {"action": "preparer"})
     refused = run.resume("e1", {"action": "creer", "repo": "equipe/public"})
     assert "sécurité" in refused["issue"]["refused"] and world.published == []
@@ -423,9 +444,25 @@ def test_a_security_subject_never_goes_to_a_public_repository(tmp_path):
 
 def test_a_replay_stops_at_the_draft(tmp_path):
     run, world = entry_run(tmp_path, effects=False)
-    run.resume("e1", {"action": "valider"}), run.resume("e1", {"action": "preparer"})
+    run.resume("e1", {"action": "preparer"})
     refused = run.resume("e1", {"action": "creer", "repo": "equipe/prive"})
     assert "Rejeu" in refused["issue"]["refused"] and world.published == [] and refused["status"] == "brouillon"
+
+
+def test_a_live_card_is_drafted_in_the_background_once_nothing_waits_to_be_analysed(tmp_path):
+    import time
+
+    world = World()
+    run = run_with(tmp_path, CREATE, draft=world.draft)
+    run.follow_drafts, pending = True, [1]
+    run.waiting = lambda: len(pending)
+    run.feed(FIRST)
+    time.sleep(0.8)
+    assert run.entry("e1")["status"] == "a_traiter"  # a chunk waits: the analysis goes first
+    pending.clear()
+    run.jobs.join()
+    assert run.entry("e1")["status"] == "brouillon" and run.entry("e2").get("draft") is None  # a question is no card
+    assert run.log.of("action")[-1]["params"] == {"by": "auto"}
 
 
 # --- enriching by hand
@@ -487,8 +524,8 @@ def test_a_spoken_order_does_what_a_click_would(tmp_path):
     heard(run, turn(0, "spk-2", "Il faut passer en asynchrone."), turn(30, "spk-1", "Avec un écran d'attente."))
     run.feed(FIRST)
 
-    assert run.command("valide le ticket 1", at=20)["done"] == "Entrée 1 validée."
-    assert run.entry("e1")["status"] == "validee" and run.content("e1")["frozen"]
+    assert run.command("valide le ticket 1", at=20)["done"] == "Entrée 1 retenue : elle attend dans la pile."
+    assert run.entry("e1")["status"] == "a_traiter" and run.content("e1")["frozen"]
     assert [click["kind"] for click in run.snapshot()["entries"][0]["clicks"]] == ["valider"]  # the film shows it at its moment
     assert run.command("complète la une, à livrer avant la recette", at=40)["done"] == "Entrée 1 complétée avec 2 phrases."
     assert run.content("e1")["attachments"] == [{"kind": "note", "value": "à livrer avant la recette"}]
@@ -624,25 +661,23 @@ def test_the_page_and_the_state_are_served(dashboard):
     assert status == 200 and dashboard.token in page and "https://" not in page
     status, state = call(dashboard, "/api/state")
     assert status == 200 and state["title"] == "Essai" and len(state["turns"]) == 2 and state["chapters"][0]["title"] == "Export PDF"
-    assert [e["waiting"] for e in state["entries"]] == ["decision", "decision"]
+    assert [(e["kind"], e["gestures"]) for e in state["entries"]] == [("issue", ["preparer", "reprendre", "editer", "pas_utile", "plus_tard"]), (None, [])]
     assert call(dashboard, "/api/state?from=2")[1]["turns"] == []
 
 
-def test_an_entry_is_validated_corrected_and_discarded(dashboard):
-    assert call(dashboard, "/api/entries/e1", {"action": "valider", "text": "Rendre l'export asynchrone.", "security": True})[0] == 200
-    assert call(dashboard, "/api/entries/e2", {"action": "ecarter"})[0] == 200
-    entry = by_id(dashboard, "e1")
-    assert (entry["status"], entry["entry"]["text"], entry["entry"]["security"], entry["entry"]["frozen"]) == ("validee", "Rendre l'export asynchrone.", True, True)
-    assert by_id(dashboard, "e2")["status"] == "ecartee"
-    assert call(dashboard, "/api/entries/e2", {"action": "valider"})[0] == 409  # a discarded entry stays discarded
+def test_a_card_is_not_useful_then_brought_back(dashboard):
+    assert call(dashboard, "/api/entries/e1", {"action": "pas_utile"})[0] == 200
+    assert by_id(dashboard, "e1")["status"] == "pas_utile" and by_id(dashboard, "e1")["entry"]["frozen"]
+    assert call(dashboard, "/api/entries/e1", {"action": "preparer"})[0] == 409  # not useful until undone
+    assert call(dashboard, "/api/entries/e2", {"action": "pas_utile"})[0] == 409  # a decision is no card
+    assert call(dashboard, "/api/entries/e1", {"action": "annuler"})[0] == 200 and by_id(dashboard, "e1")["status"] == "a_traiter"
 
 
 def test_a_draft_is_prepared_and_a_failure_of_pi_shows_on_the_card(dashboard):
-    call(dashboard, "/api/entries/e1", {"action": "valider"})
     dashboard.world.fail_draft = "pi n'a écrit aucun brouillon"
     assert call(dashboard, "/api/entries/e1", {"action": "preparer"})[1] == {"started": True}
     failed = wait_for(dashboard, "e1", lambda e: e.get("error") and not e["busy"])
-    assert failed["waiting"] == "demande" and "échoué" in failed["error"]
+    assert failed["status"] == "a_traiter" and "échoué" in failed["error"]
     dashboard.world.fail_draft = None
     call(dashboard, "/api/entries/e1", {"action": "preparer"})
     drafted = wait_for(dashboard, "e1", lambda e: e.get("draft") and not e["busy"])
@@ -677,9 +712,9 @@ def test_the_state_reports_errors_and_its_own_failures(dashboard):
 
 
 def test_a_click_in_a_replay_happens_where_the_viewer_is(dashboard):
-    call(dashboard, "/api/entries/e1", {"action": "valider", "at": 754.5})
+    call(dashboard, "/api/entries/e1", {"action": "plus_tard", "at": 754.5})
     entry = by_id(dashboard, "e1")
-    assert entry["clicks"] == [{"pos": 754.5, "kind": "valider"}] and entry["entry"]["born"] <= 754.5
+    assert entry["clicks"] == [{"pos": 754.5, "kind": "plus_tard"}] and entry["entry"]["born"] <= 754.5
     assert call(dashboard, "/api/state")[1]["steps"][0]["applied"] == 2
 
 
@@ -691,17 +726,17 @@ def test_the_inspector_shows_a_model_call_and_what_the_code_made_of_it(dashboard
     operations = [e for e in call(dashboard, "/api/events?type=operation")[1] if e["call"] == events[0]["n"]]
     assert [(o["op"], o["applied"]) for o in operations] == [("creer", True), ("creer", True)]
     assert {e["type"] for e in call(dashboard, "/api/events?entry=e1")[1]} == {"operation"}
-    call(dashboard, "/api/entries/e1", {"action": "valider"}), call(dashboard, "/api/entries/e1", {"action": "preparer"})
+    call(dashboard, "/api/entries/e1", {"action": "preparer"})
     wait_for(dashboard, "e1", lambda e: e.get("draft") and not e["busy"])
-    assert [e["type"] for e in call(dashboard, "/api/events?entry=e1")[1]] == ["operation", "action", "action", "effect"]
+    assert [e["type"] for e in call(dashboard, "/api/events?entry=e1")[1]] == ["operation", "action", "effect"]
     assert call(dashboard, "/api/events/9999")[0] == 404
 
 
 def test_the_film_is_read_only(dashboard):
     dashboard.mode = "film"
-    assert call(dashboard, "/api/entries/e1", {"action": "valider"})[0] == 409
+    assert call(dashboard, "/api/entries/e1", {"action": "pas_utile"})[0] == 409
     assert call(dashboard, "/api/edit", {"kind": "note", "entry": "e1", "value": "x"})[0] == 409
-    assert by_id(dashboard, "e1")["waiting"] == "decision"
+    assert by_id(dashboard, "e1")["status"] == "a_traiter"
 
 
 def test_the_sound_is_served_in_ranges_and_only_with_the_token(dashboard, tmp_path):
@@ -724,9 +759,9 @@ def test_the_sound_is_served_in_ranges_and_only_with_the_token(dashboard, tmp_pa
 
 def test_requests_from_elsewhere_are_refused(dashboard):
     assert call(dashboard, "/api/state", token=False)[0] == 403
-    assert call(dashboard, "/api/entries/e1", {"action": "valider"}, token=False)[0] == 403
+    assert call(dashboard, "/api/entries/e1", {"action": "pas_utile"}, token=False)[0] == 403
     assert call(dashboard, "/api/state", host="evil.example:80")[0] == 403
-    assert by_id(dashboard, "e1")["waiting"] == "decision"
+    assert by_id(dashboard, "e1")["status"] == "a_traiter"
 
 
 def test_the_analysis_is_only_said_up_to_date_when_nothing_waits(dashboard):
@@ -751,7 +786,7 @@ def test_an_order_is_run_after_what_was_said_before_it_and_is_not_meeting_conten
     feeder.flush()
 
     assert seen == ["morceau", "valide le ticket 1", "morceau"]
-    assert run.entry("e1")["status"] == "validee"
+    assert run.content("e1")["frozen"]
     assert len(run.turns()) == 3 and run.turns_done == 3
 
 

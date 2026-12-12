@@ -106,7 +106,7 @@ class Clicks:
 
     def __init__(self, run, source_events):
         self.run = run
-        self.waiting = [event for event in source_events if event["type"] == "action" and event["params"].get("by") != "suivi"]
+        self.waiting = [event for event in source_events if event["type"] == "action" and event["params"].get("by") not in ("suivi", "auto")]
         self.orphans = 0
 
     def until(self, pos):
@@ -309,9 +309,10 @@ def write_report(run, name):
 
 
 def labels(snapshot):
-    """What the person judged: entries they validated or corrected, and entries they discarded."""
-    kept = [item["entry"] for item in snapshot["entries"] if item["status"] not in ("en_attente", "ecartee")]
-    discarded = [item["entry"] for item in snapshot["entries"] if item["status"] == "ecartee"]
+    """What the person judged: cards they acted on (issue created, mail opened, or an older log's review), and those not useful."""
+    reviewed = {e for item in snapshot["entries"] for e in [item["entry"]["id"]] if any(c["kind"] == "valider" for c in item.get("clicks", []))}
+    kept = [item["entry"] for item in snapshot["entries"] if item["status"] in ("issue_creee", "mail_ouvert") or item["entry"]["id"] in reviewed and item["status"] != "pas_utile"]
+    discarded = [item["entry"] for item in snapshot["entries"] if item["status"] == "pas_utile"]
     return kept, discarded
 
 
