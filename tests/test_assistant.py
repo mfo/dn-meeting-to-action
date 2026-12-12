@@ -831,3 +831,31 @@ def test_an_order_keeps_who_gave_it(tmp_path):
     run = run_with(tmp_path, {"commande": "inconnue", "entree": "", "texte": ""})
     run.command("fais-moi un café", at=3, speaker="spk-2")
     assert run.log.of("order")[0]["speaker"] == "spk-2"
+
+
+# --- the analysis that leaves only issues and mails
+
+
+ACTIONS = settings.load("actions")
+
+
+def test_the_actions_setting_asks_for_issues_and_mails_with_a_deadline_and_no_summary():
+    schema = graphs.analysis_schema(3, ["e1"], ACTIONS)
+    operation = schema["properties"]["operations"]["items"]
+    assert operation["properties"]["type"]["enum"] == ["issue", "mail"] and "echeance" in operation["required"]
+    assert "resume" not in schema["properties"]
+    assert "resume" in graphs.analysis_schema(3, ["e1"], SETTING)["properties"]  # older settings are read as they were
+
+
+def test_without_a_summary_the_code_keeps_the_memory(tmp_path):
+    state = {"chunk": FIRST, "summary": "", "entries": [], "chapters": [{"id": "c1", "title": "Ouverture", "start": 0, "end": 60},
+                                                                         {"id": "c2", "title": "Export PDF", "start": 60, "end": None}]}  # fmt: skip
+    text = graphs.analysis_input(state, "", summary=False)
+    assert "Résumé" not in text and "## Chapitres déjà passés\n\n- Ouverture" in text and "## Sujet en cours\n\nExport PDF" in text
+
+
+def test_a_mail_is_raised_with_its_deadline(tmp_path):
+    mail = {**op("creer", "Prévenir les utilisateurs de la recette de la migration de mardi matin.", type="mail", quote="Il faut passer en asynchrone."), "echeance": "avant mardi"}
+    run = Run(tmp_path, ACTIONS, chat=Model({"ops": [mail]}))
+    run.feed(FIRST)
+    assert (run.content("e1")["type"], run.content("e1")["due"]) == ("mail", "avant mardi")

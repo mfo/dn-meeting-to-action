@@ -1,0 +1,11 @@
+{
+  "prompt": "analyse-v6",
+  "model": "qwen4:35b-a3b",
+  "think": true,
+  "chunk_turns": 8,
+  "chunk_chars": 3500,
+  "min_confidence": 0.6,
+  "types": ["issue", "mail"],
+  "summary": false,
+  "due": true
+}

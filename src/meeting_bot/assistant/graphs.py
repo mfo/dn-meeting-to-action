@@ -13,8 +13,10 @@ from langgraph.types import interrupt
 
 from .. import speakers
 
-TYPES = ["decision", "action", "question", "ticket"]
-ISSUE_TYPES = ("action", "ticket")
+TYPES = ["decision", "action", "question", "ticket"]  # the first prompts' kinds, still read in older logs
+ACTION_TYPES = ["issue", "mail"]  # what the meeting leaves to do, from analyse-v6 on
+ALL_TYPES = TYPES + ACTION_TYPES
+ISSUE_TYPES = ("action", "ticket", "issue")
 OPERATIONS = ["creer", "preciser", "fermer", "fusionner", "retirer"]
 COMMANDS = ["valider", "ecarter", "completer", "preparer_issue", "nouveau_sujet", "ajouter_lien", "capturer_ecran", "inconnue"]
 REFERENCE = re.compile(r"\b(?:PR|pull request|issue|ticket)\s*(?:numéro|n°|#)?\s*(\d{3,6})\b", re.IGNORECASE)
@@ -105,14 +107,14 @@ def find_passage(quote, turn_number, turns):
     return {"at": turn["start"], "speaker": turn["speaker"], "text": sentence.strip()[:400], "found": score >= FOUND_QUOTE_RATIO}
 
 
-def analysis_schema(turn_count, ids):
+def analysis_schema(turn_count, ids, setting=None):
     operation = {
         "type": "object",
         "properties": {
             "op": {"type": "string", "enum": OPERATIONS},
             "id": {"type": "string", "enum": [*ids, ""]},
             "avec": {"type": "string", "enum": [*ids, ""]},
-            "type": {"type": "string", "enum": TYPES},
+            "type": {"type": "string", "enum": list(getattr(setting, "types", ()) or TYPES)},
             "texte": {"type": "string"},
             "citation": {"type": "string"},
             "tour": {"type": "integer", "minimum": 1, "maximum": turn_count},
@@ -122,11 +124,16 @@ def analysis_schema(turn_count, ids):
         },
         "required": ["op", "id", "avec", "type", "texte", "citation", "tour", "confiance", "securite", "raison"],
     }
+    if getattr(setting, "due", False):
+        operation["properties"]["echeance"] = {"type": "string"}
+        operation["required"].append("echeance")
     topic = {
         "type": "object",
         "properties": {"change": {"type": "boolean"}, "titre": {"type": "string"}},
         "required": ["change", "titre"],
     }
+    if not getattr(setting, "summary", True):  # the code keeps the memory: titles and entries, not a text to rewrite
+        return {"type": "object", "properties": {"sujet": topic, "operations": {"type": "array", "items": operation}}, "required": ["sujet", "operations"]}
     return {
         "type": "object",
         "properties": {"sujet": topic, "operations": {"type": "array", "items": operation}, "resume": {"type": "string"}},
@@ -144,7 +151,7 @@ def editable(state):
     ]  # fmt: skip
 
 
-def analysis_input(state, glossary):
+def analysis_input(state, glossary, summary=True):
     chapters = state.get("chapters", [])
     current = chapters[-1] if chapters else None
     within = editable(state)
@@ -156,7 +163,8 @@ def analysis_input(state, glossary):
         f"## Vocabulaire de l'équipe\n\n{glossary or 'Aucun.'}",
         f"## Sujet en cours\n\n{current['title'] if current else 'La réunion commence.'}",
         # the model lets its summary grow well past what it is asked: only its most recent part is given back
-        f"## Résumé de la réunion jusqu'ici\n\n{(state.get('summary') or 'Rien encore.')[-SUMMARY_CHARS:]}",
+        *([f"## Résumé de la réunion jusqu'ici\n\n{(state.get('summary') or 'Rien encore.')[-SUMMARY_CHARS:]}"] if summary else []),
+        *([f"## Chapitres déjà passés\n\n" + "\n".join(f"- {c['title']}" for c in chapters[:-1])] if not summary and len(chapters) > 1 else []),
         "## Entrées que tu peux préciser, fermer, fusionner ou retirer\n\n"
         + ("\n".join(line(**entry) + (" (relue : toute précision sera proposée)" if entry["frozen"] else "") for entry in within) or "Aucune."),
         "## Déjà relevé plus tôt, à ne pas répéter\n\n" + ("\n".join(f"- {e['type']} · {e['text']}" for e in earlier) or "Rien."),
@@ -209,6 +217,7 @@ def apply_operations(state, min_confidence, pos=0.0):
                     "id": f"e{len(entries) + 1}", "chapter": chapter, "type": operation["type"], "text": text,
                     "security": operation["securite"], "confidence": operation["confiance"], "at": passage["at"],
                     "born": pos, "state": "ouverte", "frozen": False, "passages": [passage], "attachments": [],
+                    "due": operation.get("echeance", "").strip(),
                     "versions": [{"text": text, "at": passage["at"], "pos": pos, "by": "analyse", "why": "relevé"}],
                 }  # fmt: skip
                 entries.append(entry)
@@ -229,6 +238,7 @@ def apply_operations(state, min_confidence, pos=0.0):
                 outcomes.append({"op": kind, "entry": target["id"], "applied": False, "reason": "entrée relue : proposée, pas appliquée", "text": text})
             else:
                 target["text"], target["changed"] = text, operation["raison"]
+                target["due"] = operation.get("echeance", "").strip() or target.get("due", "")
                 target["versions"] = target["versions"] + [{"text": text, "at": passage["at"], "pos": pos, "by": "analyse", "why": operation["raison"]}]
                 target["passages"] = target["passages"] + [passage]
                 accept(operation, target["id"])
@@ -262,9 +272,10 @@ def build_meeting_graph(deps, checkpointer):
         return "interpreter" if state["chunk"].get("command") else "analyser"
 
     def analyser(state):
-        schema = analysis_schema(len(state["chunk"]["turns"]), [entry["id"] for entry in editable(state)])
-        answer, seconds, call = deps.calls.call("analyser", deps.setting, analysis_input(state, deps.glossary), schema)
-        return {"operations": answer["operations"], "topic": answer["sujet"], "summary": answer["resume"], "seconds": seconds, "call": call}
+        schema = analysis_schema(len(state["chunk"]["turns"]), [entry["id"] for entry in editable(state)], deps.setting)
+        user = analysis_input(state, deps.glossary, deps.setting.summary)
+        answer, seconds, call = deps.calls.call("analyser", deps.setting, user, schema)
+        return {"operations": answer["operations"], "topic": answer["sujet"], "summary": answer.get("resume", ""), "seconds": seconds, "call": call}
 
     def appliquer(state):
         pos = deps.ready(state["chunk"]["turns"][-1]["end"], state["seconds"])

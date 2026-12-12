@@ -14,8 +14,8 @@ from .run import LOG_NAME, Run
 
 TURN_IDLE_SECONDS = 3  # a turn nobody adds to for this long is over
 CHUNK_IDLE_SECONDS = 60  # a chunk is analysed after this long even if it is still small
-LABELS = {"decision": "Décisions", "action": "Actions", "question": "Questions", "ticket": "Sujets de ticket"}
-ONE = {"decision": "Décision", "action": "Action", "question": "Question", "ticket": "Sujet de ticket"}
+LABELS = {"decision": "Décisions", "action": "Actions", "question": "Questions", "ticket": "Sujets de ticket", "issue": "Issues", "mail": "Mails"}
+ONE = {"decision": "Décision", "action": "Action", "question": "Question", "ticket": "Sujet de ticket", "issue": "Issue", "mail": "Mail"}
 STATES = {"ouverte": "", "fermee": " — fermée", "fusionnee": " — fusionnée", "retiree": " — retirée"}
 LIKELY_DUPLICATE_RATIO = 0.6
 NEAR_SECONDS = 45
@@ -248,7 +248,7 @@ def measures(snapshot):
     return {
         "chunks": len(steps), "turns": len(snapshot["turns"]), "chapters": len(snapshot["chapters"]), "duration": duration,
         "entries": len(entries), "open": sum(e["state"] == "ouverte" for e in entries),
-        **{kind: sum(e["type"] == kind and e["state"] == "ouverte" for e in entries) for kind in graphs.TYPES},
+        **{kind: sum(e["type"] == kind and e["state"] == "ouverte" for e in entries) for kind in graphs.ALL_TYPES},
         "refined": sum(len(e["versions"]) > 1 for e in entries), "refinements": sum(len(e["versions"]) - 1 for e in entries),
         "closed": sum(e["state"] == "fermee" for e in entries), "merged": sum(e["state"] == "fusionnee" for e in entries),
         "removed": sum(e["state"] == "retiree" for e in entries), "duplicates": len(likely_duplicates(entries)),
@@ -276,7 +276,7 @@ def report(snapshot, setting, name):
         "",
         f"- {m['turns']} tours de parole, {m['chunks']} morceaux, {m['chapters']} chapitres.",
         f"- {m['entries']} entrées créées, dont {m['open']} encore ouvertes à la fin : "
-        + ", ".join(f"{m[kind]} {LABELS[kind].lower()}" for kind in graphs.TYPES) + ".",
+        + ", ".join(f"{m[kind]} {LABELS[kind].lower()}" for kind in (setting.types or graphs.TYPES)) + ".",
         f"- {m['refined']} entrées précisées au moins une fois ({m['refinements']} précisions), {m['closed']} questions fermées, "
         f"{m['merged']} fusionnées, {m['removed']} retirées. {m['refused']} opérations refusées sur {m['asked']} demandées.",
         f"- Doublons probables (deux entrées ouvertes proches dans un même chapitre) : {m['duplicates']}.",

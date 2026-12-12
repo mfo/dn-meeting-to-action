@@ -17,6 +17,9 @@ class Setting:
     chunk_chars: int
     min_confidence: float
     command_prompt: str = "commande-v1"
+    types: tuple = ()  # what an entry may be; empty for the four kinds of the first prompts
+    summary: bool = True  # the model rewrites a running summary at each chunk
+    due: bool = False  # each operation says the deadline it heard
 
     def prompt_text(self, name=None):
         return (GRAPH_DIR / "prompts" / f"{name or self.prompt}.md").read_text()
@@ -27,4 +30,5 @@ def load(name="base"):
     if not path.is_file():
         known = ", ".join(sorted(p.stem for p in path.parent.glob("*.json")))
         raise SystemExit(f"Réglage inconnu : {name}. Réglages disponibles : {known}.")
-    return Setting(name=name, **json.loads(path.read_text()))
+    values = json.loads(path.read_text())
+    return Setting(name=name, **{**values, "types": tuple(values.get("types", ()))})
