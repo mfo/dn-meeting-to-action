@@ -45,7 +45,10 @@
   .working { background: repeating-linear-gradient(45deg, var(--text) 0 3px, var(--mborder) 3px 6px); }
   #seek { position: absolute; left: 0; right: 0; top: 24px; width: 100%; height: 18px; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
   .mark { position: absolute; top: 26px; width: 14px; height: 14px; margin-left: -7px; padding: 0; border: 2px solid var(--bar); border-radius: 50%; z-index: 2; }
-  .mark.issue { background: var(--issue); } .mark.mail { background: var(--mail); } .mark.over { background: var(--mborder); } .mark.front { background: var(--head); }
+  /* the colour always says what a card is; its fill says where it is: to do, done, not useful, on top */
+  .mark.issue { --kind: var(--issue); } .mark.mail { --kind: var(--mail); }
+  .mark { background: var(--kind); } .mark.done { opacity: .45; } .mark.dropped { background: var(--bar); box-shadow: inset 0 0 0 2px var(--kind); }
+  .mark.front { background: var(--head); box-shadow: 0 0 0 2px var(--kind); }
   .head { position: absolute; top: 27px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--head); box-shadow: 0 0 0 3px var(--bar); pointer-events: none; z-index: 3; }
   .head.live { background: #FF8A80; }
   select { height: 28px; border: 1px solid var(--border); border-radius: 2px; background: var(--bg); font-size: 12px; }
@@ -437,8 +440,9 @@ function renderBand(state) {
   fill($("marks"), cardsOf(state).map(item => {
     const at = item.entry.passages[0] ? item.entry.passages[0].at : item.entry.at;
     const over = DONE.includes(item.status), front = item.entry.id === top;
-    return h("button", { class: `mark ${front ? "front" : over ? "over" : item.kind}`, style: `left:${span(at, at, total).left}%`,
-      title: item.entry.text, "aria-label": `${item.kind === "issue" ? "Issue" : "Mail"} ${item.entry.id.slice(1)}, ${stamp(at)}${over ? ", traitée" : ""} : ${item.entry.text}`,
+    const fate = item.status === "pas_utile" ? " dropped" : over ? " done" : "";
+    return h("button", { class: `mark ${item.kind}${front ? " front" : fate}`, style: `left:${span(at, at, total).left}%`,
+      title: item.entry.text, "aria-label": `${item.kind === "issue" ? "Issue" : "Mail"} ${item.entry.id.slice(1)}, ${stamp(at)}${item.status === "pas_utile" ? ", pas utile" : over ? ", faite" : ""} : ${item.entry.text}`,
       on: { click: () => { if (!over) { ui.front = item.entry.id; ui.cardKey = ""; } goTo(at); } } });
   }));
   const alerts = [...(state.info.alerts || []), state.info.error].filter(Boolean).join(" · ");
