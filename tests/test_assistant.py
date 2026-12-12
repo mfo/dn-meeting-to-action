@@ -155,20 +155,6 @@ def test_a_young_chapter_is_not_cut(tmp_path):
     assert [(c["title"], c["start"], c["end"]) for c in run.snapshot()["chapters"]] == [("Export PDF", 0, 300), ("Recette", 300, None)]
 
 
-def test_each_chunk_keeps_its_subject_as_a_subsection_even_when_reread(tmp_path):
-    run = run_with(tmp_path, CREATE, {"change": True, "title": "Recette"}, {"change": True, "title": "Notification"})
-    run.feed(FIRST)
-    run.feed(SECOND)
-    run.feed(chunk(turn(300, "spk-1", "Passons au courriel."), through=4))
-    topics = [step["topic"] for step in run.snapshot()["steps"]]
-    assert topics == [
-        {"title": "Export PDF", "change": False, "cut": True},
-        {"title": "Recette", "change": True, "cut": False},  # asked for, refused: the chapter was too young
-        {"title": "Notification", "change": True, "cut": True},
-    ]
-    assert [step["topic"] for step in Run(tmp_path, SETTING).snapshot()["steps"]] == topics
-
-
 def test_chapters_are_renamed_cut_and_merged_by_hand(tmp_path):
     run = run_with(tmp_path, CREATE)
     run.feed(FIRST)
@@ -715,7 +701,6 @@ def test_a_click_in_a_replay_happens_where_the_viewer_is(dashboard):
     call(dashboard, "/api/entries/e1", {"action": "plus_tard", "at": 754.5})
     entry = by_id(dashboard, "e1")
     assert entry["clicks"] == [{"pos": 754.5, "kind": "plus_tard"}] and entry["entry"]["born"] <= 754.5
-    assert call(dashboard, "/api/state")[1]["steps"][0]["applied"] == 2
 
 
 def test_the_inspector_shows_a_model_call_and_what_the_code_made_of_it(dashboard):
@@ -762,14 +747,6 @@ def test_requests_from_elsewhere_are_refused(dashboard):
     assert call(dashboard, "/api/entries/e1", {"action": "pas_utile"}, token=False)[0] == 403
     assert call(dashboard, "/api/state", host="evil.example:80")[0] == 403
     assert by_id(dashboard, "e1")["status"] == "a_traiter"
-
-
-def test_the_analysis_is_only_said_up_to_date_when_nothing_waits(dashboard):
-    import time
-
-    assert call(dashboard, "/api/state")[1]["behind"] == 0
-    dashboard.run.info["working_since"] = time.time() - 120
-    assert call(dashboard, "/api/state")[1]["behind"] >= 120
 
 
 # --- one feed for live and replay
@@ -974,10 +951,6 @@ def test_a_spoken_order_is_shown_where_it_was_said_never_from_the_start(dashboar
     assert call(dashboard, "/api/state")[1]["info"]["voice"]["heard"] == "écarte la une"
 
 
-def test_the_voices_are_labelled_for_the_page(dashboard):
-    assert call(dashboard, "/api/state")[1]["labels"] == {"spk-2": "Locuteur 2", "spk-1": "Locuteur 1"}
-
-
 def test_a_summary_asked_from_the_page_waits_its_turn_and_the_film_cannot_ask(dashboard):
     dashboard.mode = "film"
     assert call(dashboard, "/api/summary", {"at": 0})[0] == 409
@@ -1002,7 +975,7 @@ def test_a_voice_named_and_merged_by_hand_is_read_back_and_reaches_the_model(tmp
 def test_a_voice_is_named_from_the_page_but_not_in_the_film(dashboard):
     assert call(dashboard, "/api/speaker", {"action": "nommer", "speaker": "spk-2", "name": "Aurélie", "at": 3})[0] == 200
     state = call(dashboard, "/api/state")[1]
-    assert state["labels"]["spk-2"] == "Aurélie" and state["voices"] == [{"pos": 3.0, "type": "speaker_named", "speaker": "spk-2", "name": "Aurélie", "from": None, "into": None}]
+    assert state["voices"] == [{"pos": 3.0, "type": "speaker_named", "speaker": "spk-2", "name": "Aurélie", "from": None, "into": None}]
     assert call(dashboard, "/api/speaker", {"action": "fondre", "speaker": "spk-1", "into": "spk-2"})[0] == 200
     dashboard.mode = "film"
     assert call(dashboard, "/api/speaker", {"action": "nommer", "speaker": "spk-1", "name": "Jacques"})[0] == 409

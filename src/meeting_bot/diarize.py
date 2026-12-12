@@ -10,7 +10,6 @@ import numpy as np
 from . import config, speakers
 
 THRESHOLD = 0.5  # speaker activity above which a frame belongs to a speaker
-UNSURE = 0.5  # below this confidence a speaker is shown with a « ? »
 MAX_LAG_SECONDS = 15.0  # if diarising falls this far behind the sound, the live meeting goes on without it
 
 

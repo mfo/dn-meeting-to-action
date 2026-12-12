@@ -3,12 +3,11 @@ import json
 import re
 import secrets
 import threading
-import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from .. import audio, config, speakers
+from .. import audio, config
 from . import drafts
 from .log import Blocked
 
@@ -53,12 +52,8 @@ class Dashboard:
         snapshot["turn_count"] = len(snapshot["turns"])
         last = snapshot["turns"][-1]["end"] if snapshot["turns"] else 0.0
         snapshot["turns"] = snapshot["turns"][turns_from:]  # the page asks only for what it has not shown yet
-        snapshot["steps"] = [
-            {**{key: step[key] for key in ("first_start", "last_end", "ready", "seconds", "call", "topic")},
-             "applied": sum(o["applied"] for o in step["outcomes"]), "refused": sum(not o["applied"] for o in step["outcomes"]),
-             "outcomes": [{key: o[key] for key in ("op", "entry", "applied", "reason")} for o in step["outcomes"]]}
-            for step in snapshot["steps"]
-        ]  # fmt: skip
+        for unread in ("steps", "summary", "references", "speakers"):  # kept for the reports, not shown by the page
+            snapshot.pop(unread)
         for entry in snapshot["entries"]:
             entry["error"] = self.errors.get(entry["entry"]["id"]) or entry.get("error")
             entry["fields"] = drafts.fields(entry["kind"], entry.get("draft") or "")
@@ -66,15 +61,12 @@ class Dashboard:
         snapshot["orders"] = [{key: e.get(key) for key in ("pos", "heard", "commande", "entree", "done")} for e in self.run.log.of("understood")]
         if self.mode != "direct":
             info = snapshot["info"] = {key: value for key, value in info.items() if key != "voice"}
-        snapshot["labels"] = {turn["speaker"]: speakers.label(turn["speaker"], snapshot["speakers"]) for turn in self.run.turns()}
         # names given during the meeting: the film shows each one from the moment it was given
         snapshot["voices"] = [{key: e.get(key) for key in ("pos", "type", "speaker", "name", "from", "into")} for e in self.run.log.of("speaker_named", "speakers_merged")]
-        since = info.get("working_since")
         return {
-            **snapshot, "behind": time.time() - since if since else 0.0, "title": self.title, "mode": self.mode,
-            "repo": config.GH_REPO, "effects": self.run.deps.effects, "wake_word": config.WAKE_WORD,
+            **snapshot, "title": self.title, "mode": self.mode, "repo": config.GH_REPO,
             "duration": max(last, info.get("transcribed_until", 0.0), info.get("position", 0.0)),
-            "has_sound": self.mode != "direct" and bool(self.sound()), "events": len(self.run.log.events),
+            "has_sound": self.mode != "direct" and bool(self.sound()),
         }  # fmt: skip
 
     def events(self, query):

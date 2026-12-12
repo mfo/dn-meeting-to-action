@@ -14,8 +14,6 @@ import resource
 import time
 from pathlib import Path
 
-import numpy as np
-
 from meeting_bot import audio, config
 
 MODELS = {

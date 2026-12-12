@@ -10,7 +10,7 @@ import threading
 
 from .. import config, diarize, live, speakers
 from . import events, graphs
-from .run import LOG_NAME, Run
+from .run import DEFERRED, LOG_NAME, Run
 
 TURN_IDLE_SECONDS = 3  # a turn nobody adds to for this long is over
 CHUNK_IDLE_SECONDS = 60  # a chunk is analysed after this long even if it is still small
@@ -107,7 +107,7 @@ class Clicks:
 
     def __init__(self, run, source_events):
         self.run = run
-        self.waiting = [event for event in source_events if event["type"] == "action" and event["params"].get("by") not in ("suivi", "auto")]
+        self.waiting = [event for event in source_events if event["type"] == "action" and event["params"].get("by") not in DEFERRED]
         self.orphans = 0
 
     def until(self, pos):

@@ -62,7 +62,6 @@ def work_forever(run, items):
         batch = [items.get()]
         while batch[0][0] == "chunk" and not items.empty() and items.queue[0][0] == "chunk":
             batch.append(items.get())
-        run.info["working_since"] = batch[0][-1]
         try:
             if batch[0][0] == "order":
                 run.command(*batch[0][1:4])
@@ -74,8 +73,6 @@ def work_forever(run, items):
             run.info["error"] = f"L'analyse a échoué : {error}"
             if batch[0][0] == "chunk":
                 carried += [item[1] for item in batch]
-        if items.empty():
-            run.info["working_since"] = None
         for _ in batch:
             items.task_done()
 

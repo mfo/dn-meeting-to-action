@@ -64,7 +64,7 @@ class Run:
         self.follow_drafts = False  # live and on-screen runs draft each card, and let a draft follow its entry
         self.analysing, self.waiting = 0, lambda: 0  # an analysis running, or waiting in the live queue
         self.jobs = None
-        self.info, self.turn_list, self.edits, self.steps, self.orders = {}, [], {}, [], []
+        self.info, self.turn_list, self.edits, self.steps = {}, [], {}, []
         self.recap = None  # the summary asked for, or written at the end of the meeting
         self.calls = ModelCalls(self.emit, self.log.of("model_call"), borrowed=known_calls, **({"chat": chat} if chat else {}))
         self.port = Port(self.emit, self.log.of("effect"))
@@ -208,10 +208,6 @@ class Run:
             self.analysing += 1
             try:
                 values = self.meeting.invoke({"chunk": chunk}, MEETING_THREAD)
-            except Exception:
-                if not self.rebuilding:
-                    self.info["failed"] = self.info.get("failed", []) + [span]
-                raise
             finally:
                 self.info["working"] = None
                 self.analysing -= 1
@@ -220,7 +216,7 @@ class Run:
             step = {
                 "first_start": chunk["turns"][0]["start"], "last_end": chunk["turns"][-1]["end"], "through": chunk["through"],
                 "seconds": values["seconds"], "ready": values["ready"], "call": values.get("call"),
-                "touched": values["touched"], "outcomes": values["outcomes"], "topic": subsection(values, chunk),
+                "touched": values["touched"], "outcomes": values["outcomes"],
             }  # fmt: skip
             for outcome in values["outcomes"]:
                 self.emit("operation", values["ready"], call=values.get("call"), **outcome)
@@ -439,7 +435,6 @@ class Run:
             finally:
                 self.depth -= 1
         self.info["voice"] = understood
-        self.orders.append(understood)
         return understood
 
     def execute(self, command, entry_id, text, at):
@@ -508,17 +503,6 @@ class Run:
             "speakers": speakers.names(self.log.events),
             "header": self.log.header(),
         }
-
-    def close(self):
-        pass
-
-
-def subsection(values, chunk):
-    """What the model called this chunk's subject, and whether its change of subject opened a chapter.
-    Read from the call's answer: a log recorded before this existed gets it back when it is reread."""
-    topic, chapters = values.get("topic") or {}, values.get("chapters") or []
-    cut = bool(chapters) and abs(chapters[-1]["start"] - chunk["turns"][0]["start"]) < 0.001
-    return {"title": (topic.get("titre") or "").strip(), "change": bool(topic.get("change")), "cut": cut}
 
 
 def split_chapter(entries, chapters, at, title):
