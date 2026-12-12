@@ -177,8 +177,8 @@ button{cursor:pointer}
 </div>
 
 <div style="width: 100%; max-width: {{wide}}; display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: center">
-<button onClick="{{cur.drop}}" style="height: 56px; border-radius: var(--rb); border: 2px solid var(--mborder); background: var(--card); color: var(--text); font-size: 16px; font-weight: 800">✕  Pas utile</button>
-<button onClick="{{cur.later}}" style="height: 44px; padding: 0 16px; border-radius: var(--rb); border: 0; background: var(--bg); color: var(--muted); font-weight: 700; text-decoration: underline" aria-label="{{cur.laterName}}" title="Plus tard">{{cur.laterLabel}}</button>
+<button onClick="{{cur.drop}}" style="height: 56px; border-radius: var(--rb); border: 2px solid var(--mborder); background: var(--card); color: var(--text); font-size: 16px; font-weight: 800" aria-label="{{cur.ignoreName}}" title="Pas utile">✕  {{cur.ignoreLabel}}</button>
+<button onClick="{{cur.later}}" style="height: 44px; padding: 0 16px; border-radius: var(--rb); border: 0; background: var(--bg); color: var(--muted); font-weight: 700; text-decoration: underline">Plus tard</button>
 <sc-if value="{{cur.isMail}}" hint-placeholder-val="{{ false }}">
 <a href="{{cur.mailto}}" onClick="{{cur.done}}" style="display: flex; align-items: center; justify-content: center; height: 56px; border-radius: var(--rb); background: var(--accent); color: var(--on-accent); font-size: 16px; font-weight: 800; text-decoration: none" aria-label="{{cur.yesName}}" title="{{cur.yes}}">✓  {{cur.yesLabel}}</a>
 </sc-if>
@@ -509,8 +509,8 @@ class Component extends DCLogic {
         return { at: mmss(T[i]), who: d[0], text: d[1], bg: i === front.line ? 'var(--line)' : 'transparent', edge: i === front.line ? 'var(--accent)' : 'transparent', seek: () => this.setState({ pos: T[i] }) }; }),
       // the labels are drawn for each card, the same every time: the accessible name still says what the button does
       yesLabel: pickLabel(['✅ APPROVED', 'LGTM', 'Let’s ship to prod', 'The velocity is vertical'], front.id),
-      laterLabel: pickLabel(['Sorry for the confusion', 'Don’t touch this', 'Won’t do'], front.id + '-later'),
-      yesName: '', laterName: '',
+      ignoreLabel: pickLabel(['Sorry for the confusion', 'Don’t touch this', 'Won’t do'], front.id + '-ignore'),
+      yesName: '', ignoreName: '',
       listen: () => this.setState({ pos: T[front.line], playing: true }), done: settle('done'), drop: settle('dropped'),
       later: () => { const n = queue[1]; this.setState({ order: [...order.filter((x) => x !== front.id), front.id], pos: n ? T[n.line] : pos }); } } : {};
     const last = st.history[st.history.length - 1];
@@ -518,7 +518,7 @@ class Component extends DCLogic {
     let li = 0; T.forEach((t, i) => { if (t <= pos + 0.01) li = i; });
     this.li = li;
     const doneCount = Object.keys(st.done).length, dropCount = Object.keys(st.dropped).length;
-    if (front) Object.assign(cur, { yesName: cur.yesLabel + ' : ' + cur.yes, laterName: cur.laterLabel + ' : plus tard' });
+    if (front) Object.assign(cur, { yesName: cur.yesLabel + ' : ' + cur.yes, ignoreName: cur.ignoreLabel + ' : pas utile' });
     return {
       cur, hasCard: !!front, empty: !front, left: queue.length, doneCount, dropCount, progress: ((doneCount + dropCount) / A.length * 100) + '%',
       bands: CH.map(([title, a, b]) => ({ title, left: pct(T[a]), width: pct((b < 28 ? T[b] : total) - T[a]) })),

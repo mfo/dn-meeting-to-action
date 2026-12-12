@@ -259,7 +259,7 @@
 const TOKEN = "__TOKEN__";
 const DONE = ["issue_creee", "mail_ouvert", "pas_utile"];
 const YES = ["✅ APPROVED", "LGTM", "Let's ship to prod", "The velocity is vertical"];
-const LATER = ["Sorry for the confusion", "Don't touch this", "Won't do"];
+const IGNORE = ["Sorry for the confusion", "Don't touch this", "Won't do"];
 const LINES = ["let’s circle back", "we filed a ticket in june", "approved in three seconds", "velocity is vertical", "lgtm", "the checks are all green",
   "great catch, sorry for the confusion", "make no mistakes", "now the bot reviews the bot", "we don’t have a backup", "ship it to prod", "does anybody have greg’s number?",
   "I agree with Dario that we need to pace"];
@@ -453,7 +453,7 @@ function sidePassage(item, state) {
 }
 function renderCard(item, state, open) {
   const at = item.entry.passages[0] ? item.entry.passages[0].at : item.entry.at, passage = item.entry.passages[0];
-  const yes = pick(YES, item.entry.id), later = pick(LATER, item.entry.id + "-later");
+  const yes = pick(YES, item.entry.id), ignore = pick(IGNORE, item.entry.id + "-ignore");
   const doneLabel = item.kind === "issue" ? "Créer l'issue" : "Ouvrir le mail pré-rempli";
   const can = action => !readOnly() && (item.gestures || []).includes(action);
   const yesAttrs = { class: "big yes", "aria-label": `${yes} : ${doneLabel}`, title: doneLabel };
@@ -484,8 +484,8 @@ function renderCard(item, state, open) {
           item.draft && can("reprendre") && h("button", { class: "linkish", on: { click: () => gesture(item, "reprendre", { instruction: "Améliore la clarté." }) } }, "Réécrire avec pi")),
         ui.ctx && sidePassage(item, state))),
     !readOnly() && h("div", { class: "actions", style: "margin-top: 18px" },
-      h("button", { class: "big no", disabled: !can("pas_utile"), on: { click: () => gesture(item, "pas_utile") } }, "✕  Pas utile"),
-      h("button", { class: "later", disabled: !can("plus_tard"), "aria-label": `${later} : plus tard`, title: "Plus tard", on: { click: () => gesture(item, "plus_tard") } }, later),
+      h("button", { class: "big no", disabled: !can("pas_utile"), "aria-label": `${ignore} : pas utile`, title: "Pas utile", on: { click: () => gesture(item, "pas_utile") } }, `✕  ${ignore}`),
+      h("button", { class: "later", disabled: !can("plus_tard"), on: { click: () => gesture(item, "plus_tard") } }, "Plus tard"),
       action));
 }
 function renderDone(state, done) {

@@ -86,8 +86,8 @@ La page est une pile, sur le modèle de `docs/maquettes/pile-terminal.dc.html` :
 - **Trois gestes** : « Pas utile », « Plus tard » (la carte repasse sous la pile), et l'action
   elle-même. Pour une issue, elle crée l'issue avec le texte affiché ; pour un mail, elle ouvre votre
   messagerie avec les cinq champs remplis (un lien `mailto:`), et c'est vous qui envoyez. Le dernier
-  geste s'annule, sauf une issue créée. Les libellés des boutons sont tirés au sort par carte ; leur
-  nom pour un lecteur d'écran dit toujours ce qu'ils font.
+  geste s'annule, sauf une issue créée. Les libellés de « Pas utile » et de l'action sont tirés au
+  sort par carte ; leur nom pour un lecteur d'écran dit toujours ce qu'ils font.
 - **« Passage autour »** : une case qui montre, dans la carte, les trois répliques d'avant et
   d'après la phrase d'origine, pour toutes les cartes.
 - **En bas, collé** : la dernière phrase dite, avec ‹ › pour avancer ou reculer d'une réplique. Un
