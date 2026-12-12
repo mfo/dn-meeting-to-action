@@ -101,6 +101,11 @@
   .tline { display: grid; grid-template-columns: 44px 96px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; width: 100%; text-align: left; border: 0; border-radius: 2px;
     padding: 6px; background: transparent; color: var(--text2); font-size: 13px; }
   .tline.here { background: var(--line); }
+  .tline button { border: 0; background: none; padding: 0; color: inherit; text-align: left; font: inherit; }
+  .tline .who { font-weight: 800; color: var(--text); text-decoration: underline dotted var(--mborder); text-underline-offset: 3px; }
+  .tline .who:disabled { text-decoration: none; opacity: 1; }
+  .naming { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); }
+  .naming input { width: 220px; }
   .tline .at { color: var(--muted); font-variant-numeric: tabular-nums; } .tline strong { color: var(--text); }
   .tag { font-size: 10px; font-weight: 800; text-transform: uppercase; padding: 2px 6px; border-radius: 2px; color: var(--on-accent); }
   .tag.issue { background: var(--issue); } .tag.mail { background: var(--mail); }
@@ -275,9 +280,25 @@ function stamp(seconds) {
   const s = Math.max(0, Math.floor(seconds)), pad = n => String(n).padStart(2, "0");
   return s >= 3600 ? `${Math.floor(s / 3600)}:${pad(Math.floor(s % 3600 / 60))}:${pad(s % 60)}` : `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
 }
-// The voice a person reads: the name given to it, else « Locuteur N ».
-function labelOf(speaker, labels) {
-  return (labels && labels[speaker]) || String(speaker).replace(/^spk-(\d+)$/, "Locuteur $1");
+// The voice a person reads: the name given to it, else « Locuteur N »; « ? » when the diarisation was unsure.
+function labelOf(speaker, names, confidence) {
+  const label = (names && names[speaker]) || String(speaker).replace(/^spk-(\d+)$/, "Locuteur $1");
+  return confidence != null && confidence < 0.5 ? `${label} ?` : label;
+}
+// The names given up to `until`, as speakers.names does: a merged voice reads as the one it joined.
+function speakerNames(voices, until) {
+  const named = {}, into = {};
+  for (const v of voices) {
+    if (v.pos > until) continue;
+    if (v.type === "speakers_merged") into[v.from] = v.into;
+    else named[v.speaker] = v.name;
+  }
+  for (const gone of Object.keys(into)) {
+    let kept = into[gone];
+    while (into[kept] && into[kept] !== gone) kept = into[kept];
+    named[gone] = named[kept] || labelOf(kept, {});
+  }
+  return named;
 }
 // A mail ready in the person's own client: every field encoded, the empty ones left out.
 function mailto(fields) {
@@ -356,7 +377,9 @@ const here = state => isLive() ? (state.info.position ?? duration(state)) : ui.c
 // live, the axis runs a little past now, so that what comes next has room
 const axisEnd = state => isLive() ? Math.max(here(state) * 1.08, here(state) + 90, 300) : duration(state);
 const cardsOf = state => state.entries.filter(item => item.kind && item.entry.state === "ouverte");
-const who = (item, state) => item.entry.passages.length ? labelOf(item.entry.passages[0].speaker, state.labels) : "à préciser";
+// live, every name given so far; in a replay or a film, the names given by the cursor's moment
+const voiceNames = state => speakerNames(state.voices || [], isLive() ? Infinity : ui.cursor);
+const who = (item, state) => item.entry.passages.length ? labelOf(item.entry.passages[0].speaker, voiceNames(state)) : "à préciser";
 
 async function gesture(item, action, extra) {
   const body = { action, ...extra };
@@ -448,7 +471,7 @@ function sidePassage(item, state) {
   const chapter = state.chapters.filter(c => c.start <= at + 0.5).pop();
   return h("aside", { class: "side", "aria-label": "Passage autour de la phrase d'origine" }, h("h3", {}, `Passage${chapter ? " · " + chapter.title : ""}`),
     lines.map(t => h("button", { class: `line${Math.abs(t.start - at) < 0.5 ? " here" : ""}`, on: { click: () => goTo(t.start) } },
-      h("small", {}, h("strong", {}, labelOf(t.speaker, state.labels)), ` ${stamp(t.start)}`), h("span", {}, t.text))));
+      h("small", {}, h("strong", {}, labelOf(t.speaker, voiceNames(state), t.confidence)), ` ${stamp(t.start)}`), h("span", {}, t.text))));
 }
 function renderCard(item, state, open) {
   const at = item.entry.passages[0] ? item.entry.passages[0].at : item.entry.at, passage = item.entry.passages[0];
@@ -475,7 +498,7 @@ function renderCard(item, state, open) {
             h("span", { class: `kind ${item.kind}`, id: `card-${item.entry.id}` }, `${item.kind === "issue" ? "Issue" : "Mail"} ${item.entry.id.slice(1)}`),
             h("span", { class: "meta" }, [who(item, state), item.entry.due].filter(Boolean).join(" · ")),
             h("button", { class: "listen", "aria-label": `Écouter le passage à ${stamp(at)}`, on: { click: () => listen(at) } }, `▶ ${stamp(at)}`)),
-          passage && h("p", { class: "quote" }, h("strong", {}, labelOf(passage.speaker, state.labels)), ` — « ${passage.text} »`),
+          passage && h("p", { class: "quote" }, h("strong", {}, labelOf(passage.speaker, voiceNames(state))), ` — « ${passage.text} »`),
           cardFields(item, state),
           item.kind === "issue" && !state.repo && !readOnly() && h("label", { class: "field" }, "Dépôt GitHub (propriétaire/dépôt)",
             h("input", { type: "text", value: ui.repo || "", on: { input: event => { ui.repo = event.target.value.trim(); } } })),
@@ -495,7 +518,7 @@ function renderDone(state, done) {
     done.map(item => h("details", { class: "recap" },
       h("summary", {}, h("span", { class: `tag ${item.kind}` }, item.kind), h("span", { style: "flex: 1" }, (item.fields && (item.fields.title || item.fields.subject)) || item.entry.text),
         h("span", { class: "meta" }, item.status === "issue_creee" ? "issue créée" : item.status === "mail_ouvert" ? "mail ouvert" : "pas utile")),
-      item.entry.passages[0] && h("p", {}, `${labelOf(item.entry.passages[0].speaker, state.labels)} à ${stamp(item.entry.passages[0].at)} — « ${item.entry.passages[0].text} »`),
+      item.entry.passages[0] && h("p", {}, `${labelOf(item.entry.passages[0].speaker, voiceNames(state))} à ${stamp(item.entry.passages[0].at)} — « ${item.entry.passages[0].text} »`),
       item.issue && item.issue.url && h("p", {}, h("a", { href: item.issue.url, target: "_blank", rel: "noreferrer" }, item.issue.url)),
       item.draft && h("p", {}, item.draft))),
     !recap && !readOnly() && h("button", { class: "quiet", style: "align-self: center", disabled: state.info.summarizing, on: { click: summarize } }, state.info.summarizing ? "Résumé en cours…" : "Générer le résumé"),
@@ -543,7 +566,7 @@ const drawerOpen = state => ui.drawer ?? !pile(cardsOf(state), ui.front).open.le
 function renderBottom(state) {
   const index = lineIndex(state), turn = ui.turns[index], open = drawerOpen(state);
   $("now-at").textContent = turn ? stamp(turn.start) : "";
-  fill($("now-said"), turn ? [h("strong", {}, labelOf(turn.speaker, state.labels)), ` — ${turn.text}`] : "Personne n'a encore parlé.");
+  fill($("now-said"), turn ? [h("strong", {}, labelOf(turn.speaker, voiceNames(state), turn.confidence)), ` — ${turn.text}`] : "Personne n'a encore parlé.");
   const order = isLive() ? (state.info.voice ? { heard: state.info.voice.heard, done: state.info.voice.done } : null) : echoAt(state.orders || [], ui.cursor, 12);
   $("echo").textContent = order ? `« ${order.heard} » → ${order.done || "…"}` : "";
   $("now-hint").textContent = open ? "Fermer ▴" : "Transcript ▾";
@@ -553,19 +576,40 @@ function renderBottom(state) {
   if (open) renderDrawer(state, index);
 }
 function renderDrawer(state, index) {
-  const key = JSON.stringify([ui.turns.length, index, cardsOf(state).length]);
+  const key = JSON.stringify([ui.turns.length, index, cardsOf(state).length, ui.naming, voiceNames(state)]);
   if (key === ui.drawerKey) return;
   ui.drawerKey = key;
   const tags = {};
   for (const item of cardsOf(state)) if (item.entry.passages[0]) tags[item.entry.passages[0].at] = item.kind;
   const current = ui.turns[index];
-  fill($("drawer"), newestFirst(ui.turns.map((t, i) => ({ ...t, i }))).map(t => h("button", { class: `tline${current && t.i === current.i ? " here" : ""}`, id: `line-${t.i}`, "aria-current": current && t.i === current.i ? "true" : null,
-      on: { click: () => { ui.line = isLive() ? t.i : null; goTo(t.start); } } },
-      h("span", { class: "at" }, stamp(t.start)), h("strong", {}, labelOf(t.speaker, state.labels)), h("span", {}, t.text),
+  const names = voiceNames(state), seek = t => () => { ui.line = isLive() ? t.i : null; goTo(t.start); };
+  fill($("drawer"), ui.naming && namingForm(state, names),
+    newestFirst(ui.turns.map((t, i) => ({ ...t, i }))).map(t => h("div", { class: `tline${current && t.i === current.i ? " here" : ""}`, id: `line-${t.i}`, "aria-current": current && t.i === current.i ? "true" : null },
+      h("button", { class: "at", "aria-label": `Aller à ${stamp(t.start)}`, on: { click: seek(t) } }, stamp(t.start)),
+      h("button", { class: "who", disabled: readOnly(), title: readOnly() ? null : "Nommer cette voix", "aria-label": `${labelOf(t.speaker, names, t.confidence)} : nommer cette voix`,
+        on: { click: () => { ui.naming = t.speaker; ui.drawerKey = ""; render(ui.raw); } } }, labelOf(t.speaker, names, t.confidence)),
+      h("button", { class: "said", on: { click: seek(t) } }, t.text),
       tags[t.start] ? h("span", { class: `tag ${tags[t.start]}` }, tags[t.start]) : h("span", {}))));
   const line = $(`line-${index}`);
   if (index === ui.turns.length - 1) $("drawer").scrollTop = 0;  // the latest line is at the top
   else if (line) line.scrollIntoView({ block: "nearest" });
+}
+
+// A voice gets a name, or is found to be another one: both are facts of the log.
+function namingForm(state, names) {
+  const speaker = ui.naming, label = labelOf(speaker, names), others = [...new Set(ui.turns.map(t => t.speaker))].filter(s => s !== speaker);
+  const close = () => { ui.naming = null; ui.drawerKey = ""; render(ui.raw); };
+  const send = async body => {
+    try { await api("/api/speaker", { speaker, ...body, ...(isLive() ? {} : { at: ui.cursor }) }); say(body.action === "nommer" ? `${label} s'appelle maintenant ${body.name}.` : `${label} est la même voix que ${labelOf(body.into, names)}.`); }
+    catch (error) { say(error.message); }
+    ui.naming = null; ui.drawerKey = ""; await refresh();
+  };
+  return h("form", { class: "naming", "aria-label": `Nommer ${label}`, on: { submit: event => { event.preventDefault(); const name = event.target.querySelector("input").value.trim(); if (name) send({ action: "nommer", name }); } } },
+    h("label", { for: "voice-name" }, `Nom de ${label}`), h("input", { type: "text", id: "voice-name", value: names[speaker] || "" }), h("button", { class: "quiet" }, "Nommer"),
+    others.length && [h("label", { for: "voice-into" }, "ou c'est la même voix que"),
+      h("select", { id: "voice-into" }, others.map(o => h("option", { value: o }, labelOf(o, names)))),
+      h("button", { type: "button", class: "quiet", on: { click: () => send({ action: "fondre", into: $("voice-into").value }) } }, "Fondre")],
+    h("button", { type: "button", class: "quiet", on: { click: close } }, "Fermer"));
 }
 
 // ---- moving in the meeting

@@ -74,3 +74,10 @@ def test_a_spoken_order_shows_from_when_it_was_said_and_not_before():
 def test_a_voice_reads_as_its_name_or_its_number_and_a_card_keeps_its_label():
     assert run("labelOf('spk-2', {})") == "Locuteur 2" and run("labelOf('spk-2', {'spk-2': 'Aurélie'})") == "Aurélie"
     assert run("pick(YES, 'e3')") == run("pick(YES, 'e3')") and run("pick(YES, 'e3')") in ["✅ APPROVED", "LGTM", "Let's ship to prod", "The velocity is vertical"]
+
+
+def test_a_name_shows_from_when_it_was_given_and_an_unsure_voice_says_so():
+    voices = [{"pos": 100, "type": "speaker_named", "speaker": "spk-2", "name": "Aurélie"}, {"pos": 200, "type": "speakers_merged", "from": "spk-4", "into": "spk-2"}]
+    assert run(f"speakerNames({json.dumps(voices)}, 50)") == {}
+    assert run(f"speakerNames({json.dumps(voices)}, 250)") == {"spk-2": "Aurélie", "spk-4": "Aurélie"}
+    assert run("labelOf('spk-3', {}, 0.3)") == "Locuteur 3 ?" and run("labelOf('spk-3', {}, 0.9)") == "Locuteur 3"
