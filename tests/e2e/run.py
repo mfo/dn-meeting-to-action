@@ -28,9 +28,9 @@ ME_LOOPBACK_DEVICE = os.environ.get("E2E_ME_DEVICE", "Microsoft Teams Audio")
 DASHBOARD = "http://127.0.0.1:8799"  # not the default port: a real meeting's dashboard may be open
 
 # said once in the dialogue, and a transcription that garbles them is not usable
-EXPECTED_IN_TRANSCRIPT = {
-    "les autres": ["instructeurs", "maquette", "jeudi", "courriel", "lecteur d'écran", "audit externe", "mercredi"],
-    "moi": ["pièces justificatives", "statistiques", "asynchrone", "vendredi", "composant partagé", "lundi", "migration"],
+EXPECTED_IN_TRANSCRIPT = {  # the track says who: the sound's side is « Locuteur 2 », the microphone's « Locuteur 1 »
+    "Locuteur 2": ["instructeurs", "maquette", "jeudi", "courriel", "lecteur d'écran", "audit externe", "mercredi"],
+    "Locuteur 1": ["pièces justificatives", "statistiques", "asynchrone", "vendredi", "composant partagé", "lundi", "migration"],
 }
 EXPECTED_IN_NOTES = ["asynchrone", "maquette", "jeudi", "statistiques", "vendredi", "courriel", "lecteur d'écran", "lundi", "audit", "migration"]
 
@@ -102,32 +102,34 @@ class Board:
 
 
 def kinds(entries):
-    return {entry["entry"]["type"] for entry in entries if entry["entry"]["state"] == "ouverte"}
+    return {entry["kind"] for entry in entries if entry["kind"] and entry["entry"]["state"] == "ouverte"}
+
+
+def card(entries, kind, *words, drafted=False):
+    return next((e for e in entries if e["kind"] == kind and e["entry"]["state"] == "ouverte" and (e.get("draft") or not drafted)
+                 and all(plain(word) in plain(e["entry"]["text"] + " " + (e.get("draft") or "")) for word in words)), None)  # fmt: skip
 
 
 def review_in_dashboard(failures):
-    """While the capture still runs: wait for the entries, validate an action and have its issue drafted."""
+    """While the meeting runs: wait for an issue and a mail, drafted in the background, then handle them."""
     print("Tableau de bord…")
     board = Board()
-    board.wait(lambda entries: {"decision", "action"} <= kinds(entries), 240, "une décision et une action")
+    board.wait(lambda entries: {"issue", "mail"} <= kinds(entries), 300, "une issue et un mail")
     entries = board.entries()
-    check("decision" in kinds(entries), "tableau de bord : une décision est relevée pendant la réunion", failures)
-    check("action" in kinds(entries), "tableau de bord : une action est relevée pendant la réunion", failures)
-    # the spoken order may already have validated one of them: take an action that can still get a draft
-    action = next((e for e in entries if e["entry"]["type"] == "action" and e["waiting"] and not e.get("draft")), None)
-    if not action:
-        return None
-    entry_id = action["entry"]["id"]
-    if action["waiting"] == "decision":
-        board.call(f"/api/entries/{entry_id}", {"action": "valider"})
-    board.call(f"/api/entries/{entry_id}", {"action": "preparer"})
-    drafted = board.wait(lambda es: next((e for e in es if e["entry"]["id"] == entry_id and e.get("draft")), None), 300, "le brouillon")
-    check(bool(drafted), "tableau de bord : l'action validée a un brouillon d'issue", failures)
+    check("issue" in kinds(entries), "tableau de bord : une issue est proposée pendant la réunion", failures)
+    check("mail" in kinds(entries), "tableau de bord : un mail est proposé pendant la réunion", failures)
+    issue = board.wait(lambda es: card(es, "issue", drafted=True), 300, "une issue rédigée en arrière-plan")
+    check(bool(issue), "tableau de bord : une issue est rédigée sans qu'on le demande", failures)
+    mail = board.wait(lambda es: card(es, "mail", drafted=True), 300, "un mail rédigé en arrière-plan")
+    check(bool(mail and mail["fields"]["subject"] and mail["fields"]["body"]), "tableau de bord : un mail rédigé a un objet et un corps", failures)
+    if mail:
+        board.call(f"/api/entries/{mail['entry']['id']}", {"action": "mail_ouvert"})
+    others = [e for e in board.entries() if e["kind"] and not (issue and e["entry"]["id"] == issue["entry"]["id"]) and e["status"] not in ("mail_ouvert", "redaction") and "pas_utile" in e["gestures"]]
+    if others:
+        board.call(f"/api/entries/{others[-1]['entry']['id']}", {"action": "pas_utile"})
     state = board.call("/api/state")
     check(len(state["chapters"]) >= 1 and bool(state["chapters"][0]["title"]), "tableau de bord : la réunion a un chapitre titré", failures)
-    refined = board.wait(lambda es: [e for e in es if len(e["entry"]["versions"]) > 1 or e["entry"].get("proposal")], 240, "une entrée précisée")
-    check(bool(refined), "tableau de bord : une entrée est précisée par la suite de la discussion", failures)
-    return entry_id
+    return issue["entry"]["id"] if issue else None
 
 
 def view(entries):
@@ -142,17 +144,19 @@ def replay_from_sound(meeting, env, meeting_dir, journal, live_state, failures):
     film = assistant.open_run(meeting_dir, effects=False).snapshot()
     check(live_state is not None and view(film["entries"]) == view(live_state["entries"]),
           "film : le journal seul redonne l'état final du direct", failures)  # fmt: skip
+    found = card(film["entries"], "mail", "recette") or card(film["entries"], "mail", "migration")
+    check(bool(found), "analyse : l'annonce de la migration de la recette devient un mail", failures)
 
     print("Retraitement depuis le son…")
     run(*meeting, "reprocess", meeting_dir, "--from", "transcription", env=env)
-    replay_dir = meeting_dir / "replays" / "base-transcription"
+    replay_dir = meeting_dir / "replays" / "actions-transcription"
     again = [json.loads(line) for line in (replay_dir / "journal.jsonl").read_text().splitlines()]
     said = lambda events: [(e["turn"]["speaker"], e["turn"]["text"]) for e in events if e["type"] == "turn"]
     check(said(again) == said(journal), f"retraitement : mêmes tours qu'en direct ({len(said(again))} contre {len(said(journal))})", failures)
     report = (replay_dir / "rapport.md").read_text()
     check("Délai entre une phrase" in report and "Vitesse d'écoute soutenable" in report, "retraitement : rapport de retard produit", failures)
-    run(*meeting, "evaluate", meeting_dir, "base", env=env)
-    evaluation = (meeting_dir / "replays" / "base-analyse" / "evaluation.md").read_text()
+    run(*meeting, "evaluate", meeting_dir, "actions", env=env)
+    evaluation = (meeting_dir / "replays" / "actions-analyse" / "evaluation.md").read_text()
     check("Entrées validées par la personne retrouvées" in evaluation, "retraitement : évaluation contre les clics produite", failures)
     print(evaluation.split("##")[0].strip())
 
@@ -195,7 +199,7 @@ def main():
     transcript = (meeting_dir / "transcript.md").read_text()
     notes = (meeting_dir / "notes.md").read_text()
     actions = (meeting_dir / "actions.md").read_text()
-    turns = re.findall(r"^\*\*\[(\d\d:\d\d:\d\d)\] (moi|les autres)\*\* : (.+)$", transcript, flags=re.M)
+    turns = re.findall(r"^\*\*\[(\d\d:\d\d:\d\d)\] (Locuteur \d)\*\* : (.+)$", transcript, flags=re.M)
 
     print("Vérifications :")
     draft = meeting_dir / "propositions" / f"{drafted_id}.md"
@@ -204,9 +208,11 @@ def main():
     # the order is said twice in the meeting: the loopback device garbles some of what goes through it
     journal = [json.loads(line) for line in (meeting_dir / "assistant" / "journal.jsonl").read_text().splitlines()]
     done = [event["done"] for event in journal if event["type"] == "understood"]
-    check(any("validée" in result for result in done), f"voix : un ordre dicté pendant la réunion a été exécuté ({done})", failures)
-    validated = entries.split("## Validées")[-1].split("## Non relues")[0]
-    check("- Action" in validated, "entrees.md : l'action validée est transmise au compte rendu", failures)
+    check(any("retenue" in result for result in done), f"voix : un ordre dicté pendant la réunion a été exécuté ({done})", failures)
+    done_cards = entries.split("## Faites")[-1].split("## Pas utiles")[0]
+    check("mail ouvert" in done_cards, "entrees.md : le mail ouvert est transmis au compte rendu, rangé par chapitre", failures)
+    check("## Pas utiles" in entries and "## Non traitées" in entries, "entrees.md : pas utiles et non traitées à part", failures)
+    check(any(e["type"] == "action" and e["kind"] == "pas_utile" for e in journal), "journal : un geste « pas utile » est enregistré", failures)
     for speaker, words in EXPECTED_IN_TRANSCRIPT.items():
         said = plain(" ".join(text for _, who, text in turns if who == speaker))
         for word in words:
@@ -217,10 +223,10 @@ def main():
     check([stamp for stamp, _, _ in turns] == sorted(stamp for stamp, _, _ in turns), "transcript : horodatages croissants", failures)
     for word in EXPECTED_IN_NOTES:
         check(plain(word) in plain(notes), f"notes.md : mentionne « {word} »", failures)
-    for section in ("## Résumé", "## Décisions", "## Actions", "## Questions ouvertes"):
+    for section in ("## Résumé", "## Décisions", "## Actions faites", "## Questions ouvertes"):
         check(section in notes, f"notes.md : section {section}", failures)
-    check("## Moi" in actions and "- [ ]" in actions, "actions.md : cases à cocher sous « Moi »", failures)
-    check(plain("statistiques") in plain(actions.split("## Les autres")[0]), "actions.md : les statistiques sont à moi", failures)
+    check("## Moi" not in actions and "## Les autres" not in actions, "actions.md : plus de sections « Moi » ni « Les autres »", failures)
+    check("- [x]" in actions and "## Non traitées" in actions, "actions.md : les actions faites cochées, les autres à part", failures)
     check(any((meeting_dir / "audio").glob("*/*.flac")), "le son est conservé après la réunion, compressé", failures)
     replay_from_sound(meeting, env, meeting_dir, journal, live_state, failures)
 
