@@ -8,7 +8,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from .. import capture, config, live, speakers
+from .. import capture, config, diarize, live, speakers
 from . import actions, drafts, events, graphs, process, settings
 from .run import Run
 from .server import Dashboard
@@ -90,6 +90,7 @@ def follow_capture(state):
     threading.Thread(target=work_forever, args=(run, items), daemon=True).start()
     pipeline = process.Pipeline(run, lambda chunk: items.put(("chunk", chunk, time.time())), lambda order, at, speaker: items.put(("order", order, at, speaker, time.time())))
     seen = {"check": 0.0, "segments": {}, "alerts": None}
+    diarizer = diarize.Diarizer()
 
     def tick(tracks):
         for track in tracks:  # each segment of sound received is a fact of the log
@@ -105,6 +106,7 @@ def follow_capture(state):
             seen["check"] = time.monotonic()
             current = capture.current()
             alerts = capture.problems(current) if current and current["dir"] == state["dir"] else []
+            alerts += [diarizer.degraded] if diarizer.degraded else []
             if alerts != seen["alerts"]:
                 run.emit("capture", alerts=alerts, audio=run.info["audio"])
             run.info["alerts"] = seen["alerts"] = alerts
@@ -113,7 +115,7 @@ def follow_capture(state):
         now = capture.current()
         return bool(now) and now["dir"] == state["dir"] and capture.alive(now["pid"])
 
-    live.run(meeting_dir, state["name"], started_at, running, heard=pipeline.utterance, tick=tick)
+    live.run(meeting_dir, state["name"], started_at, running, heard=pipeline.utterance, tick=tick, diarizer=diarizer)
     pipeline.finish()
     items.join()
     try:

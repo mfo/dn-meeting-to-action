@@ -9,6 +9,7 @@ from .. import speakers
 LINE = re.compile(r"\*\*\[(\d+):(\d+):(\d+)\] (.+?)\*\* : (.*)")
 SENTENCE_END = re.compile(r"(?<=[.!?…])\s+")
 SPOKEN_CHARS_PER_SECOND = 15
+UNSURE = 0.5  # below this, a speaker is a guess
 SHORT_TURN_CHARS = 20  # « Merci. », « Voilà. » : does not count towards a chunk's size
 
 
@@ -18,6 +19,7 @@ class Turn:
     end: float
     speaker: str
     text: str
+    confidence: float = 1.0  # how sure the diarisation is of the speaker
 
 
 def split_long(turn, limit):
@@ -33,7 +35,7 @@ def split_long(turn, limit):
             current = f"{current} {sentence}".strip()
     parts.append(current)
     step = (turn.end - turn.start) / len(parts)
-    return [Turn(turn.start + i * step, turn.start + (i + 1) * step, turn.speaker, part) for i, part in enumerate(parts)]
+    return [Turn(turn.start + i * step, turn.start + (i + 1) * step, turn.speaker, part, turn.confidence) for i, part in enumerate(parts)]
 
 
 def parse_transcript(path):
@@ -50,7 +52,7 @@ def parse_transcript(path):
 
 def turn_of(data):
     """A turn as a log keeps it. Older logs named the track where the speaker id now stands."""
-    return Turn(data["start"], data["end"], speakers.speaker_id(data["speaker"]), data["text"])
+    return Turn(data["start"], data["end"], speakers.speaker_id(data["speaker"]), data["text"], data.get("confidence", 1.0))
 
 
 class Chunker:
@@ -102,8 +104,9 @@ class TurnMerger:
     def add(self, turn):
         """The turn this utterance closes, or None while the current one may still grow."""
         last = self.current
-        if last and last.speaker == turn.speaker and turn.start - last.end < self.gap and turn.end - last.start <= self.max:
-            self.current = Turn(last.start, turn.end, last.speaker, f"{last.text} {turn.text}")
+        sure = last and min(last.confidence, turn.confidence) >= UNSURE  # an unsure speaker never glues two turns
+        if sure and last.speaker == turn.speaker and turn.start - last.end < self.gap and turn.end - last.start <= self.max:
+            self.current = Turn(last.start, turn.end, last.speaker, f"{last.text} {turn.text}", min(last.confidence, turn.confidence))
             return None
         self.current = turn
         return last

@@ -8,7 +8,7 @@ import queue
 import statistics
 import threading
 
-from .. import config, live, speakers
+from .. import config, diarize, live, speakers
 from . import events, graphs
 from .run import LOG_NAME, Run
 
@@ -73,11 +73,12 @@ class Pipeline:
 
     def utterance(self, line):
         self.seen += 1
+        # the track is kept for the capture's sake; everything downstream reads the speaker
+        speaker = getattr(line, "voice", None) or speakers.of_track(line.speaker)
         if self.seen > self.logged:  # after a restart the capture is transcribed again from its start
-            # the track is kept for the capture's sake; everything downstream reads the speaker
-            speaker = speakers.of_track(line.speaker)
-            self.run.emit("utterance", line.end, start=line.start, end=line.end, track=line.speaker, speaker=speaker, text=line.text)
-        closed = self.merger.add(events.Turn(line.start, line.end, speakers.speaker_id(line.speaker), line.text))
+            self.run.emit("utterance", line.end, start=line.start, end=line.end, track=line.speaker, speaker=speaker, text=line.text,
+                          diarization_ms=getattr(line, "diarized_ms", 0.0))  # fmt: skip
+        closed = self.merger.add(events.Turn(line.start, line.end, speaker["id"], line.text, speaker["confidence"]))
         if closed:
             self.feeder.turn(closed)
 
@@ -165,7 +166,8 @@ def process_audio(run, meeting_dir, model, clicks=None):
 
     threading.Thread(target=analyse, daemon=True).start()
     pipeline = Pipeline(run, lambda chunk: items.put(("chunk", chunk)), lambda *order: items.put(("order", *order)))
-    live.follow(meeting_dir, model, lambda: False, pipeline.utterance, poll_seconds=0, tick=lambda tracks: pipeline.frontier(track_frontier(tracks)))
+    diarizer = diarize.Diarizer()  # the same voices as live: the same sound, fed segment by segment
+    live.follow(meeting_dir, model, lambda: False, pipeline.utterance, poll_seconds=0, tick=lambda tracks: pipeline.frontier(track_frontier(tracks)), diarizer=diarizer)
     pipeline.finish()
     items.join()
     if failure:

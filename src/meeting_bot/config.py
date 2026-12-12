@@ -22,6 +22,9 @@ SEGMENT_SECONDS = 5  # also the delay of `meeting live`
 
 ASR_MODEL = os.environ.get("MEETING_ASR_MODEL", "mlx-community/cohere-transcribe-2.0-bf16")
 LANGUAGE = os.environ.get("MEETING_LANGUAGE", "fr")
+# who speaks: a streaming Sortformer per track (bench/diarisation.md); "off" keeps one speaker per track
+DIARIZATION = os.environ.get("MEETING_DIARIZATION", "on")
+DIARIZATION_MODEL = os.environ.get("MEETING_DIARIZATION_MODEL", "mlx-community/diar_streaming_sortformer_4spk-v2.1-fp16")
 
 LLM_MODEL = os.environ.get("MEETING_LLM_MODEL", "qwen4:35b-a3b")
 OLLAMA_URL = os.environ.get("MEETING_OLLAMA_URL", "http://localhost:11434")

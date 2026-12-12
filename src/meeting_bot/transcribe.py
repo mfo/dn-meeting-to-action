@@ -22,8 +22,10 @@ FAINT_DB = 12.0  # below the track's usual speech level
 class Line:
     start: float
     end: float
-    speaker: str
+    speaker: str  # the track it came in on
     text: str
+    voice: dict | None = None  # who said it, when a diarisation could tell: {id, source, confidence}
+    diarized_ms: float = 0.0  # what telling it cost, for this utterance
 
 
 class Voice:

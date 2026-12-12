@@ -20,6 +20,7 @@ from meeting_bot import audio, config
 
 MODELS = {
     "sortformer-v2.1-flux": "mlx-community/diar_streaming_sortformer_4spk-v2.1-fp16",
+    "sortformer-v2.1-direct": "mlx-community/diar_streaming_sortformer_4spk-v2.1-fp16",  # fed 5 s at a time, as the capture does
     "sortformer-v1": "mlx-community/diar_sortformer_4spk-v1-fp16",
     "nemotron-3": "mlx-community/Nemotron-3-Diarization",
 }
@@ -52,14 +53,21 @@ def run_model(name, repo, tracks):
     segments, seconds = {}, 0.0
     for track, samples in tracks.items():
         started = time.monotonic()
-        if "flux" in name:
+        if "direct" in name:
+            from meeting_bot.diarize import TrackDiarizer
+
+            diarizer = TrackDiarizer(model)
+            for at in range(0, len(samples), config.SEGMENT_SECONDS * config.SAMPLE_RATE):
+                diarizer.feed(samples[at : at + config.SEGMENT_SECONDS * config.SAMPLE_RATE])
+            found = diarizer.segments
+        elif "flux" in name:
             found = []
             for result in model.generate_stream(samples, sample_rate=config.SAMPLE_RATE, chunk_duration=5.0, threshold=0.5, min_duration=0.3, merge_gap=0.5):
                 found += result.segments
         else:
             found = model.generate(samples, sample_rate=config.SAMPLE_RATE, threshold=0.5, min_duration=0.3, merge_gap=0.5).segments
         seconds += time.monotonic() - started
-        segments[track] = [(s.start, s.end, f"{track}:{s.speaker}") for s in found]
+        segments[track] = [(s[0], s[1], f"{track}:{s[2]}") if isinstance(s, tuple) else (s.start, s.end, f"{track}:{s.speaker}") for s in found]
     return segments, loaded, seconds
 
 
