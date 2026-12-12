@@ -21,6 +21,7 @@ class Setting:
     types: tuple = ()  # what an entry may be; empty for the four kinds of the first prompts
     summary: bool = True  # the model rewrites a running summary at each chunk
     due: bool = False  # each operation says the deadline it heard
+    min_chapter_seconds: int = 180  # a chapter this young is not cut: better too long than a subject split in two
 
     def prompt_text(self, name=None):
         return (GRAPH_DIR / "prompts" / f"{name or self.prompt}.md").read_text()

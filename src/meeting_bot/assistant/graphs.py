@@ -26,7 +26,6 @@ SAME_TEXT_RATIO = 0.9  # a rewording this close does not change the substance
 FOUND_QUOTE_RATIO = 0.6
 EARLIER_ENTRIES_IN_PROMPT = 30
 SUMMARY_CHARS = 2500
-MIN_CHAPTER_SECONDS = 180  # a chapter this young is not cut: better too long than a subject split in two
 
 
 class MeetingState(TypedDict, total=False):
@@ -175,7 +174,7 @@ def analysis_input(state, glossary, summary=True, names=None):
     ])  # fmt: skip
 
 
-def apply_operations(state, min_confidence, pos=0.0):
+def apply_operations(state, min_confidence, pos=0.0, min_chapter_seconds=180):
     """Apply the model's operations with the rules it cannot bend.
 
     Returns entries, chapters and one outcome per operation: what was asked, whether it was applied, and
@@ -188,7 +187,7 @@ def apply_operations(state, min_confidence, pos=0.0):
 
     if not chapters:
         chapters.append({"id": "c1", "title": topic["titre"].strip() or "Début de réunion", "start": start, "end": None})
-    elif topic["change"] and topic["titre"].strip() and start - chapters[-1]["start"] >= MIN_CHAPTER_SECONDS:
+    elif topic["change"] and topic["titre"].strip() and start - chapters[-1]["start"] >= min_chapter_seconds:
         chapters[-1]["end"] = start
         chapters.append({"id": next_chapter_id(chapters), "title": topic["titre"].strip(), "start": start, "end": None})
     chapter = chapters[-1]["id"]
@@ -300,7 +299,7 @@ def build_meeting_graph(deps, checkpointer):
 
     def appliquer(state):
         pos = deps.ready(state["chunk"]["turns"][-1]["end"], state["seconds"])
-        entries, chapters, outcomes = apply_operations(state, deps.setting.min_confidence, pos)
+        entries, chapters, outcomes = apply_operations(state, deps.setting.min_confidence, pos, deps.setting.min_chapter_seconds)
         touched = [outcome["entry"] for outcome in outcomes if outcome["applied"]]
         numbers = {int(n) for turn in state["chunk"]["turns"] for n in REFERENCE.findall(turn["text"])}
         seen = {reference["number"] for reference in state.get("references", [])}
