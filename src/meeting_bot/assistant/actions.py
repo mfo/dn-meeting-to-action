@@ -71,7 +71,8 @@ def request_text(entry, turns, instruction, previous, glossary):
     around = [t for t in turns if any(abs(t["start"] - p["at"]) <= CONTEXT_SECONDS for p in entry["passages"])]
     notes = [a["value"] for a in entry["attachments"] if a["kind"] in ("note", "lien")]
     parts = [
-        f"## Entrée validée\n\n{entry['type']} [{graphs.stamp(entry['at'])}] : {entry['text']}",
+        f"## Entrée relevée en réunion\n\n{entry['type']} [{graphs.stamp(entry['at'])}] : {entry['text']}"
+        + (f"\n\nÉchéance dite : {entry['due']}" if entry.get("due") else ""),
         "## Phrases qui fondent l'entrée\n\n" + "\n".join(f"- [{graphs.stamp(p['at'])}] {speakers.label(p['speaker'])} : {p['text']}" for p in entry["passages"]),
         "## Extrait de la réunion\n\n" + "\n".join(f"[{graphs.stamp(t['start'])}] {speakers.label(t['speaker'])} : {t['text']}" for t in around),
         "## Notes et liens ajoutés à la main\n\n" + ("\n".join(f"- {note}" for note in notes) or "Aucun."),
@@ -84,17 +85,19 @@ def request_text(entry, turns, instruction, previous, glossary):
 
 
 def drafter(run, folder):
-    """draft(entry_id, instruction, previous) for the entry graph: pi writes <folder>/<id>.md."""
+    """draft(entry_id, instruction, previous) for the entry graph: pi writes <folder>/<id>.md, an issue or a mail."""
 
     def draft(entry_id, instruction, previous):
         folder.mkdir(parents=True, exist_ok=True)
+        entry = run.content(entry_id)
+        skill = "mail" if graphs.card_kind(entry["type"]) == "mail" else "issue"
         request, output = folder / f"{entry_id}-demande.md", folder / f"{entry_id}.md"
-        request.write_text(request_text(run.content(entry_id), run.turns(), instruction, previous, run.deps.glossary))
+        request.write_text(request_text(entry, run.turns(), instruction, previous, run.deps.glossary))
         output.unlink(missing_ok=True)
-        prompt = f"/skill:issue Lis la demande {request.name} puis écris le brouillon {output.name}."
+        prompt = f"/skill:{skill} Lis la demande {request.name} puis écris le brouillon {output.name}."
         env = {"MEETING_ISSUE_REQUEST": str(request), "MEETING_ISSUE_DRAFT": str(output)}
         try:
-            result = pi.run("issue", "confine-issue.ts", "read,write", prompt, folder, env)
+            result = pi.run(skill, "confine-issue.ts", "read,write", prompt, folder, env)
         except subprocess.TimeoutExpired:
             raise RuntimeError("pi n'a pas répondu à temps.")
         if not output.is_file() or not output.stat().st_size:
