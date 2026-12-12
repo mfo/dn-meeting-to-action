@@ -2,7 +2,6 @@
 import json
 import os
 import subprocess
-import time
 
 from .. import config, pi, speakers
 from . import graphs
@@ -32,11 +31,6 @@ def lookup(number):
     return {"number": number, **found, "said": f"{kind} {number}, « {found['title']} », est {state}."}
 
 
-def is_private(repo):
-    result = gh("repo", "view", repo, "--json", "visibility", "--jq", ".visibility")
-    return result.returncode == 0 and result.stdout.strip() in ("PRIVATE", "INTERNAL")
-
-
 def publish(title, body, repo):
     try:
         result = gh("issue", "create", "--repo", repo, "--title", title, "--body-file", "-", body=body)
@@ -53,18 +47,6 @@ def clipboard():
     if not text.startswith(("http://", "https://")) or " " in text:
         raise ValueError("Le presse-papiers ne contient pas un lien.")
     return text
-
-
-def screen_capture(folder):
-    """capture(entry_id) for a run: a silent screenshot filed in the meeting's captures/ folder."""
-
-    def capture(entry_id):
-        folder.mkdir(parents=True, exist_ok=True)
-        path = folder / f"{entry_id}-{time.strftime('%H%M%S')}.png"
-        subprocess.run(["screencapture", "-x", str(path)], check=True, timeout=15)
-        return path.name
-
-    return capture
 
 
 def request_text(entry, turns, instruction, previous, glossary, names=None):

@@ -20,12 +20,9 @@ CHECK_SECONDS = 30
 
 
 def wire(run, parent):
-    """Give a run what its port may reach. Drafts go under parent/propositions, screenshots under parent/captures."""
-    run.drafts_dir, run.captures_dir = parent / "propositions", parent / "captures"
-    run.actions.update(
-        lookup=actions.lookup, publish=actions.publish, is_private=actions.is_private,
-        clipboard=actions.clipboard, capture=actions.screen_capture(run.captures_dir), draft=actions.drafter(run, run.drafts_dir),
-    )  # fmt: skip
+    """Give a run what its port may reach. Drafts go under parent/propositions."""
+    run.drafts_dir = parent / "propositions"
+    run.actions.update(lookup=actions.lookup, publish=actions.publish, clipboard=actions.clipboard, draft=actions.drafter(run, run.drafts_dir))
     run.deps.lookup = run.lookup
     run.follow_drafts = True
     return run

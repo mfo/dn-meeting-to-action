@@ -1,4 +1,5 @@
 import json
+import re
 
 import pytest
 
@@ -92,25 +93,18 @@ def test_an_entry_is_refined_and_keeps_its_versions(tmp_path):
     assert [p["text"] for p in entry["passages"]] == ["Il faut passer en asynchrone.", "Avec un écran d'attente."]
 
 
-def test_once_a_person_took_an_entry_the_model_only_suggests(tmp_path):
+def test_once_a_person_took_a_card_the_model_no_longer_touches_it(tmp_path):
     refine = op("preciser", "Passer l'export en asynchrone, avec un écran d'attente.", id="e1", quote="Avec un écran d'attente.")
-    other = op("preciser", "Passer l'export en asynchrone et prévenir par courriel à la fin.", id="e1", quote="Avec un écran d'attente.")
-    run = run_with(tmp_path, CREATE, {"ops": [refine, op("retirer", id="e1")]}, {"ops": [other]})
+    run = run_with(tmp_path, CREATE, {"ops": [refine, op("retirer", id="e1")]})
     run.feed(FIRST)
     run.act("valider", "e1", text="Rendre l'export asynchrone.")
+    assert "e1" not in [entry["id"] for entry in graphs.editable(run.values())]  # not even shown to the model as editable
     run.feed(SECOND)
 
     entry = run.content("e1")
     assert (entry["text"], entry["state"], entry["frozen"]) == ("Rendre l'export asynchrone.", "ouverte", True)
-    assert entry["proposal"]["text"].endswith("écran d'attente.")
-    assert entry["versions"][-1]["by"] == "personne"
-
-    run.edit("proposition", "e1", accept=True)
-    assert run.content("e1")["text"].endswith("écran d'attente.") and "proposal" not in run.content("e1")
-    run.feed(chunk(turn(20, "spk-1", "Avec un écran d'attente."), through=4))
-    assert "courriel" in run.content("e1")["proposal"]["text"]
-    run.edit("proposition", "e1", accept=False)
-    assert "proposal" not in run.content("e1") and run.content("e1")["text"].endswith("écran d'attente.")
+    assert "proposal" not in entry and entry["versions"][-1]["by"] == "personne"
+    assert {e["reason"] for e in run.log.of("operation")[2:]} == {"carte prise : le modèle n'y touche plus"}
 
 
 def test_a_question_is_closed_by_its_answer_even_chapters_later(tmp_path):
@@ -155,19 +149,12 @@ def test_a_young_chapter_is_not_cut(tmp_path):
     assert [(c["title"], c["start"], c["end"]) for c in run.snapshot()["chapters"]] == [("Export PDF", 0, 300), ("Recette", 300, None)]
 
 
-def test_chapters_are_renamed_cut_and_merged_by_hand(tmp_path):
+def test_a_new_subject_cuts_a_chapter_and_takes_the_entries_said_after_it(tmp_path):
     run = run_with(tmp_path, CREATE)
     run.feed(FIRST)
-    run.edit("renommer_chapitre", chapter="c1", title="Export des dossiers")
     run.edit("couper_chapitre", at=4, title="Notification")
-    assert [(c["id"], c["title"]) for c in run.snapshot()["chapters"]] == [("c1", "Export des dossiers"), ("c2", "Notification")]
+    assert [(c["id"], c["title"]) for c in run.snapshot()["chapters"]] == [("c1", "Export PDF"), ("c2", "Notification")]
     assert [e["entry"]["chapter"] for e in run.snapshot()["entries"]] == ["c1", "c2"]
-    run.edit("fusionner_chapitre", chapter="c2")
-    assert [e["entry"]["chapter"] for e in run.snapshot()["entries"]] == ["c1", "c1"]
-    assert run.snapshot()["chapters"][0]["end"] is None
-
-
-# --- replay, journal, resume
 
 
 class Forbidden:
@@ -186,7 +173,7 @@ def test_the_state_is_rebuilt_from_the_log_alone_without_model_or_effect(tmp_pat
     first.act("valider", "e1", text="Rendre l'export asynchrone.")
     first.resume("e1", {"action": "preparer"})
     first.resume("e1", {"action": "creer", "repo": "equipe/prive"})
-    first.edit("renommer_chapitre", chapter="c1", title="Export")
+    first.edit("couper_chapitre", at=4, title="Notification")
     expected = first.snapshot()
     assert expected["entries"][0]["status"] == "issue_creee" and len(world.published) == 1
 
@@ -240,8 +227,8 @@ def test_why_an_operation_was_refused_is_recorded(tmp_path):
     assert recorded == [
         ("creer", False, "déjà relevé : entrée 1"),
         ("creer", False, "confiance 0.30 sous le seuil de 0.60"),
-        ("preciser", False, "entrée relue : proposée, pas appliquée"),
-        ("fermer", False, "seule une question se ferme"),
+        ("preciser", False, "carte prise : le modèle n'y touche plus"),
+        ("fermer", False, "carte prise : le modèle n'y touche plus"),
     ]
     assert all(e["call"] is not None for e in run.log.of("operation"))  # each points at the model call it came from
 
@@ -417,17 +404,6 @@ def test_after_a_timeout_nothing_is_created_again_without_a_forced_retry(tmp_pat
     assert run.resume("e1", {"action": "creer", "repo": "equipe/prive", "force": True})["status"] == "issue_creee"
 
 
-def test_a_security_subject_never_goes_to_a_public_repository(tmp_path):
-    run, world = entry_run(tmp_path)  # the model did not flag it
-    world.private = False
-    run.edit("securite", "e1", value=True)  # the reader did
-    run.resume("e1", {"action": "preparer"})
-    refused = run.resume("e1", {"action": "creer", "repo": "equipe/public"})
-    assert "sécurité" in refused["issue"]["refused"] and world.published == []
-    run.edit("securite", "e1", value=False)
-    assert run.resume("e1", {"action": "creer", "repo": "equipe/public"})["status"] == "issue_creee"
-
-
 def test_a_replay_stops_at_the_draft(tmp_path):
     run, world = entry_run(tmp_path, effects=False)
     run.resume("e1", {"action": "preparer"})
@@ -459,23 +435,15 @@ def heard(run, *turns):
         run.heard(vars(t))
 
 
-def test_the_transcript_and_an_entry_are_enriched_by_hand(tmp_path):
-    run = run_with(tmp_path, CREATE, effects=True, clipboard=lambda: "https://example.test/doc", capture=lambda entry_id: f"{entry_id}-120000.png")
+def test_an_entry_is_enriched_by_voice(tmp_path):
+    run = run_with(tmp_path, CREATE, effects=True, clipboard=lambda: "https://example.test/doc")
     heard(run, turn(0, "spk-2", "Il faut passer en asynchrone."), turn(5, "spk-1", "Avec un écran d'attente."))
     run.feed(FIRST)
 
-    assert run.edit("corriger_tour", index=1, text="Avec un écran d'attente clair.")["before"] == "Avec un écran d'attente."
-    assert run.turns()[1]["text"] == "Avec un écran d'attente clair." and run.turns()[1]["edited"]
     run.edit("rattacher", "e1", index=1)
-    assert [p["text"] for p in run.content("e1")["passages"]] == ["Il faut passer en asynchrone.", "Avec un écran d'attente clair."]
-    run.edit("detacher", "e1", passage=0)
-    assert len(run.content("e1")["passages"]) == 1
-    run.edit("note", "e1", value="Voir avec le support."), run.edit("lien", "e1"), run.edit("capture", "e1")
-    assert run.content("e1")["attachments"] == [
-        {"kind": "note", "value": "Voir avec le support."},
-        {"kind": "lien", "value": "https://example.test/doc"},
-        {"kind": "capture", "value": "e1-120000.png"},
-    ]
+    assert [p["text"] for p in run.content("e1")["passages"]] == ["Il faut passer en asynchrone.", "Avec un écran d'attente."]
+    run.edit("note", "e1", value="Voir avec le support."), run.edit("lien", "e1")
+    assert run.content("e1")["attachments"] == [{"kind": "note", "value": "Voir avec le support."}, {"kind": "lien", "value": "https://example.test/doc"}]
 
 
 # --- spoken orders
@@ -592,7 +560,6 @@ def test_a_cited_number_is_looked_up_once_and_only_the_number_leaves(tmp_path, f
 def test_gh_actions(fake_gh):
     from meeting_bot.assistant import actions
 
-    assert actions.is_private("equipe/depot") is False
     assert actions.publish("Titre", "Corps", "equipe/depot") == "https://example.test/issues/7"
 
 
@@ -644,7 +611,8 @@ def wait_for(dashboard, entry_id, ready):
 
 def test_the_page_and_the_state_are_served(dashboard):
     status, page = call(dashboard, "/", token=False)
-    assert status == 200 and dashboard.token in page and "https://" not in page
+    assert status == 200 and dashboard.token in page
+    assert not re.search(r"""(src|@import|url\()\s*=?\s*["']?https?://""", page)  # nothing is loaded from elsewhere
     status, state = call(dashboard, "/api/state")
     assert status == 200 and state["title"] == "Essai" and len(state["turns"]) == 2 and state["chapters"][0]["title"] == "Export PDF"
     assert [(e["kind"], e["gestures"]) for e in state["entries"]] == [("issue", ["preparer", "reprendre", "editer", "pas_utile", "plus_tard"]), (None, [])]
@@ -674,19 +642,12 @@ def test_a_draft_is_prepared_and_a_failure_of_pi_shows_on_the_card(dashboard):
 
 
 def test_hand_edits_go_through_the_page(dashboard):
-    status, result = call(dashboard, "/api/edit", {"kind": "corriger_tour", "index": 1, "text": "Avec un écran d'attente, GraphQL."})
-    assert status == 200 and result["suggestion"] == "- GraphQL — « Rafael »"
-    assert call(dashboard, "/api/glossary", {"line": result["suggestion"]})[0] == 200
-    from meeting_bot import config
-
-    assert config.GLOSSARY.read_text() == "- GraphQL — « Rafael »\n"
     assert call(dashboard, "/api/edit", {"kind": "rattacher", "entry": "e1", "index": 1})[0] == 200
     assert call(dashboard, "/api/edit", {"kind": "note", "entry": "e1", "value": "À voir avec le support."})[0] == 200
-    assert call(dashboard, "/api/edit", {"kind": "renommer_chapitre", "chapter": "c1", "title": "Export"})[0] == 200
-    state = call(dashboard, "/api/state")[1]
-    assert state["chapters"][0]["title"] == "Export" and len(by_id(dashboard, "e1")["entry"]["passages"]) == 2
+    assert len(by_id(dashboard, "e1")["entry"]["passages"]) == 2
     assert call(dashboard, "/api/edit", {"kind": "rattacher", "entry": "e9", "index": 1})[0] == 409
-    assert [e["kind"] for e in call(dashboard, "/api/events?type=action")[1]] == ["corriger_tour", "rattacher", "note", "renommer_chapitre", "rattacher"]
+    assert call(dashboard, "/api/edit", {"kind": "renommer_chapitre", "chapter": "c1", "title": "Export"})[0] == 409  # gone: action, not editing
+    assert [e["kind"] for e in call(dashboard, "/api/events?type=action")[1]] == ["rattacher", "note", "rattacher", "renommer_chapitre"]
 
 
 def test_the_state_reports_errors_and_its_own_failures(dashboard):

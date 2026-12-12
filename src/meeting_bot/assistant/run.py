@@ -22,7 +22,7 @@ COMPLETE_SECONDS = 45  # « complète avec ce que je viens de dire » : how far 
 LOG_NAME = "journal.jsonl"
 GESTURES = graphs.GESTURES
 LEGACY = {"ecarter": "pas_utile"}  # what older logs called a gesture of today; « valider » only froze the entry
-TAKEN = ("editer", "creer", "mail_ouvert", "pas_utile")  # a person took the card: the model may only suggest from then on
+TAKEN = ("editer", "creer", "mail_ouvert", "pas_utile")  # a person took the card: the model no longer touches it
 INNER = ("model_call", "effect", "operation", "understood")  # written even inside an event already written
 DEFERRED = ("auto", "suivi")  # gestures the code made in the background, never replayed as a person's
 
@@ -39,7 +39,6 @@ class Deps:
     lookup: Callable | None = None
     draft: Callable | None = None
     publish: Callable | None = None
-    is_private: Callable | None = None
 
 
 def entry_thread(entry_id):
@@ -47,7 +46,7 @@ def entry_thread(entry_id):
 
 
 class Run:
-    """actions: lookup, draft, publish, is_private, clipboard, capture — what the port may run when live."""
+    """actions: lookup, draft, publish, clipboard — what the port may run when live."""
 
     def __init__(self, directory, setting, effects=False, chat=None, header=None, simulated=False, known_calls=(), **actions):
         self.directory = directory
@@ -64,14 +63,14 @@ class Run:
         self.follow_drafts = False  # live and on-screen runs draft each card, and let a draft follow its entry
         self.analysing, self.waiting = 0, lambda: 0  # an analysis running, or waiting in the live queue
         self.jobs = None
-        self.info, self.turn_list, self.edits, self.steps = {}, [], {}, []
+        self.info, self.turn_list, self.steps = {}, [], []
         self.recap = None  # the summary asked for, or written at the end of the meeting
         self.calls = ModelCalls(self.emit, self.log.of("model_call"), borrowed=known_calls, **({"chat": chat} if chat else {}))
         self.port = Port(self.emit, self.log.of("effect"))
         glossary = config.GLOSSARY.read_text() if config.GLOSSARY.is_file() else ""
         self.deps = Deps(
             calls=self.calls, setting=setting, glossary=glossary, effects=effects, entry=self.content, ready=self.ready,
-            lookup=self.lookup if "lookup" in actions else None, draft=self.draft, publish=self.publish, is_private=self.is_private,
+            lookup=self.lookup if "lookup" in actions else None, draft=self.draft, publish=self.publish,
             names=lambda: speakers.names(self.log.events),
         )  # fmt: skip
         checkpointer = MemorySaver()  # the graphs' state lives in memory only: the log rebuilds it
@@ -169,9 +168,6 @@ class Run:
         except Blocked:
             return None
 
-    def is_private(self, repo):
-        return self.effect("is_private", repo, repo)
-
     def publish(self, title, body, repo):
         return self.effect("publish", [repo, title], title, body, repo, failures=(graphs.Uncertain,))
 
@@ -192,8 +188,8 @@ class Run:
         return next(entry for entry in self.values().get("entries", []) if entry["id"] == entry_id)
 
     def turns(self):
-        """Turns heard so far, each with its index, with the corrections typed in the dashboard applied."""
-        return [{**turn, "index": i, "text": self.edits.get(i, turn["text"]), "edited": i in self.edits} for i, turn in enumerate(self.turn_list)]
+        """Turns heard so far, each with its index."""
+        return [{**turn, "index": i} for i, turn in enumerate(self.turn_list)]
 
     def heard(self, turn):
         """A turn reached the transcript; it is shown at once, whenever its chunk gets analysed."""
@@ -276,7 +272,7 @@ class Run:
             pos = self.position()
             self.emit("action", pos, kind=kind, entry=entry_id, params=params)
             self.content(entry_id)
-            return self.freeze(entry_id, pos, params.get("text"), params.get("security"))
+            return self.freeze(entry_id, pos, params.get("text"))
         if kind in GESTURES or kind in LEGACY:
             return self.resume(entry_id, {"action": LEGACY.get(kind, kind), **params})
         if kind == "resumer":
@@ -302,7 +298,7 @@ class Run:
             self.emit("action", pos, kind=payload["action"], entry=entry_id, params={k: v for k, v in payload.items() if k != "action"})
             self.depth += 1
             if payload["action"] in TAKEN:
-                self.freeze(entry_id, pos, payload.get("text"), payload.get("security"))
+                self.freeze(entry_id, pos, payload.get("text"))
             values = self.entries.invoke(Command(resume=payload), thread)
             if values.get("draft") and self.recording:  # the log is the truth; the file is its readable copy
                 self.drafts_dir.mkdir(parents=True, exist_ok=True)
@@ -312,13 +308,11 @@ class Run:
             self.busy.discard(entry_id)
         return self.entry(entry_id)
 
-    def freeze(self, entry_id, pos, text=None, security=None):
-        """A human took this entry: from now on the model may only suggest changes to it."""
+    def freeze(self, entry_id, pos, text=None):
+        """A person took this card: from now on the model no longer touches it."""
 
         def edit(entry):
             entry["frozen"] = True
-            if security is not None:
-                entry["security"] = bool(security)
             if text and text.strip() and text.strip() != entry["text"]:
                 entry["text"] = text.strip()
                 entry["versions"] = entry["versions"] + [{"text": entry["text"], "at": entry["at"], "pos": pos, "by": "personne", "why": "corrigé à la main"}]
@@ -354,37 +348,16 @@ class Run:
             turn = turns[int(index)]
             return {"at": turn["start"], "speaker": turn["speaker"], "text": turn["text"][:400], "found": True, "by": "personne"}
 
-        if kind == "corriger_tour":
-            before = turns[int(params["index"])]["text"]
-            self.edits[int(params["index"])] = params["text"]
-            return {"before": before, "after": params["text"]}
         if kind == "rattacher":
             return self.change_entry(entry_id, lambda e: e.update(passages=e["passages"] + [passage(params["index"])]))
-        if kind == "detacher":
-            return self.change_entry(entry_id, lambda e: e.update(passages=[p for i, p in enumerate(e["passages"]) if i != int(params["passage"])]))
-        if kind in ("note", "lien", "capture"):
-            self.content(entry_id)  # an unknown entry must fail before the clipboard or the screen is read
-            value = params.get("value") or (self.effect("clipboard", entry_id) if kind == "lien" else self.effect("capture", entry_id, entry_id) if kind == "capture" else "")
+        if kind in ("note", "lien"):
+            self.content(entry_id)  # an unknown entry must fail before the clipboard is read
+            value = params.get("value") or (self.effect("clipboard", entry_id) if kind == "lien" else "")
             if not value:
                 raise ValueError("Nothing to attach.")
             return self.change_entry(entry_id, lambda e: e.update(attachments=e["attachments"] + [{"kind": kind, "value": value}]))
-        if kind == "securite":
-            return self.change_entry(entry_id, lambda e: e.update(security=bool(params["value"])))
-        if kind == "proposition":
-            def settle(entry):
-                proposal = entry.pop("proposal")
-                if params["accept"]:
-                    entry["text"] = proposal["text"]
-                    entry["versions"] = entry["versions"] + [{"text": proposal["text"], "at": proposal["passage"]["at"], "pos": pos, "by": "analyse", "why": proposal["why"]}]
-                    entry["passages"] = entry["passages"] + [proposal["passage"]]
-
-            return self.change_entry(entry_id, settle)
-        if kind == "renommer_chapitre":
-            return self.change(lambda entries, chapters: next(c for c in chapters if c["id"] == params["chapter"]).update(title=params["title"].strip()))
         if kind == "couper_chapitre":
             return self.change(lambda entries, chapters: split_chapter(entries, chapters, float(params["at"]), params.get("title", "")))
-        if kind == "fusionner_chapitre":
-            return self.change(lambda entries, chapters: merge_chapter(entries, chapters, params["chapter"]))
         raise KeyError(kind)
 
     # --- the summary: never during the analysis, only when asked or once the meeting is over
@@ -464,9 +437,8 @@ class Run:
         if command == "ajouter_lien":
             self.edit("lien", entry_id)
             return f"Lien du presse-papiers ajouté à l'entrée {number}."
-        if command == "capturer_ecran":
-            self.edit("capture", entry_id)
-            return f"Capture d'écran ajoutée à l'entrée {number}."
+        if command == "capturer_ecran":  # still understood by commande-v1; screenshots are no longer kept
+            return "Les captures d'écran ne sont plus gérées : rien n'a été fait."
         raise KeyError(command)
 
     # --- reading
@@ -517,15 +489,3 @@ def split_chapter(entries, chapters, at, title):
     for entry in entries:
         if entry["chapter"] == old["id"] and entry["at"] >= at:
             entry["chapter"] = new["id"]
-
-
-def merge_chapter(entries, chapters, chapter_id):
-    """Fold a chapter into the one before it."""
-    index = next(i for i, chapter in enumerate(chapters) if chapter["id"] == chapter_id)
-    if index == 0:
-        raise ValueError("The first chapter has nothing before it.")
-    gone = chapters.pop(index)
-    chapters[index - 1]["end"] = gone["end"]
-    for entry in entries:
-        if entry["chapter"] == gone["id"]:
-            entry["chapter"] = chapters[index - 1]["id"]

@@ -1,4 +1,4 @@
-"""The two graphs: one reads the meeting chunk by chunk, one carries each entry from proposal to issue.
+"""The two graphs: one reads the meeting chunk by chunk, one carries each card to an issue or a mail.
 
 The model only fills bounded outputs; every edge is code, so what an entry may trigger is set by the
 shape of its graph, never by what the model answered.
@@ -143,12 +143,13 @@ def analysis_schema(turn_count, ids, setting=None):
 
 
 def editable(state):
-    """Entries the model may act on: the open ones of the current chapter, and the questions still open from before."""
+    """Entries the model may act on: the open ones of the current chapter, and the questions still open from before.
+    A card a person took is not among them: the model no longer touches it."""
     chapters = state.get("chapters", [])
     current = chapters[-1]["id"] if chapters else None
     return [
         entry for entry in state.get("entries", [])
-        if is_open(entry) and (entry["chapter"] == current or entry["type"] == "question")
+        if is_open(entry) and not entry["frozen"] and (entry["chapter"] == current or entry["type"] == "question")
     ]  # fmt: skip
 
 
@@ -167,7 +168,7 @@ def analysis_input(state, glossary, summary=True, names=None):
         *([f"## Résumé de la réunion jusqu'ici\n\n{(state.get('summary') or 'Rien encore.')[-SUMMARY_CHARS:]}"] if summary else []),
         *([f"## Chapitres déjà passés\n\n" + "\n".join(f"- {c['title']}" for c in chapters[:-1])] if not summary and len(chapters) > 1 else []),
         "## Entrées que tu peux préciser, fermer, fusionner ou retirer\n\n"
-        + ("\n".join(line(**entry) + (" (relue : toute précision sera proposée)" if entry["frozen"] else "") for entry in within) or "Aucune."),
+        + ("\n".join(line(**entry) for entry in within) or "Aucune."),
         "## Déjà relevé plus tôt, à ne pas répéter\n\n" + ("\n".join(f"- {e['type']} · {e['text']}" for e in earlier) or "Rien."),
         "## Nouveau morceau\n\n"
         + "\n".join(f"{i}. [{stamp(t['start'])}] {speakers.label(t['speaker'], names)} : {t['text']}" for i, t in enumerate(turns, 1)),
@@ -216,7 +217,7 @@ def apply_operations(state, min_confidence, pos=0.0):
             else:
                 entry = {
                     "id": f"e{len(entries) + 1}", "chapter": chapter, "type": operation["type"], "text": text,
-                    "security": operation["securite"], "confidence": operation["confiance"], "at": passage["at"],
+                    "confidence": operation["confiance"], "at": passage["at"],
                     "born": pos, "state": "ouverte", "frozen": False, "passages": [passage], "attachments": [],
                     "due": operation.get("echeance", "").strip(),
                     "versions": [{"text": text, "at": passage["at"], "pos": pos, "by": "analyse", "why": "relevé"}],
@@ -229,14 +230,13 @@ def apply_operations(state, min_confidence, pos=0.0):
         target = by_id.get(operation["id"])
         if not target:
             refuse(operation, "entrée inconnue")
+        elif target["frozen"]:  # a person took the card: the model no longer touches it
+            refuse(operation, "carte prise : le modèle n'y touche plus")
         elif target["id"] not in allowed:
             refuse(operation, "entrée hors de portée : chapitre clos ou entrée déjà fermée")
         elif kind == "preciser":
             if not text or ratio(text, target["text"]) >= SAME_TEXT_RATIO:
                 refuse(operation, "reformulation sans changement de fond")
-            elif target["frozen"]:  # a human has been there: the model may only suggest
-                target["proposal"] = {"text": text, "why": operation["raison"], "passage": passage, "pos": pos}
-                outcomes.append({"op": kind, "entry": target["id"], "applied": False, "reason": "entrée relue : proposée, pas appliquée", "text": text})
             else:
                 target["text"], target["changed"] = text, operation["raison"]
                 target["due"] = operation.get("echeance", "").strip() or target.get("due", "")
@@ -250,8 +250,6 @@ def apply_operations(state, min_confidence, pos=0.0):
                 target["state"], target["answer"], target["closed"] = "fermee", text or operation["raison"], pos
                 target["passages"] = target["passages"] + [passage]
                 accept(operation, target["id"])
-        elif target["frozen"]:
-            refuse(operation, "entrée relue : ni fusionnée ni retirée par l'analyse")
         elif kind == "fusionner":
             into = by_id.get(operation["avec"])
             if not into or into is target or into["id"] not in allowed:
@@ -369,7 +367,7 @@ def build_entry_graph(deps, checkpointer):
     """One card's life: drafted, edited, then done (an issue created, a mail opened), not useful or put off.
 
     deps: entry(id) -> the live entry, draft(id, instruction, previous) -> markdown,
-    publish(title, body, repo) -> url, is_private(repo), effects. Everything but a created issue can be undone."""
+    publish(title, body, repo) -> url, effects. Everything but a created issue can be undone."""
 
     def attendre(state):
         return {"request": interrupt({"attend": "geste"})}
@@ -421,8 +419,6 @@ def build_entry_graph(deps, checkpointer):
             return {**result, "issue": {"refused": "Aucun dépôt indiqué."}}
         if state.get("issue", {}).get("uncertain") and not request.get("force"):
             return result  # the earlier attempt may have gone through: keep asking the user to check
-        if deps.entry(state["entry_id"])["security"] and not deps.is_private(repo):
-            return {**result, "issue": {"refused": f"Sujet de sécurité : pas d'issue sur {repo}, qui n'est pas un dépôt privé."}}
         return {**result, "issue": {"repo": repo}}
 
     def apres_verification(state):

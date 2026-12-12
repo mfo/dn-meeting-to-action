@@ -13,19 +13,8 @@ from .log import Blocked
 
 PAGE = Path(__file__).with_name("dashboard.html")
 SLOW = ("preparer", "reprendre")  # pi writes for tens of seconds: answer at once, the page polls
-PAYLOAD = ("text", "instruction", "draft", "repo", "security", "force")
-CAPTURE_NAME = re.compile(r"[\w-]+\.png")
+PAYLOAD = ("text", "instruction", "draft", "repo", "force")
 HEAVY = ("input", "output", "chunk")  # left out of the event list, shown when one event is opened
-
-
-def glossary_line(before, after):
-    """A glossary line out of a correction typed in the transcript: the right words, then what was heard."""
-    old, new = before.split(), after.split()
-    start = next((i for i, (a, b) in enumerate(zip(old, new)) if a != b), min(len(old), len(new)))
-    end = next((i for i, (a, b) in enumerate(zip(reversed(old), reversed(new))) if a != b), 0)
-    heard, meant = " ".join(old[start : len(old) - end]), " ".join(new[start : len(new) - end])
-    strip = " .,;:!?"
-    return f"- {meant.strip(strip)} — « {heard.strip(strip)} »" if heard.strip(strip) and meant.strip(strip) else None
 
 
 class Dashboard:
@@ -119,11 +108,7 @@ class Dashboard:
             params = {key: value for key, value in body.items() if key not in ("kind", "entry", "at")}
             if body.get("kind") == "champs":  # a card's fields, joined back into the one draft the log keeps
                 return self.act(body["entry"], {"action": "editer", "draft": drafts.draft_of(body["card"], body["fields"]), "at": body.get("at")})
-            result = self.write(body, lambda: self.run.edit(body["kind"], body.get("entry"), **params))
-            return {"suggestion": glossary_line(result["before"], result["after"])} if body["kind"] == "corriger_tour" else {"done": True}
-        if path == ["api", "glossary"]:
-            with config.GLOSSARY.open("a") as output:
-                output.write(body["line"].strip().splitlines()[0] + "\n")
+            self.write(body, lambda: self.run.edit(body["kind"], body.get("entry"), **params))
             return {"done": True}
         if path == ["api", "summary"]:  # waits for the analysis: a summary never delays an entry
             if self.mode == "film":
@@ -139,9 +124,6 @@ class Dashboard:
             else:
                 raise ValueError("Unknown voice gesture.")
             return {"done": True}
-        if path == ["api", "order"]:  # an order typed instead of spoken: same path as the voice
-            at = body.get("at") or self.run.position()
-            return self.write(body, lambda: self.run.command(body["text"], float(at), body.get("speaker")))
         if len(path) == 3 and path[:2] == ["api", "entries"]:
             return self.act(path[2], body)
         raise LookupError(path)
@@ -201,10 +183,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, PAGE.read_text().replace("__TOKEN__", self.dashboard.token).encode(), "text/html; charset=utf-8")
             if url.path == "/audio":
                 return self.send_sound()
-            name = url.path.removeprefix("/files/captures/")
-            if name != url.path and CAPTURE_NAME.fullmatch(name):
-                path = getattr(self.dashboard.run, "captures_dir", self.dashboard.run.directory / "captures") / name
-                return self.reply(200, path.read_bytes(), "image/png") if path.is_file() else self.reply(404, {"error": "not found"})
             if url.path == "/api/state":
                 return self.reply(200, self.dashboard.state(int(query.get("from", ["0"])[0])))
             if url.path == "/api/events":

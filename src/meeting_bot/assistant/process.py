@@ -293,7 +293,7 @@ def report(snapshot, setting, name):
         lines += ["", f"## {chapter['title']} ({graphs.stamp(chapter['start'])} → {end})", ""]
         inside = [e for e in entries if e["chapter"] == chapter["id"]]
         for e in inside:
-            flags = (" — sécurité" if e["security"] else "") + STATES[e["state"]] + (f" — {len(e['versions']) - 1} précision(s)" if len(e["versions"]) > 1 else "")
+            flags = STATES[e["state"]] + (f" — {len(e['versions']) - 1} précision(s)" if len(e["versions"]) > 1 else "")
             lines.append(f"- {e['id'][1:]}. {ONE[e['type']]} : **{e['text']}** (confiance {e['confidence']:.2f}{flags})")
             if e.get("answer"):
                 lines.append(f"  - Réponse : {e['answer']}")

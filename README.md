@@ -20,7 +20,7 @@ Un dossier par réunion dans `~/meetings/<date>-<nom>/` :
 - `actions.md` : les actions seules, en cases à cocher : les faites cochées, par chapitre ;
 - `transcript-live.md` : le transcript provisoire écrit pendant la réunion ;
 - `entrees.md` : les cartes de la réunion et ce qui en a été fait : faites, pas utiles, non traitées ;
-- `propositions/` : les brouillons d'issue et de mail ; `captures/` : les captures d'écran jointes à une carte ;
+- `propositions/` : les brouillons d'issue et de mail ;
 - `assistant/journal.jsonl` : le journal d'événements de la réunion, d'où tout l'affichage se
   recalcule (voir plus bas) ;
 - `audio/` : le son des deux pistes, compressé sans perte (flac) ;
@@ -107,8 +107,7 @@ le système demande de réduire les animations.
 Dites le mot d'appel puis un ordre : « OK ordinateur, écarte la une ». Tout participant peut donner
 un ordre ; l'ordre garde qui l'a dit. Le mot d'appel se règle avec `MEETING_WAKE_WORD`. Les ordres
 compris : retenir une carte, la marquer pas utile, la compléter avec ce qui vient d'être dit,
-préparer son brouillon, ouvrir un nouveau sujet, lui joindre le lien du presse-papiers ou une
-capture d'écran. Rien ne quitte la machine à la voix : créer une issue ou ouvrir un mail reste un
+préparer son brouillon, ouvrir un nouveau sujet, lui joindre le lien du presse-papiers. Rien ne quitte la machine à la voix : créer une issue ou ouvrir un mail reste un
 clic.
 
 L'ordre est reconnu dans le transcript : comptez une dizaine de secondes entre la phrase et son
@@ -232,7 +231,8 @@ opérations bornées par un schéma, sur les entrées du chapitre en cours et su
 encore ouvertes, désignées par leur identifiant : `creer`, `preciser`, `fermer`, `fusionner`,
 `retirer`. `appliquer`, qui est du code, tient les règles que le modèle ne peut pas contourner :
 
-- une entrée qu'une personne a prise n'est plus réécrite, la précision devient une proposition ;
+- une carte qu'une personne a prise (modifiée, faite, marquée pas utile) n'est plus touchée par le
+  modèle : elle n'est même plus dans ce qu'il peut modifier ;
 - une précision qui ne change que la formulation est ignorée ;
 - une entrée d'un chapitre clos est hors de portée, sauf une question, qui peut encore être fermée ;
 - la phrase citée est recherchée dans le morceau : une citation introuvable est signalée ;
@@ -273,8 +273,8 @@ encore ouvertes, désignées par leur identifiant : `creer`, `preciser`, `fermer
 
 `creer_issue` n'est atteignable qu'avec un brouillon et un clic ; aucun ordre vocal n'y mène. Un
 mail ne passe par aucun nœud qui publie : la page l'ouvre dans votre messagerie. Le drapeau
-« sécurité » d'une carte est posé par le modèle. Les ordres « lien » et « capture » lisent le
-presse-papiers (un lien web seulement) et l'écran de cette machine ; rien n'en sort. La rédaction et
+« sécurité » d'une carte est posé par le modèle. L'ordre « lien » lit le presse-papiers
+(un lien web seulement) ; rien n'en sort. La rédaction et
 la création d'issue rendent aussi une phrase courte, `said`, pensée pour un futur agent qui
 répondrait à voix haute.
 
@@ -339,7 +339,7 @@ fichier audio.
 ### Le port des effets
 
 Tout ce qui touche l'extérieur passe par un seul endroit (`log.Port`) : `gh` en lecture et en
-écriture, le presse-papiers, la capture d'écran, et la rédaction par `pi`. En direct, l'effet
+écriture, le presse-papiers, et la rédaction par `pi`. En direct, l'effet
 s'exécute et son résultat est écrit au journal. En rejeu, en film ou en retraitement, ce qui sort
 de la machine ou dépend de l'instant n'est jamais exécuté : son résultat enregistré est resservi,
 ou l'effet est refusé. `pi` et le modèle, locaux, peuvent être rappelés. Les notifications de
@@ -409,7 +409,7 @@ participants pour une voix de synthèse. Les phrases `said` des branches sont le
   de synthèse sur un son propre, et 6 fois sur 6 à travers le périphérique de bouclage du test. Ce
   bouclage abîme parfois la suite de la phrase : l'ordre est alors classé « non compris », sans
   effet. Comme tout participant peut donner un ordre, sans casque la visio peut aussi en déclencher.
-- **Lien du presse-papiers, capture d'écran, création réelle d'une issue, recherche d'un numéro
+- **Lien du presse-papiers, création réelle d'une issue, recherche d'un numéro
   cité** : uniquement contre des doubles.
 - **La pertinence** reste à juger sur une vraie réunion : « pas utile » est l'étiquette qui permettra
   de la mesurer.
