@@ -100,16 +100,16 @@ button{cursor:pointer}
 <sc-if value="{{paused}}" hint-placeholder-val="{{ true }}"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3.5 2v10l8-5z" fill="currentColor"></path></svg></sc-if>
 </button>
 <span style="flex: none; width: 40px; text-align: right; font-size: 12px; color: var(--text); font-variant-numeric: tabular-nums">{{posLabel}}</span>
-<div style="position: relative; flex: 1; min-width: 0; height: 32px">
+<div style="position: relative; flex: 1; min-width: 0; height: 44px">
 <sc-for list="{{bands}}" as="b" hint-placeholder-count="3">
-<div aria-current="{{b.current}}" style="position: absolute; top: 0; left: {{b.left}}; width: {{b.width}}; height: 11px; border-left: 2px solid {{b.edge}}; padding-left: 4px; font-size: 10px; line-height: 10px; color: {{b.color}}; font-weight: {{b.weight}}; text-shadow: {{b.glow}}; white-space: nowrap; overflow: hidden; box-sizing: border-box">{{b.title}}</div>
+<div aria-current="{{b.current}}" style="position: absolute; top: 0; left: {{b.left}}; width: {{b.width}}; height: 24px; border-left: 2px solid {{b.edge}}; padding: 0 6px 0 4px; font-size: 10px; line-height: 12px; color: {{b.color}}; font-weight: {{b.weight}}; text-shadow: {{b.glow}}; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; box-sizing: border-box">{{b.title}}</div>
 </sc-for>
-<div style="position: absolute; left: 0; right: 0; top: 19px; height: 4px; border-radius: 2px; background: var(--border)"></div>
-<div style="position: absolute; left: 0; width: {{posPct}}; top: 19px; height: 4px; border-radius: 2px; background: var(--text)"></div>
+<div style="position: absolute; left: 0; right: 0; top: 31px; height: 4px; border-radius: 2px; background: var(--border)"></div>
+<div style="position: absolute; left: 0; width: {{posPct}}; top: 31px; height: 4px; border-radius: 2px; background: var(--text)"></div>
 <sc-for list="{{marks}}" as="m" hint-placeholder-count="10">
-<button onClick="{{m.pick}}" aria-label="{{m.label}}" title="{{m.label}}" style="position: absolute; left: {{m.left}}; top: 14px; width: 14px; height: 14px; margin-left: -7px; padding: 0; border: 2px solid var(--bar); border-radius: 50%; background: {{m.color}}"></button>
+<button onClick="{{m.pick}}" aria-label="{{m.label}}" title="{{m.label}}" style="position: absolute; left: {{m.left}}; top: 26px; width: 14px; height: 14px; margin-left: -7px; padding: 0; border: 2px solid var(--bar); border-radius: 50%; background: {{m.color}}"></button>
 </sc-for>
-<div data-playhead aria-hidden="true" style="position: absolute; left: {{posPct}}; top: 15px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--head); box-shadow: 0 0 0 3px var(--bar)"></div>
+<div data-playhead aria-hidden="true" style="position: absolute; left: {{posPct}}; top: 27px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--head); box-shadow: 0 0 0 3px var(--bar)"></div>
 </div>
 <span style="flex: none; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums">02:55</span>
 <select aria-label="Vitesse" style="height: 28px; border: 1px solid var(--border); border-radius: var(--rf); background: var(--bg); color: var(--text); font-size: 12px"><option>×0,5</option><option selected="selected">×1</option><option>×2</option><option>×4</option></select>
