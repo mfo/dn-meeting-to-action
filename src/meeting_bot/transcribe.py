@@ -1,7 +1,8 @@
 """Transcribe both tracks and merge them into one timestamped transcript."""
+import json
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -90,10 +91,10 @@ def timestamp(seconds):
     return f"{seconds // 3600:02d}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}"
 
 
-def render(turns, name, started_at, warnings=()):
+def render(turns, name, started_at, warnings=(), names=None):
     header = f"# Transcript — {name}\n\nDébut : {started_at:%Y-%m-%d %H:%M}. Les horodatages sont relatifs au début.\n"
     header += "".join(f"\n> **Attention** — {warning}\n" for warning in warnings)
-    body = "\n\n".join(f"**[{timestamp(turn.start)}] {speakers.label(turn.speaker)}** : {turn.text}" for turn in turns)
+    body = "\n\n".join(f"**[{timestamp(turn.start)}] {speakers.label(turn.speaker, names)}** : {turn.text}" for turn in turns)
     return f"{header}\n{body}\n"
 
 
@@ -112,6 +113,42 @@ def load_model():
     return load_model(config.ASR_MODEL)
 
 
+def logged_events(meeting_dir):
+    path = meeting_dir / "assistant" / "journal.jsonl"
+    if not path.is_file():
+        return []
+    events = []
+    for line in path.read_text().splitlines():
+        try:
+            events.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
+    return events
+
+
+def with_voices(lines, tracks, events):
+    """Each line with its speaker: the live meeting's, which the person may have named, else a diarisation of the whole track."""
+    said = [e for e in events if e["type"] == "utterance" and isinstance(e.get("speaker"), dict) and e.get("track")]
+    if said:
+        def voice(line):
+            overlaps = [(min(e["end"], line.end) - max(e["start"], line.start), e["speaker"]) for e in said if e["track"] == line.speaker]
+            best = max(overlaps, default=(0, None), key=lambda pair: pair[0])
+            return best[1] if best[0] > 0 else speakers.of_track(line.speaker)
+    else:
+        from . import diarize
+
+        diarizer = diarize.Diarizer()
+        step = config.SEGMENT_SECONDS * config.SAMPLE_RATE
+        for track, samples in tracks.items():
+            for at in range(0, len(samples), step):  # the chunks the live meeting fed: the same speakers come out
+                diarizer.feed(track, samples[at : at + step])
+
+        def voice(line):
+            return diarizer.speaker(line.speaker, line.start, line.end)
+
+    return [replace(line, speaker=(found := voice(line))["id"], voice=found) for line in lines]
+
+
 def transcribe_meeting(meeting_dir, name, started_at):
     """Write transcript.md and return the number of turns."""
     tracks = {speaker: audio.load_track(meeting_dir / "audio" / track) for speaker, track in config.TRACKS.items()}
@@ -120,7 +157,8 @@ def transcribe_meeting(meeting_dir, name, started_at):
         model = load_model()
         for speaker, samples in tracks.items():
             lines += transcribe_track(model, samples, speaker)
-    turns = merge(lines)
+    events = logged_events(meeting_dir)
+    turns = merge(with_voices(lines, tracks, events))
     warnings = [w for speaker, samples in tracks.items() if (w := audio.coverage_warning(samples, speaker))]
-    (meeting_dir / "transcript.md").write_text(render(turns, name, started_at, warnings))
+    (meeting_dir / "transcript.md").write_text(render(turns, name, started_at, warnings, speakers.names(events)))
     return len(turns)
