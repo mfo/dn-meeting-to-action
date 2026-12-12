@@ -48,7 +48,7 @@
   .head.live { background: #FF8A80; }
   select { height: 28px; border: 1px solid var(--border); border-radius: 2px; background: var(--bg); font-size: 12px; }
 
-  main { position: relative; z-index: 1; flex: 1; padding: 28px 24px 70px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
+  main { position: relative; z-index: 1; flex: 1; padding: 28px 24px 90px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
   .wrap { width: 100%; max-width: 760px; } .wrap.wide { max-width: 1180px; }
   .progress { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 13px; color: var(--muted); }
   .progress strong { color: var(--text); }
@@ -94,9 +94,9 @@
   details.recap summary { cursor: pointer; display: flex; gap: 10px; align-items: center; }
   details.recap p { margin: 8px 0 0; color: var(--text2); font-size: 13px; white-space: pre-wrap; }
 
-  footer { position: sticky; bottom: 0; z-index: 3; background: var(--bar); border-top: 1px solid var(--line); }
-  #drawer { max-height: 52vh; overflow-y: auto; padding: 8px 24px 12px; border-bottom: 1px solid var(--line); }
-  .chapter-head { position: sticky; top: -8px; background: var(--bar); display: flex; align-items: baseline; gap: 10px; padding: 12px 0 6px; border-bottom: 1px solid var(--line); }
+  footer { position: fixed; left: 0; right: 0; bottom: 0; height: 0; z-index: 2; pointer-events: none; }
+  #drawer { max-height: 45vh; overflow-y: auto; margin: 0 -24px; padding: 0 24px 12px; border-top: 1px solid var(--line); }
+  .chapter-head { position: sticky; top: 0; background: var(--bar); display: flex; align-items: baseline; gap: 10px; padding: 12px 0 6px; border-bottom: 1px solid var(--line); }
   .chapter-head h2 { margin: 0; font-size: 14px; }
   .chapter-head button { border: 0; background: none; padding: 0; font-weight: 800; }
   .chapter-head span { font-size: 12px; color: var(--muted); }
@@ -108,9 +108,9 @@
   .tag.issue { background: var(--issue); } .tag.mail { background: var(--mail); }
   #order { display: flex; gap: 8px; align-items: center; padding: 8px 0 0; font-size: 12px; color: var(--muted); }
   #order input { flex: 1; }
-  .bar-row { display: flex; align-items: center; gap: 4px; padding: 0 12px 0 16px; }
+  .bar-row { display: flex; align-items: center; gap: 4px; margin: 0 -8px; border-top: 1px solid var(--line); }
   .arrow { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; }
-  .now { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 10px 8px; border: 0; background: transparent; text-align: left; }
+  .now { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 8px 8px 2px; border: 0; background: transparent; text-align: left; }
   .now .at { font-size: 12px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
   .now .said { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .now .hint { font-size: 12px; color: var(--muted); }
@@ -129,6 +129,7 @@
 
   /* the robots: decorative, behind nothing that matters, still when motion is reduced */
   #bots { position: absolute; left: 0; right: 0; top: -34px; height: 34px; overflow-x: clip; overflow-y: visible; pointer-events: none; }
+  #bots::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--line); }
   #para { position: fixed; left: 0; top: 0; z-index: 0; pointer-events: none; display: none; }
   @media (prefers-reduced-motion: reduce) { .drop { animation: none !important; } }
   .bot { position: absolute; bottom: 0; left: 0; width: 30px; height: 30px; transform-origin: 15px 30px; }
@@ -216,19 +217,17 @@
     <select id="speed" hidden><option value="0.5">×0,5</option><option value="1" selected>×1</option><option value="1.5">×1,5</option><option value="2">×2</option><option value="4">×4</option><option value="8">×8</option><option value="16">×16</option></select>
     <audio id="sound" preload="metadata"></audio>
   </div>
+  <div class="bar-row">
+    <button class="arrow" id="prev-line" aria-label="Réplique précédente"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+    <button class="arrow" id="next-line" aria-label="Réplique suivante"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+    <button class="now" id="now" aria-expanded="false" aria-controls="drawer"><span class="at" id="now-at"></span><span class="said" id="now-said"></span><span class="echo" id="echo"></span><span class="hint" id="now-hint">Transcript ▾</span></button>
+  </div>
+  <div id="drawer" hidden role="region" aria-label="Transcript, de la dernière phrase à la première"></div>
 </header>
 
 <main id="main"></main>
 
-<footer>
-  <div id="bots" aria-hidden="true"></div>
-  <div id="drawer" hidden role="region" aria-label="Transcript"></div>
-  <div class="bar-row">
-    <button class="arrow" id="prev-line" aria-label="Réplique précédente"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
-    <button class="arrow" id="next-line" aria-label="Réplique suivante"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
-    <button class="now" id="now" aria-expanded="false" aria-controls="drawer"><span class="at" id="now-at"></span><span class="said" id="now-said"></span><span class="echo" id="echo"></span><span class="hint" id="now-hint">Transcript ▴</span></button>
-  </div>
-</footer>
+<footer aria-hidden="true"><div id="bots"></div></footer>
 <span id="para" aria-hidden="true"></span>
 <p class="sr" id="announce" aria-live="polite"></p>
 
@@ -303,10 +302,11 @@ function pile(cards, front) {
   if (first > 0) open.unshift(...open.splice(first, 1));
   return { open, done: cards.filter(card => DONE.includes(card.status)) };
 }
-// The transcript chapter by chapter, in the order it was said: the last line ends up right above the bar.
-function byChapter(turns, chapters) {
-  return (chapters.length ? chapters : [{ id: "c0", title: "Réunion", start: 0, end: null }]).map((c, i, all) => ({
+// The transcript under the bar: the last line said first, right under it, then the ones before, chapter by chapter.
+function newestFirst(turns, chapters) {
+  const blocks = (chapters.length ? chapters : [{ id: "c0", title: "Réunion", start: 0, end: null }]).map((c, i, all) => ({
     chapter: c, lines: turns.filter(t => (i === 0 || t.start >= c.start) && (c.end == null || t.start < c.end) && (i + 1 >= all.length || t.start < all[i + 1].start)) }));
+  return blocks.reverse().map(block => ({ ...block, lines: [...block.lines].reverse() }));
 }
 // The lines around a moment: `before` lines before the one said then, `after` lines after it.
 function around(turns, at, before, after) {
@@ -546,7 +546,7 @@ function renderBottom(state) {
   fill($("now-said"), turn ? [h("strong", {}, labelOf(turn.speaker, state.labels)), ` — ${turn.text}`] : "Personne n'a encore parlé.");
   const order = isLive() ? (state.info.voice ? { heard: state.info.voice.heard, done: state.info.voice.done } : null) : echoAt(state.orders || [], ui.cursor, 12);
   $("echo").textContent = order ? `« ${order.heard} » → ${order.done || "…"}` : "";
-  $("now-hint").textContent = open ? "Fermer ▾" : "Transcript ▴";
+  $("now-hint").textContent = open ? "Fermer ▴" : "Transcript ▾";
   $("now").setAttribute("aria-expanded", String(open));
   if ($("drawer").hidden === open) ui.drawerKey = "";
   $("drawer").hidden = !open;
@@ -559,19 +559,19 @@ function renderDrawer(state, index) {
   const tags = {};
   for (const item of cardsOf(state)) if (item.entry.passages[0]) tags[item.entry.passages[0].at] = item.kind;
   const current = ui.turns[index];
-  // the order box sits at the top: the last line said stays right above the bar
-  fill($("drawer"), !readOnly() && h("form", { id: "order", on: { submit: event => { event.preventDefault(); const box = event.target.querySelector("input");
-      if (box.value.trim()) api("/api/order", { text: box.value, ...(isLive() ? {} : { at: ui.cursor }) }).then(refresh).catch(error => say(error.message)); box.value = ""; } } },
-      h("label", { for: "order-text" }, "Donner un ordre"), h("input", { type: "text", id: "order-text", placeholder: "écarte la une" }), h("button", { class: "quiet" }, "Envoyer")),
-    byChapter(ui.turns.map((t, i) => ({ ...t, i })), state.chapters).map(block => [
+  fill($("drawer"), newestFirst(ui.turns.map((t, i) => ({ ...t, i })), state.chapters).map(block => [
     h("div", { class: "chapter-head" }, h("h2", {}, h("button", { on: { click: () => goTo(block.chapter.start) } }, block.chapter.title)),
       h("span", {}, `${stamp(block.chapter.start)} → ${block.chapter.end != null ? stamp(block.chapter.end) : isLive() ? "en cours" : stamp(duration(state))}`)),
     block.lines.map(t => h("button", { class: `tline${current && t.i === current.i ? " here" : ""}`, id: `line-${t.i}`, "aria-current": current && t.i === current.i ? "true" : null,
       on: { click: () => { ui.line = isLive() ? t.i : null; goTo(t.start); } } },
       h("span", { class: "at" }, stamp(t.start)), h("strong", {}, labelOf(t.speaker, state.labels)), h("span", {}, t.text),
-      tags[t.start] ? h("span", { class: `tag ${tags[t.start]}` }, tags[t.start]) : h("span", {})))]));
+      tags[t.start] ? h("span", { class: `tag ${tags[t.start]}` }, tags[t.start]) : h("span", {})))]),
+    !readOnly() && h("form", { id: "order", on: { submit: event => { event.preventDefault(); const box = event.target.querySelector("input");
+      if (box.value.trim()) api("/api/order", { text: box.value, ...(isLive() ? {} : { at: ui.cursor }) }).then(refresh).catch(error => say(error.message)); box.value = ""; } } },
+      h("label", { for: "order-text" }, "Donner un ordre"), h("input", { type: "text", id: "order-text", placeholder: "écarte la une" }), h("button", { class: "quiet" }, "Envoyer")));
   const line = $(`line-${index}`);
-  if (line) line.scrollIntoView({ block: index === ui.turns.length - 1 ? "end" : "nearest" });
+  if (index === ui.turns.length - 1) $("drawer").scrollTop = 0;  // the latest line is at the top
+  else if (line) line.scrollIntoView({ block: "nearest" });
 }
 
 // ---- moving in the meeting
