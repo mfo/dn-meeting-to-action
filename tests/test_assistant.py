@@ -940,3 +940,19 @@ def test_a_voice_is_named_from_the_page_but_not_in_the_film(dashboard):
     assert call(dashboard, "/api/speaker", {"action": "fondre", "speaker": "spk-1", "into": "spk-2"})[0] == 200
     dashboard.mode = "film"
     assert call(dashboard, "/api/speaker", {"action": "nommer", "speaker": "spk-1", "name": "Jacques"})[0] == 409
+
+
+# --- three bugs the review found
+
+
+def test_a_draft_also_waits_for_the_chunks_queued_live(tmp_path, monkeypatch):
+    import queue
+    from meeting_bot.assistant import assist
+
+    run = run_with(tmp_path)
+    items = queue.Queue()
+    monkeypatch.setattr(assist.threading, "Thread", lambda target, args, daemon: type("T", (), {"start": lambda self: None})())
+    assist.start_analysis(run, items)
+    items.put(("chunk", {}, 0.0))
+    assert run.waiting() == 1
+

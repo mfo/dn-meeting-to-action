@@ -74,14 +74,20 @@ def work_forever(run, items):
             items.task_done()
 
 
+def start_analysis(run, items):
+    """The live analysis, fed from `items`. A draft or a summary waits until no chunk waits in it either."""
+    run.waiting = items.qsize
+    threading.Thread(target=work_forever, args=(run, items), daemon=True).start()
+    return items
+
+
 def follow_capture(state):
     """Run until the capture stops and everything said has been analysed; the dashboard stays up after that."""
     meeting_dir, started_at = Path(state["dir"]), datetime.fromisoformat(state["started_at"])
     run = open_run(meeting_dir)
     run.clock = lambda: (datetime.now() - started_at).total_seconds()
     serve(run, state["name"], "direct", meeting_dir)
-    items = queue.Queue()
-    threading.Thread(target=work_forever, args=(run, items), daemon=True).start()
+    items = start_analysis(run, queue.Queue())
     pipeline = process.Pipeline(run, lambda chunk: items.put(("chunk", chunk, time.time())), lambda order, at, speaker: items.put(("order", order, at, speaker, time.time())))
     seen = {"check": 0.0, "segments": {}, "alerts": None}
     diarizer = diarize.Diarizer()
