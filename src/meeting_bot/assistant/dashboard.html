@@ -506,7 +506,11 @@ function renderCard(item, state, open) {
           cardFields(item, state),
           item.kind === "issue" && !state.repo && !readOnly() && h("label", { class: "field" }, "Dépôt GitHub (propriétaire/dépôt)",
             h("input", { type: "text", value: ui.repo || "", on: { input: event => { ui.repo = event.target.value.trim(); } } })),
-          (item.error || issue.refused || issue.uncertain) && h("p", { class: "error" }, item.error || issue.refused || issue.uncertain),
+          (item.error || issue.refused) && h("p", { class: "error" }, item.error || issue.refused),
+          // GitHub did not answer: the issue may exist; its list is one click away, and a second try is explicit
+          issue.uncertain && h("p", { class: "error" }, "GitHub n'a pas répondu : l'issue a peut-être été créée. ",
+            h("a", { href: `https://github.com/${state.repo}/issues`, target: "_blank", rel: "noreferrer" }, "Voir les issues du dépôt"), " · ",
+            !readOnly() && h("button", { class: "linkish", on: { click: () => gesture(item, "creer", { repo: state.repo, draft: issueDraft(ui.edits[item.entry.id] || item.fields), force: true }) } }, "Créer quand même")),
           item.draft && can("reprendre") && h("button", { class: "linkish", on: { click: () => gesture(item, "reprendre", { instruction: "Améliore la clarté." }) } }, "Réécrire avec pi")),
         ui.ctx && sidePassage(item, state))),
     !readOnly() && h("div", { class: "actions", style: "margin-top: 18px" },
@@ -555,8 +559,10 @@ function lastGesture(state) {
   const undo = ui.last.action === "plus_tard" ? () => { ui.front = item.entry.id; ui.last = null; ui.cardKey = ""; render(ui.raw); }
     : (item.gestures || []).includes("annuler") ? () => { ui.front = item.entry.id; ui.last = null; gesture(item, "annuler"); } : null;
   const what = { creer: "issue créée", mail_ouvert: "mail ouvert", pas_utile: "pas utile", plus_tard: "remise à plus tard" }[ui.last.action];
+  if (ui.last.action === "creer" && item.issue && item.issue.url)  // the issue itself, rather than a question about it
+    return h("p", { class: "meta" }, `Issue ${item.entry.id.slice(1)} créée : `, h("a", { href: item.issue.url, target: "_blank", rel: "noreferrer" }, item.issue.url));
   return undo ? h("button", { class: "linkish", on: { click: undo } }, `Annuler : ${what} « ${item.entry.text} »`)
-    : h("p", { class: "meta" }, `${item.kind === "issue" ? "Issue" : "Mail"} ${item.entry.id.slice(1)} : ${what}${ui.last.action === "creer" ? " — une issue créée ne se supprime pas d'ici" : ""}.`);
+    : h("p", { class: "meta" }, `${item.kind === "issue" ? "Issue" : "Mail"} ${item.entry.id.slice(1)} : ${what}.`);
 }
 
 // ---- the bottom bar and its transcript
