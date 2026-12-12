@@ -23,9 +23,11 @@ class EventLog:
     def __init__(self, path):
         self.path = path
         self.lock = threading.Lock()
-        self.events = []
+        self.events, self.cut = [], False
         if path.is_file():
-            for line in path.read_text().splitlines():
+            text = path.read_text()
+            self.cut = bool(text) and not text.endswith("\n")  # the next event must not be glued to the cut line
+            for line in text.splitlines():
                 try:
                     self.events.append(json.loads(line))
                 except json.JSONDecodeError:
@@ -36,7 +38,8 @@ class EventLog:
             event = {"v": VERSION, "n": len(self.events), "type": kind, "at": time.time(), "pos": round(float(pos), 3), **data}
             self.path.parent.mkdir(parents=True, exist_ok=True)
             with self.path.open("a") as output:
-                output.write(json.dumps(event, ensure_ascii=False) + "\n")
+                output.write(("\n" if self.cut else "") + json.dumps(event, ensure_ascii=False) + "\n")
+            self.cut = False
             self.events.append(event)
         return event
 

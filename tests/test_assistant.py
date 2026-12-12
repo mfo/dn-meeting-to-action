@@ -743,3 +743,11 @@ def test_an_order_is_run_after_what_was_said_before_it_and_is_not_meeting_conten
     assert seen == ["morceau", "valide le ticket 1", "morceau"]
     assert run.entry("e1")["status"] == "validee"
     assert len(run.turns()) == 3 and run.turns_done == 3
+
+
+def test_an_event_written_after_a_line_cut_by_a_crash_is_kept(tmp_path):
+    path = tmp_path / "journal.jsonl"
+    path.write_text('{"v": 1, "n": 0, "type": "meeting", "at": 0, "pos": 0}\n{"v": 1, "n": 1, "type": "tu')
+    log.EventLog(path).append("turn", 3.0, turn={"start": 1, "end": 3, "speaker": "spk-1", "text": "Bonjour."})
+
+    assert [event["type"] for event in log.EventLog(path).events] == ["meeting", "turn"]
