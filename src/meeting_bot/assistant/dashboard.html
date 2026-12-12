@@ -263,7 +263,8 @@ const LATER = ["Sorry for the confusion", "Don't touch this", "Won't do"];
 const LINES = ["let’s circle back", "we filed a ticket in june", "approved in three seconds", "velocity is vertical", "lgtm", "the checks are all green",
   "great catch, sorry for the confusion", "make no mistakes", "now the bot reviews the bot", "we don’t have a backup", "ship it to prod", "does anybody have greg’s number?",
   "I agree with Dario that we need to pace"];
-const ui = { raw: null, turns: [], cursor: 0, playing: false, speed: 1, front: null, ctx: false, drawer: false, line: null, last: null,
+// drawer: null until the person opens or closes the transcript; until then it is open while nothing waits in the pile
+const ui = { raw: null, turns: [], cursor: 0, playing: false, speed: 1, front: null, ctx: false, drawer: null, line: null, last: null,
   edits: {}, seen: null, cardKey: "", soundReady: false, lastTick: 0, lastPaint: 0, alerts: "" };
 const $ = id => document.getElementById(id);
 const sound = () => $("sound");
@@ -539,16 +540,18 @@ function lineIndex(state) {
   if (isLive()) return ui.turns.length - 1;
   return around(ui.turns, ui.cursor, 0, 0).index;
 }
+const drawerOpen = state => ui.drawer ?? !pile(cardsOf(state), ui.front).open.length;
 function renderBottom(state) {
-  const index = lineIndex(state), turn = ui.turns[index];
+  const index = lineIndex(state), turn = ui.turns[index], open = drawerOpen(state);
   $("now-at").textContent = turn ? stamp(turn.start) : "";
   fill($("now-said"), turn ? [h("strong", {}, labelOf(turn.speaker, state.labels)), ` — ${turn.text}`] : "Personne n'a encore parlé.");
   const order = isLive() ? (state.info.voice ? { heard: state.info.voice.heard, done: state.info.voice.done } : null) : echoAt(state.orders || [], ui.cursor, 12);
   $("echo").textContent = order ? `« ${order.heard} » → ${order.done || "…"}` : "";
-  $("now-hint").textContent = ui.drawer ? "Fermer ▾" : "Transcript ▴";
-  $("now").setAttribute("aria-expanded", String(ui.drawer));
-  $("drawer").hidden = !ui.drawer;
-  if (ui.drawer) renderDrawer(state, index);
+  $("now-hint").textContent = open ? "Fermer ▾" : "Transcript ▴";
+  $("now").setAttribute("aria-expanded", String(open));
+  if ($("drawer").hidden === open) ui.drawerKey = "";
+  $("drawer").hidden = !open;
+  if (open) renderDrawer(state, index);
 }
 function renderDrawer(state, index) {
   const key = JSON.stringify([ui.turns.length, index, state.chapters.map(c => [c.title, c.start]), cardsOf(state).length]);
@@ -879,7 +882,7 @@ $("speed").addEventListener("change", event => { ui.speed = Number(event.target.
 $("seek").addEventListener("input", event => goTo(Number(event.target.value)));
 $("prev-line").addEventListener("click", () => stepLine(-1));
 $("next-line").addEventListener("click", () => stepLine(1));
-$("now").addEventListener("click", () => { ui.drawer = !ui.drawer; ui.drawerKey = ""; render(ui.raw); });
+$("now").addEventListener("click", () => { ui.drawer = !drawerOpen(ui.raw || { entries: [] }); ui.drawerKey = ""; render(ui.raw); });
 $("open-journal").addEventListener("click", () => { $("journal").showModal(); loadEvents().catch(error => say(error.message)); });
 $("close-journal").addEventListener("click", () => $("journal").close());
 $("event-type").addEventListener("change", () => loadEvents());
