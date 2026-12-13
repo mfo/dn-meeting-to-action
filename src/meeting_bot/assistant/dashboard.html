@@ -184,9 +184,9 @@
   .alien-legs-a { animation: alien-step .5s steps(1) infinite; } .alien-legs-b { animation: alien-step .5s steps(1) .25s infinite; }
   @keyframes bot-laser { from { transform: translateX(0); } to { transform: translateX(var(--shot)); } }
   .bot-laser { position: absolute; width: 10px; height: 3px; border-radius: 2px; background: #FF3DDB; box-shadow: 0 0 8px #FF3DDB; animation: bot-laser linear forwards; pointer-events: none; }
-  .bot-say { display: none; position: absolute; bottom: 38px; left: 50%; margin-left: -6px; transform-origin: 6px 100%; padding: 3px 7px; border: 1.5px solid #021006;
+  .bot-say { display: none; position: absolute; z-index: 200; left: 0; bottom: 0; transform-origin: var(--tail, 10px) 100%; padding: 3px 7px; border: 1.5px solid #021006;
     border-radius: 9px; background: #E6FFE9; color: #021006; font-size: 10px; font-weight: 800; line-height: 1.2; white-space: nowrap; text-transform: uppercase; }
-  .bot-say::after { content: ""; position: absolute; left: 4px; bottom: -7px; border: 6px solid transparent; border-top-color: #021006; border-bottom: 0; }
+  .bot-say::after { content: ""; position: absolute; left: calc(var(--tail, 10px) - 6px); bottom: -7px; border: 6px solid transparent; border-top-color: #021006; border-bottom: 0; }
   .bot-say.on { display: block; animation: bot-pop .25s ease-out both; }
   #para.broken .para-canopy { display: none; }
   #para.crashed .para-bot { display: none; }
@@ -749,13 +749,13 @@ function startRobots(strip, para, head) {
   const showScore = () => { score.textContent = `SHIP ${tally.ship} – ${tally.pace} PACE`; };
   showScore();
   colors.forEach((color, i) => strip.insertAdjacentHTML("beforeend", `<span class="bot run"><span class="bot-body">${robotSvg(color, i % 2 ? "#FF3DDB" : "#39FF6A")}${ROBOT_CHOMP}${ROBOT_ALIEN}</span>`
-    + `<span class="bot-boom">${ROBOT_BOOM}</span><span class="bot-say"></span><span class="bot-spark">✦</span></span>`));
+    + `<span class="bot-boom">${ROBOT_BOOM}</span><span class="bot-spark">✦</span></span>`));
   para.innerHTML = `<svg width="44" height="62" viewBox="0 0 44 62" style="display:block;overflow:visible"><g class="para-canopy"><path d="M2 18 Q22 -6 42 18 Q37 14 32 18 Q27 13 22 18 Q17 13 12 18 Q7 14 2 18 Z" fill="#39FF6A" stroke="#0E1013"/>`
     + `<line x1="3" y1="18" x2="15" y2="38" stroke="#B8FFC9"/><line x1="22" y1="18" x2="22" y2="36" stroke="#B8FFC9"/><line x1="41" y1="18" x2="29" y2="38" stroke="#B8FFC9"/></g>`
     + `<g class="para-bot" transform="translate(7 34)">${robotSvg("#D97757", "#39FF6A").replace(/<svg[^>]*>|<\/svg>/g, "")}</g><g class="para-boom" transform="translate(-10 22)">${ROBOT_BOOM.replace(/<svg[^>]*>|<\/svg>/g, "")}</g></svg>`;
   const speed = () => 22 + Math.random() * 46;
   const bots = [...strip.querySelectorAll(".bot")].map((el, i) => ({
-    el, body: el.querySelector(".bot-body"), say: el.querySelector(".bot-say"), x: Math.random() * strip.clientWidth, dir: Math.random() < 0.5 ? 1 : -1,
+    el, body: el.querySelector(".bot-body"), say: strip.appendChild(Object.assign(document.createElement("span"), { className: "bot-say" })), x: Math.random() * strip.clientWidth, dir: Math.random() < 0.5 ? 1 : -1,
     v: speed(), mode: "run", t: 0, size: 1, team: i % 2 ? "pace" : "ship", form: null, formT: 0, led: el.querySelector(".bot-led"),
   }));
   const paint = b => b.el.setAttribute("class", `bot ${b.mode}${b.form ? " " + b.form : ""}`);
@@ -765,6 +765,21 @@ function startRobots(strip, para, head) {
     b.el.style.transform = `translateX(${b.x.toFixed(1)}px) scale(${(b.size * grown).toFixed(2)})`;
     b.el.style.zIndex = Math.round(b.size * grown * 10);
     b.el.style.setProperty("--dir", b.dir);
+  };
+  // bubbles live outside the bots, so they keep their size: each frame they are kept on screen and stacked, never on top of one another
+  const placeBubbles = w => {
+    const shown = bots.filter(b => b.say.classList.contains("on")).sort((p, q) => p.x - q.x), placed = [];
+    for (const b of shown) {
+      const width = b.say.offsetWidth, height = b.say.offsetHeight, mouth = b.x + 15 * b.size;
+      const left = Math.max(14, Math.min(w - width - 14, mouth - 12));  // room for the pop, which grows it by 15 %
+      let bottom = 32 * b.size + 8;
+      const hit = () => placed.find(o => left < o.left + o.width + 6 && o.left < left + width + 6 && bottom < o.bottom + o.height + 4 && o.bottom < bottom + height + 4);
+      for (let o = hit(); o; o = hit()) bottom = o.bottom + o.height + 6;
+      placed.push({ left, bottom, width, height });
+      b.say.style.left = `${left.toFixed(0)}px`;
+      b.say.style.bottom = `${bottom.toFixed(0)}px`;
+      b.say.style.setProperty("--tail", `${Math.max(8, Math.min(width - 8, mouth - left)).toFixed(0)}px`);
+    }
   };
   const shout = (b, text, delay) => {
     b.say.textContent = text;
@@ -868,6 +883,7 @@ function startRobots(strip, para, head) {
       }
       draw(b);
     }
+    placeBubbles(w);
     // now and then one comes down by parachute from the playhead; a third of the parachutes give way
     drop.wait -= dt;
     if (!drop.bot && drop.wait <= 0 && head) {
