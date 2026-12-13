@@ -5,6 +5,7 @@ import queue
 import signal
 import threading
 import time
+import urllib.request
 from datetime import datetime
 from pathlib import Path
 
@@ -48,8 +49,26 @@ def serve(run, title, mode, meeting_dir=None):
     stop_previous()
     dashboard = Dashboard(run, title, mode, meeting_dir=meeting_dir)
     url = dashboard.start()
-    STATE.write_text(json.dumps({"pid": os.getpid(), "url": url, "dir": str(meeting_dir or run.directory.parent)}))
+    STATE.write_text(json.dumps({"pid": os.getpid(), "url": url, "dir": str(meeting_dir or run.directory.parent), "guest": dashboard.guest_token}))
     return url
+
+
+def share_link(public_url=None):
+    """The read-only link to the running dashboard, through a tunnel to its port: ngrok's, unless another is named."""
+    if not STATE.exists() or not capture.alive(json.loads(STATE.read_text())["pid"], "meeting"):
+        raise SystemExit("Aucun tableau de bord ne tourne : `meeting start` d'abord.")
+    state = json.loads(STATE.read_text())
+    port = state["url"].rstrip("/").rsplit(":", 1)[1]
+    if not public_url:
+        try:  # the ngrok agent lists its tunnels on this machine only
+            with urllib.request.urlopen("http://127.0.0.1:4040/api/tunnels", timeout=3) as response:
+                tunnels = json.loads(response.read())["tunnels"]
+        except OSError:
+            tunnels = []
+        public_url = next((t["public_url"] for t in tunnels if t["public_url"].startswith("https") and t["config"]["addr"].endswith(f":{port}")), None)
+    if not public_url:
+        raise SystemExit(f"Aucun tunnel vers le port {port}. Lancez `ngrok http {port}` dans un autre terminal, puis relancez `meeting share`.")
+    return f"{public_url.rstrip('/')}/?invite={state['guest']}"
 
 
 def work_forever(run, items):

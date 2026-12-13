@@ -260,6 +260,7 @@
 
 <script>
 const TOKEN = "__TOKEN__";
+const GUEST = "__GUEST__" === "1";  // opened from a shared link: the page only watches
 const DONE = ["issue_creee", "mail_ouvert", "pas_utile"];
 const YES = ["✅ APPROVED", "LGTM", "Let's ship to prod", "The velocity is vertical"];
 const IGNORE = ["Sorry for the confusion", "Don't touch this", "Won't do"];
@@ -370,7 +371,7 @@ async function api(path, body) {
   return data;
 }
 const isLive = () => !ui.raw || ui.raw.mode === "direct";
-const readOnly = () => ui.raw && ui.raw.mode === "film";
+const readOnly = () => GUEST || (ui.raw && ui.raw.mode === "film");
 const say = text => { $("announce").textContent = text; };
 function duration(state) {
   const last = ui.turns.length ? ui.turns[ui.turns.length - 1].end : 0;
@@ -410,7 +411,7 @@ async function saveFields(item) {
 
 function renderBand(state) {
   const total = axisEnd(state), now = here(state), live = isLive();
-  $("mode").textContent = live ? "● EN DIRECT" : state.mode === "film" ? "FILM · lecture seule" : "REJEU";
+  $("mode").textContent = (live ? "● EN DIRECT" : state.mode === "film" ? "FILM · lecture seule" : "REJEU") + (GUEST && state.mode !== "film" ? " · invité" : "");
   $("mode").className = `badge${live ? " live" : ""}`;
   $("title").textContent = state.title; document.title = state.title;
   $("play").hidden = live || !state.has_sound;

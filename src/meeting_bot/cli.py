@@ -229,6 +229,8 @@ def main():
     imported.add_argument("--language", help="langue parlée, si ce n'est pas celle par défaut (fr, en…)")
     commands.add_parser("watch", help=argparse.SUPPRESS)
     commands.add_parser("status", help="indique si une capture est en cours")
+    share = commands.add_parser("share", help="donne un lien en lecture seule vers le tableau de bord, par un tunnel ngrok")
+    share.add_argument("url", nargs="?", help="adresse publique du tunnel, si ce n'est pas ngrok sur cette machine")
     args = parser.parse_args()
 
     config.HOME.mkdir(parents=True, exist_ok=True)
@@ -265,6 +267,10 @@ def main():
         reprocess_meeting(folder, args.setting, args.stage)
     elif args.command == "evaluate":
         evaluate_meeting(folder, args.setting)
+    elif args.command == "share":
+        from .assistant import assist as assistant
+
+        print(f"Lien invité, en lecture seule : {assistant.share_link(args.url)}\nIl donne à voir toute la réunion : ne le passez qu'aux participants, et coupez le tunnel après.")
     elif args.command == "dashboard":
         reopen_dashboard(folder)
     elif args.command == "assist":

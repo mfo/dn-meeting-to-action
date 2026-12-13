@@ -22,7 +22,7 @@ class Dashboard:
 
     def __init__(self, run, title, mode, port=None, meeting_dir=None):
         self.run, self.title, self.mode, self.meeting_dir = run, title, mode, meeting_dir
-        self.token = secrets.token_urlsafe(24)
+        self.token, self.guest_token = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
         self.errors, self.cursor_lock = {}, threading.Lock()
         handler = type("Handler", (Handler,), {"dashboard": self})
         self.server = ThreadingHTTPServer(("127.0.0.1", config.DASHBOARD_PORT if port is None else port), handler)
@@ -148,13 +148,17 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def allowed(self, url):
-        """Only this machine's own page: the Host check stops DNS rebinding, the token stops other sites' requests."""
+    def role(self, url):
+        """« owner » on this machine, « guest » through a shared link, None otherwise.
+
+        The Host check stops DNS rebinding: any other host, a tunnel included, needs the guest token, which only reads.
+        """
         port = self.server.server_address[1]
-        if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"):
-            return False
-        token = self.headers.get("X-Meeting-Token") or parse_qs(url.query).get("token", [""])[0]
-        return url.path == "/" or secrets.compare_digest(token, self.dashboard.token)
+        query = parse_qs(url.query)
+        token = self.headers.get("X-Meeting-Token") or query.get("token", query.get("invite", [""]))[0]
+        if self.headers.get("Host") in (f"127.0.0.1:{port}", f"localhost:{port}"):
+            return "owner" if url.path == "/" or secrets.compare_digest(token, self.dashboard.token) else None
+        return "guest" if secrets.compare_digest(token, self.dashboard.guest_token) else None
 
     def send_sound(self):
         """The meeting's sound, with byte ranges: a player cannot seek without them."""
@@ -175,12 +179,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlparse(self.path)
-        if not self.allowed(url):
+        role = self.role(url)
+        if not role:
             return self.reply(403, {"error": "forbidden"})
         query = parse_qs(url.query)
         try:
             if url.path == "/":
-                return self.reply(200, PAGE.read_text().replace("__TOKEN__", self.dashboard.token).encode(), "text/html; charset=utf-8")
+                token = self.dashboard.token if role == "owner" else self.dashboard.guest_token
+                page = PAGE.read_text().replace("__TOKEN__", token).replace("__GUEST__", "1" if role == "guest" else "")
+                return self.reply(200, page.encode(), "text/html; charset=utf-8")
             if url.path == "/audio":
                 return self.send_sound()
             if url.path == "/api/state":
@@ -197,7 +204,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         url = urlparse(self.path)
-        if not self.allowed(url):
+        if self.role(url) != "owner":  # a guest watches: every change stays with the person who runs the meeting
             return self.reply(403, {"error": "forbidden"})
         try:
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")

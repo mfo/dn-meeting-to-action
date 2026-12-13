@@ -710,6 +710,24 @@ def test_requests_from_elsewhere_are_refused(dashboard):
     assert by_id(dashboard, "e1")["status"] == "a_traiter"
 
 
+def test_a_shared_link_only_watches(dashboard):
+    import urllib.request
+
+    tunnel = "abcd.ngrok-free.app"
+    assert call(dashboard, "/", token=False, host=tunnel)[0] == 403  # the page alone no longer hands out a token
+    request = urllib.request.Request(dashboard.url + f"?invite={dashboard.guest_token}", headers={"Host": tunnel})
+    with urllib.request.urlopen(request) as response:
+        page = response.read().decode()
+    assert dashboard.guest_token in page and dashboard.token not in page and 'const GUEST = "1" === "1"' in page
+    guest = {"X-Meeting-Token": dashboard.guest_token, "Host": tunnel}
+    with urllib.request.urlopen(urllib.request.Request(dashboard.url + "api/state", headers=guest)) as response:
+        assert response.status == 200
+    with pytest.raises(urllib.error.HTTPError) as refused:
+        urllib.request.urlopen(urllib.request.Request(dashboard.url + "api/entries/e1", b'{"action": "pas_utile"}', guest))
+    assert refused.value.code == 403 and by_id(dashboard, "e1")["status"] == "a_traiter"
+    assert 'const GUEST = "" === "1"' in call(dashboard, "/", token=False)[1]  # this machine's page keeps every gesture
+
+
 # --- one feed for live and replay
 
 

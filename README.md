@@ -102,6 +102,22 @@ Une seule région est annoncée aux lecteurs d'écran : quand une carte arrive e
 fait. Le fond (une pluie de phrases et des robots qui se disputent) est décoratif et s'arrête quand
 le système demande de réduire les animations.
 
+### Partager le direct
+
+Pour que des collègues suivent la pile, ouvrez un tunnel vers le tableau de bord, puis demandez le
+lien invité :
+
+```sh
+ngrok http 8765   # dans un autre terminal
+meeting share     # imprime https://….ngrok-free.app/?invite=…
+```
+
+Le lien ne fait que regarder : la page s'ouvre sans boutons, et le serveur refuse toute écriture
+qui ne vient pas de cette machine. Hors de 127.0.0.1, rien ne s'ouvre sans le jeton invité, et le
+jeton de la page locale n'est jamais servi. Le son, le transcript et les brouillons passent alors
+par le tunnel : prévenez-en les participants, et coupez-le après la réunion. `meeting share <url>`
+accepte un autre tunnel que ngrok.
+
 ### À la voix
 
 Dites le mot d'appel puis un ordre : « OK ordinateur, écarte la une ». Tout participant peut donner
