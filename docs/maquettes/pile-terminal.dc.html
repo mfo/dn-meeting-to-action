@@ -163,7 +163,6 @@ button{cursor:pointer}
 <span><strong style="color: var(--text)">{{left}}</strong> à traiter</span>
 <span style="flex: 1; height: 4px; border-radius: 2px; background: var(--line); position: relative; overflow: hidden"><span style="position: absolute; left: 0; top: 0; bottom: 0; width: {{progress}}; background: var(--accent)"></span></span>
 <span>{{doneCount}} faites · {{dropCount}} pas utiles</span>
-<label style="display: flex; align-items: center; gap: 8px; min-height: 44px; color: var(--text); cursor: pointer"><input type="checkbox" checked="{{ctxOpen}}" onChange="{{toggleCtx}}" style="width: 18px; height: 18px; accent-color: var(--accent)"></input>Passage autour</label>
 </div>
 
 <div style="width: 100%; max-width: {{wide}}">
@@ -177,6 +176,7 @@ button{cursor:pointer}
 <span style="font-size: 13px; color: var(--muted)">{{cur.owner}} · {{cur.due}}</span>
 <span style="flex: 1"></span>
 <button onClick="{{cur.listen}}" style="height: 30px; padding: 0 12px; border-radius: var(--rb); border: 1px solid var(--border); background: transparent; color: var(--accent); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums">▶ {{cur.at}}</button>
+<label style="display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 13px; color: var(--text); cursor: pointer"><input type="checkbox" checked="{{ctxOpen}}" onChange="{{toggleCtx}}" style="width: 18px; height: 18px; accent-color: var(--accent)"></input>Passage autour</label>
 </div>
 <p style="margin: 0; font-size: 13px; line-height: 1.45; color: var(--text2)"><strong style="color: var(--text)">{{cur.who}}</strong> — « {{cur.said}} »</p>
 

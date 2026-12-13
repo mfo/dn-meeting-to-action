@@ -502,7 +502,9 @@ function renderCard(item, state, open) {
           h("div", { class: "row" },
             h("span", { class: `kind ${item.kind}`, id: `card-${item.entry.id}` }, `${item.kind === "issue" ? "Issue" : "Mail"} ${item.entry.id.slice(1)}`),
             h("span", { class: "meta" }, [who(item, state), item.entry.due].filter(Boolean).join(" · ")),
-            h("button", { class: "listen", "aria-label": `Écouter le passage à ${stamp(at)}`, on: { click: () => listen(at) } }, `▶ ${stamp(at)}`)),
+            h("button", { class: "listen", "aria-label": `Écouter le passage à ${stamp(at)}`, on: { click: () => listen(at) } }, `▶ ${stamp(at)}`),
+            // one choice for every card, kept when the next one comes up
+            h("label", { class: "check" }, h("input", { type: "checkbox", checked: ui.ctx, on: { change: event => { ui.ctx = event.target.checked; ui.cardKey = ""; render(ui.raw); } } }), "Passage autour")),
           passage && h("p", { class: "quote" }, h("strong", {}, labelOf(passage.speaker, voiceNames(state))), ` — « ${passage.text} »`),
           cardFields(item, state),
           item.kind === "issue" && !state.repo && !readOnly() && h("label", { class: "field" }, "Dépôt GitHub (propriétaire/dépôt)",
@@ -548,8 +550,7 @@ function renderMain(state) {
     h("div", { class: `wrap${ui.ctx ? " wide" : ""} progress` },
       h("span", {}, h("strong", {}, String(open.length)), " à traiter"),
       h("span", { class: "meter", "aria-hidden": "true" }, h("span", { style: `width:${cards.length ? handled / cards.length * 100 : 0}%` })),
-      h("span", {}, `${done.filter(i => i.status !== "pas_utile").length} faites · ${done.filter(i => i.status === "pas_utile").length} pas utiles`),
-      h("label", { class: "check" }, h("input", { type: "checkbox", checked: ui.ctx, on: { change: event => { ui.ctx = event.target.checked; ui.cardKey = ""; render(ui.raw); } } }), "Passage autour")),
+      h("span", {}, `${done.filter(i => i.status !== "pas_utile").length} faites · ${done.filter(i => i.status === "pas_utile").length} pas utiles`)),
     top ? renderCard(top, state, open.length) : cards.length || state.info.finished ? renderDone(state, done)
       : h("div", { class: "wrap empty" }, h("p", { class: "big-title" }, "Rien pour l'instant."), h("p", { class: "meta" }, "Les issues et les mails apparaîtront ici dès que la réunion en laisse.")),
     ui.last && !readOnly() && lastGesture(state));
