@@ -533,7 +533,7 @@ function renderDone(state, done) {
       item.issue && item.issue.url && h("p", {}, h("a", { href: item.issue.url, target: "_blank", rel: "noreferrer" }, item.issue.url)),
       item.draft && h("p", {}, item.draft))),
     !recap && !readOnly() && h("button", { class: "quiet", style: "align-self: center", disabled: state.info.summarizing, on: { click: summarize } }, state.info.summarizing ? "Résumé en cours…" : "Générer le résumé"),
-    recap && h("details", { class: "recap", open: true }, h("summary", {}, "Résumé de la réunion"), h("p", {}, recap.text)));
+    recap && h("details", { class: "recap", open: true }, h("summary", {}, "Résumé de la réunion"), h("p", {}, recap.text), copyButton(recap.text)));
 }
 function renderMain(state) {
   const cards = cardsOf(state), { open, done } = pile(cards, ui.front), top = open[0];
@@ -660,9 +660,23 @@ async function summarize() {
   try { await api("/api/summary", isLive() ? {} : { at: ui.cursor }); say("Le résumé sera écrit dès que l'analyse est à jour."); } catch (error) { say(error.message); }
   ui.cardKey = ""; await refresh(); renderRecap(ui.raw);
 }
+// the page is served from this machine or over https, where the clipboard API is allowed; older browsers get a selection
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); }
+  catch {
+    const area = Object.assign(document.createElement("textarea"), { value: text });
+    document.body.append(area); area.select(); document.execCommand("copy"); area.remove();
+  }
+  ui.copiedAt = Date.now();
+  say("Résumé copié.");
+}
+function copyButton(text) {
+  const label = () => Date.now() - (ui.copiedAt || 0) < 2000 ? "Copié ✓" : "Copier";
+  return h("button", { class: "quiet", on: { click: async event => { const button = event.currentTarget; await copy(text); button.textContent = label(); setTimeout(() => { button.textContent = label(); }, 2100); } } }, label());
+}
 function renderRecap(state) {
   if (!state) return;
-  fill($("recap-body"), state.recap ? h("div", { id: "recap-text" }, state.recap.text)
+  fill($("recap-body"), state.recap ? h("div", {}, h("div", { class: "row", style: "justify-content: flex-end" }, copyButton(state.recap.text)), h("div", { id: "recap-text" }, state.recap.text))
     : h("div", {}, h("p", { class: "meta" }, state.info.summarizing ? "Le résumé s'écrit dès que l'analyse n'a plus rien en attente…" : "Pas encore de résumé. Il s'écrit à la fin de la réunion, ou maintenant :"),
       !readOnly() && !state.info.summarizing && h("button", { class: "quiet", on: { click: summarize } }, "Générer le résumé")));
 }
