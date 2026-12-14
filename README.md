@@ -1,5 +1,7 @@
 # meeting-bot
 
+<img width="1727" alt="La pile en fin de rejeu, textes de la réunion masqués" src="docs/capture.png" />
+
 Un assistant de réunion qui tourne entièrement sur ce Mac : il enregistre la réunion, la transcrit
 au fil de l'eau, et en tire ce qu'il faut faire ensuite : des issues à créer et des mails à envoyer,
 déjà rédigés, dans une pile que vous videz pendant ou après la réunion. Puis il rédige le compte
