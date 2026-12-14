@@ -69,8 +69,8 @@ meeting replay ~/meetings/2026-12-10-point-hebdo --film   # la revoit telle qu'e
 ### Le tableau de bord
 
 `meeting start` affiche son adresse, `http://127.0.0.1:8765/` par défaut. La page n'est servie
-qu'à cette machine et ne charge rien d'extérieur. Des captures de la pile, prises sur la réunion
-de test, sont dans `docs/captures/`, et la maquette qui sert de modèle dans `docs/maquettes/`.
+qu'à cette machine et ne charge rien d'extérieur. La maquette qui sert de modèle est dans
+`docs/maquettes/`.
 
 La page est une pile, sur le modèle de `docs/maquettes/pile-terminal.dc.html` :
 
