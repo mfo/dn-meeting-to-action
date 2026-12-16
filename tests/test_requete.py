@@ -25,6 +25,10 @@ from meeting_bot.assistant.requete import Refused, cage, interroger, reduce
         ("SELECT count(DISTINCT u.email) FROM users u", "colonne interdite : email"),
         ("SELECT value AS v FROM champs LIMIT 5", "colonne interdite : value"),
         ("SELECT nom, prenom FROM individuals", "colonne interdite : nom"),
+        ("SELECT api_entreprise_token FROM procedures", "colonne interdite : api_entreprise_token"),
+        ("SELECT count(*) FROM procedures WHERE api_particulier_token IS NOT NULL", "colonne interdite : api_particulier_token"),
+        ("SELECT notification_email FROM procedures", "colonne interdite : notification_email"),
+        ("SELECT encrypted_password FROM users", "colonne interdite : encrypted_password"),
         ("", "requête vide"),
         ("SELECT 1 -- ; DROP TABLE dossiers\n; DELETE FROM dossiers", "une seule instruction"),
     ],
@@ -39,6 +43,7 @@ def test_the_cage_lets_one_read_through_with_a_row_limit():
     assert caged.startswith("SELECT * FROM (\nWITH d AS") and caged.endswith(f"LIMIT {requete.ROW_LIMIT}")
     assert ";" not in caged
     assert cage("select count(*) from dossiers -- les déposés").endswith(f"LIMIT {requete.ROW_LIMIT}")
+    assert cage("SELECT count(*) FROM types_de_champ WHERE type_champ = 'email'")  # a value in a literal is no column
 
 
 def test_a_result_that_names_people_is_withheld_and_a_big_one_is_cut():

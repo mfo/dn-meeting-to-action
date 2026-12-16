@@ -24,13 +24,23 @@ FORBIDDEN = re.compile(
     r"pg_stat_file|pg_advisory\w*|lo_\w+|dblink\w*|nextval|setval|txid_\w+|query_to_xml\w*)\b",
     re.IGNORECASE,
 )
-# what names or reaches a person: never asked for, never shown, even counted under another name
-PERSONAL = re.compile(
-    r"\b(email|e_mail|mail|nom|prenom|first_name|last_name|full_name|given_name|family_name|adresse|address|"
-    r"telephone|phone|phone_number|siret|siren|nir|iban|birthdate|date_de_naissance|ip|current_sign_in_ip|"
-    r"last_sign_in_ip|value|value_json|external_id|data|encrypted_\w+|password\w*|token\w*)\b",
-    re.IGNORECASE,
-)
+# what names or reaches a person, or opens a door: never asked for, never shown, even counted under another name.
+# A name is cut at its underscores and each part is checked: api_entreprise_token is a token, notification_email an e-mail
+PERSONAL_PARTS = {
+    "email", "mail", "nom", "prenom", "name", "adresse", "address", "telephone", "phone", "siret", "siren", "nir", "iban",
+    "birthdate", "birthday", "naissance", "ip", "value", "data", "token", "password", "secret", "encrypted", "key", "otp",
+}
+IDENTIFIER = re.compile(r"[a-z_][a-z0-9_]*", re.IGNORECASE)
+
+
+def personal_word(sql):
+    """The first identifier of a query, or column name, that names a person or a secret; None if there is none."""
+    for word in IDENTIFIER.findall(re.sub(r"'[^']*'", "''", sql)):  # a word inside a string literal is no column
+        if PERSONAL_PARTS & set(word.lower().split("_")):
+            return word
+    return None
+
+
 ROW_LIMIT = 200  # the most rows a query may return
 SHOWN_ROWS = 10  # the most rows that go back into the prompt, and onto the card
 MAX_CALLS = 6
@@ -61,15 +71,15 @@ def cage(sql):
     found = FORBIDDEN.search(sql)
     if found:
         raise Refused(f"mot interdit : {found.group(0)}")
-    found = PERSONAL.search(sql)
+    found = personal_word(sql)
     if found:
-        raise Refused(f"colonne interdite : {found.group(0)} (données personnelles)")
+        raise Refused(f"colonne interdite : {found} (données personnelles ou secret)")
     return f"SELECT * FROM (\n{sql}\n) AS resultat LIMIT {ROW_LIMIT}"
 
 
 def personal(header):
     """The result columns that would name or reach a person, whatever the query called them."""
-    return [name for name in header if PERSONAL.search(name.replace(" ", "_"))]
+    return [name for name in header if personal_word(name.replace(" ", "_"))]
 
 
 def reduce(rows):
@@ -122,7 +132,7 @@ class Database:
             "SELECT column_name, data_type FROM information_schema.columns "
             f"WHERE table_schema = 'public' AND table_name = '{table}' ORDER BY ordinal_position"
         )
-        kept = [f"{name} ({kind})" for name, kind in rows[1:] if not PERSONAL.search(name)]
+        kept = [f"{name} ({kind})" for name, kind in rows[1:] if not personal_word(name)]
         if not kept:
             raise Refused(f"table inconnue : {table}")
         return kept
