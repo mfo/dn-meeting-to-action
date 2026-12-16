@@ -56,7 +56,8 @@ def execute(sql):
                           input=script, capture_output=True, text=True)
     seconds = round(time.monotonic() - start, 1)
     if done.returncode:
-        raise RuntimeError(done.stderr.strip().splitlines()[-1] if done.stderr.strip() else "échec psql")
+        lines = [line.strip() for line in done.stderr.splitlines() if line.strip()]
+        raise RuntimeError(next((line for line in lines if line.startswith(("ERROR", "FATAL", "psql:"))), lines[-1] if lines else "échec psql"))
     rows = list(csv.reader(io.StringIO(done.stdout)))
     return rows, seconds
 
@@ -168,13 +169,17 @@ def main():
     expected = json.loads(cache.read_text()) if cache.exists() else {}
     for q in questions:
         if q["id"] not in expected:
-            rows, seconds = execute(cage(references[q["id"]]))
+            try:
+                rows, seconds = execute(cage(references[q["id"]]))
+            except (ValueError, RuntimeError) as error:  # a reference that fails on this base: said, then left out
+                print(f"! {q['id']} référence en échec sur cette base : {error}", flush=True)
+                continue
             expected[q["id"]] = {"rows": rows, "db_s": seconds}
     OUT.mkdir(exist_ok=True)
     cache.write_text(json.dumps(expected, ensure_ascii=False, indent=1))
     results = []
     for q in questions:
-        if args.only and q["id"] not in args.only:
+        if args.only and q["id"] not in args.only or q["id"] not in expected:
             continue
         if args.node:
             r = run_node(q, args, expected[q["id"]]["rows"])
