@@ -149,7 +149,8 @@ def run_node(question, args, reference):
     rows = [answer.result["header"], *answer.result["rows"]] if answer.result.get("header") else []
     ok = answer.etat == "chiffre" and same(rows, reference)
     return {"id": question["id"], "ok": ok, "etat": answer.etat, "raison": answer.raison, "tries": answer.tries,
-            "rows": rows[:3], "calls": answer.calls, "total_s": round(time.monotonic() - start, 1)}
+            "rows": rows[:3], "calls": answer.calls, "total_s": round(time.monotonic() - start, 1),
+            "db_s": answer.result.get("db_s", 0), "model_s": round(answer.seconds - answer.result.get("db_s", 0), 1)}
 
 
 def main():
@@ -184,7 +185,7 @@ def main():
         if args.node:
             r = run_node(q, args, expected[q["id"]]["rows"])
             results.append(r)
-            print(f"{'✓' if r['ok'] else '✗'} {q['id']} {r['total_s']:>6}s appels={r['calls']} {r['etat']} "
+            print(f"{'✓' if r['ok'] else '✗'} {q['id']} {r['total_s']:>6}s (base {r['db_s']} s, modèle {r['model_s']} s) appels={r['calls']} {r['etat']} "
                   f"attendu={expected[q['id']]['rows'][1:3]} obtenu={r['rows'][1:3] or r['raison']}", flush=True)
             continue
         r = run_one(q, args, expected[q["id"]]["rows"])
