@@ -983,6 +983,72 @@ def test_the_notes_get_the_done_cards_by_chapter_and_the_rest_apart(tmp_path):
     assert "## Non traitées\n\n- Issue : Rust" in rest and "moi" not in text.lower().split()
 
 
+CHIFFRES = settings.load("chiffres")
+
+
+def number_op(question, form="question", confidence=0.9, said="", quote="Il faut passer en asynchrone.", id="", kind="creer", tour=1):
+    return {**op(kind, question, id=id, quote=quote, type="chiffre", confidence=confidence, tour=tour), "question": question, "forme": form, "valeur_dite": said, "echeance": ""}
+
+
+def numbers_seen(run):
+    return [(e["entree"], e["envoye"], e["motif"]) for e in run.log.of("chiffre_route")]
+
+
+def test_a_number_the_model_sees_is_routed_by_the_code_and_looked_up_in_the_background(tmp_path):
+    answer = {"count": 1, "header": ["n"], "rows": [["1522"]]}
+    run = Run(tmp_path, CHIFFRES, chat=Model(
+        {"ops": [number_op("Combien de démarches publiées ont un titre de section conditionné ?", form="hypothese", said="peu"),
+                 number_op("Combien d'erreurs Sentry sur l'export ?", form="hors_base"),
+                 number_op("Combien de dossiers d'après la gazette ?", form="deja_source"),
+                 number_op("Combien de démarches utilisent le routage ?", confidence=0.5)]},
+        {"outil": "sql", "argument": "SELECT 1522 AS n"}), base=Base(answer))  # fmt: skip
+    run.feed(FIRST)
+    entry = run.content("e1")
+    assert entry["type"] == "chiffre" and entry["forme"] == "hypothese" and entry["valeur_dite"] == "peu" and not entry["frozen"]
+    assert numbers_seen(run) == [("e1", True, None), (None, False, "hors base"), (None, False, "chiffre déjà donné avec sa source"),
+                                 (None, False, "confiance 0.50 sous le seuil des chiffres de 0.70")]  # fmt: skip
+    assert [e["forme"] for e in run.log.of("chiffre_detecte")] == ["hypothese", "hors_base", "deja_source", "question"]
+    run.jobs.join()
+    assert run.content("e1")["reponse"]["result"]["rows"] == [["1522"]] and run.entry("e1")["gestures"] == ["garder", "pas_utile", "plus_tard"]
+
+    again = Run(tmp_path, CHIFFRES, chat=Forbidden())  # the film: neither the model nor the base
+    assert again.content("e1")["reponse"] == run.content("e1")["reponse"] and numbers_seen(again) == numbers_seen(run)
+
+
+def test_numbers_are_capped_per_chapter_and_per_three_minutes(tmp_path):
+    late = chunk(turn(400, "spk-1", "Et les brouillons ?"), turn(700, "spk-2", "Et les corrections ?"), turn(1000, "spk-1", "Et les usagers ?"),
+                 turn(1300, "spk-2", "Et les instructeurs ?"), through=6)  # fmt: skip
+    run = Run(tmp_path, CHIFFRES, chat=Model(
+        {"ops": [number_op("Combien de démarches publiées ?"), number_op("Combien de dossiers déposés hier ?", quote="Est-ce qu'on prévient par courriel ?")]},
+        {"ops": [number_op(f"Combien de {what} ?", quote=f"Et les {what} ?", tour=i)
+                 for i, what in enumerate(("brouillons", "corrections", "usagers", "instructeurs"), 1)]}))  # fmt: skip
+    run.feed(FIRST)
+    run.feed(late)
+    assert numbers_seen(run)[1] == (None, False, "plafond de 1 chiffre par tranche de 3 minutes")
+    assert [e[1] for e in numbers_seen(run)[2:]] == [True, True, False, False]
+    assert numbers_seen(run)[-1][2] == "plafond de 3 chiffres par chapitre"
+
+
+def test_two_numbers_marked_not_useful_raise_the_threshold_for_the_rest_of_the_meeting(tmp_path):
+    far = lambda start, text: chunk(turn(start, "spk-1", text), through=int(start))
+    run = Run(tmp_path, CHIFFRES, chat=Model(
+        {"ops": [number_op("Combien de démarches publiées ?")]},
+        {"ops": [number_op("Combien de dossiers déposés hier ?", quote="Et hier ?")]},
+        {"outil": "sql", "argument": "SELECT 1 AS n"}, {"outil": "sql", "argument": "SELECT 1 AS n"},
+        {"ops": [number_op("Combien de brouillons ?", quote="Et les brouillons ?", confidence=0.75)]}), base=Base(*[{"count": 1, "header": ["n"], "rows": [["1"]]}] * 2))  # fmt: skip
+    run.jobs = __import__("queue").Queue()  # held: the two look-ups run here, in order, between the analyses
+    run.feed(FIRST)
+    run.feed(far(400, "Et hier ?"))
+    for _ in range(2):
+        run.jobs.get()()
+    for entry_id in ("e1", "e2"):
+        run.resume(entry_id, {"action": "pas_utile"})
+    assert [e["seuil"] for e in run.log.of("seuil_chiffre")] == [0.8]
+    run.feed(far(800, "Et les brouillons ?"))
+    assert numbers_seen(run)[-1] == (None, False, "confiance 0.75 sous le seuil des chiffres de 0.80")
+    assert numbers_seen(Run(tmp_path, CHIFFRES, chat=Forbidden())) == numbers_seen(run)  # the same threshold, at the same moment
+
+
 def test_the_notes_get_the_kept_numbers_with_their_query_and_the_others_apart(tmp_path, monkeypatch):
     from meeting_bot.assistant import assist
 

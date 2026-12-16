@@ -1,0 +1,21 @@
+{
+  "prompt": "analyse-v7",
+  "model": "qwen4:35b-a3b",
+  "think": true,
+  "chunk_turns": 8,
+  "chunk_chars": 3500,
+  "min_confidence": 0.6,
+  "types": [
+    "issue",
+    "mail",
+    "chiffre"
+  ],
+  "summary": false,
+  "due": true,
+  "command_prompt": "commande-v2",
+  "min_confidence_chiffre": 0.7,
+  "chiffre_per_chapter": 3,
+  "chiffre_window_seconds": 180,
+  "chiffre_per_window": 1,
+  "chiffre_raise": 0.1
+}

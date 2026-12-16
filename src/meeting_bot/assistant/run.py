@@ -25,7 +25,7 @@ LOG_NAME = "journal.jsonl"
 GESTURES = graphs.GESTURES
 LEGACY = {"ecarter": "pas_utile"}  # what older logs called a gesture of today; « valider » only froze the entry
 TAKEN = ("editer", "creer", "mail_ouvert", "garder", "pas_utile")  # a person took the card: the model no longer touches it
-INNER = ("model_call", "effect", "operation", "understood")  # written even inside an event already written
+INNER = ("model_call", "effect", "operation", "understood", "seuil_chiffre")  # written even inside an event already written
 DEFERRED = ("auto", "suivi")  # gestures the code made in the background, never replayed as a person's
 
 
@@ -41,6 +41,7 @@ class Deps:
     lookup: Callable | None = None
     draft: Callable | None = None
     publish: Callable | None = None
+    number_threshold: Callable | None = None  # the confidence a « chiffre » needs now
 
 
 def entry_thread(entry_id):
@@ -75,7 +76,7 @@ class Run:
         self.deps = Deps(
             calls=self.calls, setting=setting, glossary=glossary, effects=effects, entry=self.content, ready=self.ready,
             lookup=self.lookup if "lookup" in actions else None, draft=self.draft, publish=self.publish,
-            names=lambda: speakers.names(self.log.events),
+            names=lambda: speakers.names(self.log.events), number_threshold=self.number_threshold,
         )  # fmt: skip
         checkpointer = MemorySaver()  # the graphs' state lives in memory only: the log rebuilds it
         self.meeting = graphs.build_meeting_graph(self.deps, checkpointer)
@@ -130,7 +131,7 @@ class Run:
         recorded = list(self.log.events)
         calls = [event for event in recorded if event["type"] == "model_call"]
         for event in recorded:
-            self.replayed_pos = event["pos"]
+            self.replayed_pos, self.replayed_n = event["pos"], event["n"]
             # a chunk is written after its analysis, an order before its interpretation
             if event["type"] == "chunk":
                 self.calls.forced = next((c for c in reversed(calls) if c["n"] < event["n"] and c["node"] == "analyser"), None)
@@ -220,8 +221,15 @@ class Run:
             }  # fmt: skip
             for outcome in values["outcomes"]:
                 self.emit("operation", values["ready"], call=values.get("call"), **outcome)
+                if outcome.get("type") == "chiffre" and outcome["op"] == "creer":
+                    self.emit("chiffre_detecte", values["ready"], entree=outcome["entry"], forme=outcome["forme"], confiance=outcome["confidence"], texte=outcome["text"])
+                    self.emit("chiffre_route", values["ready"], entree=outcome["entry"], envoye=outcome["applied"], motif=None if outcome["applied"] else outcome["reason"])
             self.steps.append(step)
         self.open_entries()
+        for outcome in values["outcomes"]:  # off the analysis' path: the next chunk never waits for a number
+            if outcome.get("type") == "chiffre" and outcome["op"] == "creer" and outcome["applied"] and self.recording and not self.rebuilding:
+                entry = self.content(outcome["entry"])
+                self.in_background(lambda entry_id=entry["id"], at=entry["at"]: self.look_up(entry_id, at))
         if self.follow_drafts and self.recording:
             for entry_id in set(step["touched"]):
                 threading.Thread(target=self.follow_draft, args=(entry_id,), daemon=True).start()
@@ -302,11 +310,14 @@ class Run:
             self.busy.add(entry_id)
         try:
             pos = self.position()
+            before = self.number_threshold() if payload["action"] == "pas_utile" else None
             self.emit("action", pos, kind=payload["action"], entry=entry_id, params={k: v for k, v in payload.items() if k != "action"})
             self.depth += 1
             if payload["action"] in TAKEN:
                 self.freeze(entry_id, pos, payload.get("text"))
             values = self.entries.invoke(Command(resume=payload), thread)
+            if before is not None and self.number_threshold() > before:  # shown in the Journal
+                self.emit("seuil_chiffre", pos, seuil=round(self.number_threshold(), 2), raison="deux chiffres de suite marqués pas utiles")
             if values.get("draft") and self.recording:  # the log is the truth; the file is its readable copy
                 self.drafts_dir.mkdir(parents=True, exist_ok=True)
                 (self.drafts_dir / f"{entry_id}.md").write_text(values["draft"])
@@ -466,6 +477,27 @@ class Run:
         if self.recording and not self.rebuilding:
             self.in_background(lambda: self.look_up(entry_id, at))
         return entry_id
+
+    def number_threshold(self):
+        """The confidence a « chiffre » needs: it climbs each time two number cards in a row are marked not useful."""
+        threshold, refused = getattr(self.setting, "min_confidence_chiffre", 0.7), 0
+        # a rebuild reads the log up to the event it replays: the threshold is the one the meeting had then
+        until = self.replayed_n if self.rebuilding else float("inf")
+        for event in self.log.of("action"):
+            if event["n"] >= until:
+                break
+            entry = event.get("entry")
+            if event["kind"] not in ("pas_utile", "garder") or not entry:
+                continue
+            try:
+                if self.content(entry)["type"] != "chiffre":
+                    continue
+            except StopIteration:
+                continue
+            refused = refused + 1 if event["kind"] == "pas_utile" else 0
+            if refused == 2:
+                threshold, refused = threshold + getattr(self.setting, "chiffre_raise", 0.1), 0
+        return threshold
 
     def look_up(self, entry_id, at):
         entry = self.content(entry_id)

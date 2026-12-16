@@ -18,6 +18,7 @@ ACTION_TYPES = ["issue", "mail"]  # what the meeting leaves to do, from analyse-
 ALL_TYPES = TYPES + ACTION_TYPES
 ISSUE_TYPES = ("action", "ticket", "issue")
 OPERATIONS = ["creer", "preciser", "fermer", "fusionner", "retirer"]
+FORMS = ["question", "estimation", "hypothese", "tache", "hors_base", "deja_source", ""]  # of a « chiffre »; the last two make no card
 COMMANDS = ["valider", "ecarter", "completer", "preparer_issue", "nouveau_sujet", "ajouter_lien", "capturer_ecran", "interroger_base", "inconnue"]
 REFERENCE = re.compile(r"\b(?:PR|pull request|issue|ticket)\s*(?:numéro|n°|#)?\s*(\d{3,6})\b", re.IGNORECASE)
 SENTENCE_END = re.compile(r"(?<=[.!?…])\s+")
@@ -127,6 +128,9 @@ def analysis_schema(turn_count, ids, setting=None):
     if getattr(setting, "due", False):
         operation["properties"]["echeance"] = {"type": "string"}
         operation["required"].append("echeance")
+    if "chiffre" in (getattr(setting, "types", ()) or ()):
+        operation["properties"].update(question={"type": "string"}, forme={"type": "string", "enum": FORMS}, valeur_dite={"type": "string"})
+        operation["required"] += ["question", "forme", "valeur_dite"]
     topic = {
         "type": "object",
         "properties": {"change": {"type": "boolean"}, "titre": {"type": "string"}},
@@ -174,7 +178,22 @@ def analysis_input(state, glossary, summary=True, names=None):
     ])  # fmt: skip
 
 
-def apply_operations(state, min_confidence, pos=0.0, min_chapter_seconds=180):
+def route_number(operation, entries, chapter, at, setting, threshold):
+    """Why a « chiffre » the model saw makes no card, or None when it goes to the base. The code routes."""
+    form = operation.get("forme", "")
+    if form in ("hors_base", "deja_source"):
+        return {"hors_base": "hors base", "deja_source": "chiffre déjà donné avec sa source"}[form]
+    if operation["confiance"] < threshold:
+        return f"confiance {operation['confiance']:.2f} sous le seuil des chiffres de {threshold:.2f}"
+    numbers = [e for e in entries if e["type"] == "chiffre" and e["state"] != "retiree"]
+    if sum(e["chapter"] == chapter for e in numbers) >= setting.chiffre_per_chapter:
+        return f"plafond de {setting.chiffre_per_chapter} chiffres par chapitre"
+    if sum(abs(at - e["at"]) < setting.chiffre_window_seconds for e in numbers) >= setting.chiffre_per_window:
+        return f"plafond de {setting.chiffre_per_window} chiffre par tranche de {setting.chiffre_window_seconds // 60} minutes"
+    return None
+
+
+def apply_operations(state, min_confidence, pos=0.0, min_chapter_seconds=180, setting=None, number_threshold=None):
     """Apply the model's operations with the rules it cannot bend.
 
     Returns entries, chapters and one outcome per operation: what was asked, whether it was applied, and
@@ -196,15 +215,38 @@ def apply_operations(state, min_confidence, pos=0.0, min_chapter_seconds=180):
     by_id = {entry["id"]: entry for entry in entries}
     outcomes = []
 
+    def number(operation):  # what the log keeps of a « chiffre » the model saw, routed or not
+        if operation["type"] != "chiffre":
+            return {}
+        return {"type": "chiffre", "forme": operation.get("forme", ""), "confidence": operation["confiance"]}
+
     def refuse(operation, reason, entry=None):
-        outcomes.append({"op": operation["op"], "entry": entry or operation["id"] or None, "applied": False, "reason": reason, "text": operation["texte"]})
+        outcomes.append({"op": operation["op"], "entry": entry or operation["id"] or None, "applied": False, "reason": reason, "text": operation["texte"], **number(operation)})
 
     def accept(operation, entry):
-        outcomes.append({"op": operation["op"], "entry": entry, "applied": True, "reason": operation["raison"], "text": operation["texte"]})
+        outcomes.append({"op": operation["op"], "entry": entry, "applied": True, "reason": operation["raison"], "text": operation["texte"], **number(operation)})
 
     for operation in state["operations"]:
         kind, text = operation["op"], operation["texte"].strip()
         passage = find_passage(operation["citation"], operation["tour"], turns)
+        if kind == "creer" and operation["type"] == "chiffre":
+            text = (operation.get("question") or text).strip()
+            twin = next((e for e in entries if e["type"] == "chiffre" and e["state"] != "retiree" and same(text, e["text"])), None)
+            why = "texte vide" if not text else route_number(operation, entries, chapter, passage["at"], setting, number_threshold)
+            if why or twin:
+                refuse(operation, why or f"déjà relevé : entrée {twin['id'][1:]}", twin["id"] if twin and not why else None)
+            else:
+                entry = {
+                    "id": f"e{len(entries) + 1}", "chapter": chapter, "type": "chiffre", "text": text,
+                    "confidence": operation["confiance"], "at": passage["at"], "born": pos, "state": "ouverte", "frozen": False,
+                    "passages": [passage], "attachments": [], "due": "", "forme": operation.get("forme", ""),
+                    "valeur_dite": operation.get("valeur_dite", "").strip(),
+                    "versions": [{"text": text, "at": passage["at"], "pos": pos, "by": "analyse", "why": "relevé"}],
+                }  # fmt: skip
+                entries.append(entry)
+                by_id[entry["id"]] = entry
+                accept(operation, entry["id"])
+            continue
         if kind == "creer":
             twin = next((entry for entry in entries if entry["state"] != "retiree" and same(text, entry["text"])), None)
             if not text:
@@ -299,7 +341,8 @@ def build_meeting_graph(deps, checkpointer):
 
     def appliquer(state):
         pos = deps.ready(state["chunk"]["turns"][-1]["end"], state["seconds"])
-        entries, chapters, outcomes = apply_operations(state, deps.setting.min_confidence, pos, deps.setting.min_chapter_seconds)
+        threshold = deps.number_threshold() if deps.number_threshold else None
+        entries, chapters, outcomes = apply_operations(state, deps.setting.min_confidence, pos, deps.setting.min_chapter_seconds, deps.setting, threshold)
         touched = [outcome["entry"] for outcome in outcomes if outcome["applied"]]
         numbers = {int(n) for turn in state["chunk"]["turns"] for n in REFERENCE.findall(turn["text"])}
         seen = {reference["number"] for reference in state.get("references", [])}
