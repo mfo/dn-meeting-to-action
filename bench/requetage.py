@@ -132,6 +132,24 @@ def run_one(question, args, reference):
             "total_s": round(model_s + last.get("db_s", 0), 1), "think_chars": think_chars}
 
 
+def run_node(question, args, reference):
+    """The same question through the product's node: its prompt, its cage, its loop."""
+    from datetime import date
+    from meeting_bot.assistant import log, requete
+
+    setting = requete.load_setting(args.setting)
+    calls = log.ModelCalls(lambda kind, **data: data)
+    port = log.Port(lambda kind, **data: None)
+    db = requete.Database(DB, timeout_s=TIMEOUT_S)
+    start = time.monotonic()
+    answer = requete.interroger(question["question"], question["contexte"], calls=calls, setting=setting, port=port,
+                                db=db, today=date(2026, 3, 13), copy_end=date(2026, 3, 12))
+    rows = [answer.result["header"], *answer.result["rows"]] if answer.result.get("header") else []
+    ok = answer.etat == "chiffre" and same(rows, reference)
+    return {"id": question["id"], "ok": ok, "etat": answer.etat, "raison": answer.raison, "tries": answer.tries,
+            "rows": rows[:3], "calls": answer.calls, "total_s": round(time.monotonic() - start, 1)}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", default="qwen4:35b-a3b")
@@ -139,6 +157,8 @@ def main():
     parser.add_argument("--retries", type=int, default=0)
     parser.add_argument("--name", required=True)
     parser.add_argument("--only", nargs="*")
+    parser.add_argument("--node", action="store_true", help="ask through the interroger node of meeting-bot")
+    parser.add_argument("--setting", default="requetage-base", help="graph/settings/<name>.json, with --node")
     args = parser.parse_args()
     questions = [json.loads(line) for line in (DATA / "questions.jsonl").read_text().splitlines() if line]
     references = {r["id"]: r["sql"] for r in map(json.loads, (DATA / "claude.jsonl").read_text().splitlines())}
@@ -154,6 +174,12 @@ def main():
     for q in questions:
         if args.only and q["id"] not in args.only:
             continue
+        if args.node:
+            r = run_node(q, args, expected[q["id"]]["rows"])
+            results.append(r)
+            print(f"{'✓' if r['ok'] else '✗'} {q['id']} {r['total_s']:>6}s appels={r['calls']} {r['etat']} "
+                  f"attendu={expected[q['id']]['rows'][1:3]} obtenu={r['rows'][1:3] or r['raison']}", flush=True)
+            continue
         r = run_one(q, args, expected[q["id"]]["rows"])
         results.append(r)
         last = r["tries"][-1]
@@ -161,7 +187,8 @@ def main():
         print(f"{'✓' if r['ok'] else '✗'} {q['id']} {r['total_s']:>6}s essais={len(r['tries'])} "
               f"attendu={expected[q['id']]['rows'][1:3]} obtenu={got}", flush=True)
     (OUT / f"requetage-{args.name}.json").write_text(json.dumps(
-        {"model": args.model, "think": args.think, "retries": args.retries, "results": results},
+        {"model": args.model, "think": args.think, "retries": args.retries, "node": args.setting if args.node else None,
+         "results": results},
         ensure_ascii=False, indent=1))
     ok = sum(r["ok"] for r in results)
     times = sorted(r["total_s"] for r in results)

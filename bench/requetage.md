@@ -27,6 +27,7 @@ Premier passage du goal `docs/goals/requetage-direct.md`, le 15 décembre 2026.
 | `qwen4:35b-a3b`, réflexion, 2 essais de plus sur erreur | **12 / 12** | 5,8 s | 11,6 s | aucun nouvel essai utilisé |
 | idem, second passage | **12 / 12** | 5,7 s | 14,8 s | |
 | Claude (référence) | 12 / 12 | — | — | par construction |
+| nœud `interroger` (`requetage-base`), 16 décembre | 11 / 12 | 5,5 s | 8,1 s | un appel par question ; rate q09 (heure d'été) |
 
 Le délai compte l'appel au modèle et l'exécution de la requête, pas la transcription. Les requêtes
 s'exécutent en 0 à 2 s sur la copie locale.
@@ -46,6 +47,15 @@ s'exécutent en 0 à 2 s sur la copie locale.
   lecture, défendable. Les deux sont maintenant écrites dans `contexte.md`.
 - Une référence fausse (q08 filtrait les dossiers masqués, contre la définition) et un
   comparateur qui appariait mal les lignes (q10).
+
+### Le nœud du produit
+
+`--node` pose les mêmes questions au nœud `interroger` de meeting-bot (`src/meeting_bot/assistant/requete.py`) :
+son prompt (`interroger-v1`, le même contexte sans la date, que le code calcule), sa cage (qui ajoute
+une limite de lignes et refuse les colonnes personnelles) et sa boucle. Les 12 références passent la
+cage sans refus, à un coût estimé de 1,4 M au plus, loin du seuil de 5·10⁷. Le seul raté est q09,
+l'écart d'heure d'été déjà vu : il n'est pas corrigé ici, pour ne pas tailler le prompt sur ces
+12 questions.
 
 ## Ce que ça ne prouve pas encore
 
@@ -69,5 +79,6 @@ s'exécutent en 0 à 2 s sur la copie locale.
 3. Rejouer à partir des tours bruts du transcript, avec le sujet du chapitre en contexte.
 4. Garder `think: true` et le nouvel essai sur erreur comme réglage de départ du nœud `interroger`.
 
-Commande : `uv run python bench/requetage.py --think --retries 2 --name <nom>`. La base est
+Commandes : `uv run python bench/requetage.py --think --retries 2 --name <nom>`, et par le nœud
+`uv run python bench/requetage.py --node --setting requetage-base --name <nom>`. La base est
 `BENCH_DB` (une chaîne de connexion libpq), par défaut `dbname=tps_development_reimport`.
