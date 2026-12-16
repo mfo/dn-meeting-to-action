@@ -6,9 +6,11 @@ REPO = Path(__file__).resolve().parents[2]
 
 def load_env(path):
     """KEY=VALUE lines of a local file, kept out of git. The real environment wins over the file."""
-    if not path.is_file():
+    try:
+        text = path.read_text()
+    except OSError:  # absent, or unreadable from Claude Code's sandbox: the defaults apply
         return
-    for line in path.read_text().splitlines():
+    for line in text.splitlines():
         key, sep, value = line.strip().removeprefix("export ").partition("=")
         if sep and not key.startswith("#"):
             os.environ.setdefault(key.strip(), value.strip().strip("'\""))

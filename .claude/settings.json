@@ -1,15 +1,30 @@
 {
   "permissions": {
     "deny": [
-      "Read(./.env)",
-      "Edit(./.env)",
-      "Write(./.env)",
-      "Bash(cat .env:*)",
-      "Bash(head .env:*)",
-      "Bash(tail .env:*)",
-      "Bash(less .env:*)",
-      "Bash(grep:* .env)",
-      "Bash(source .env:*)"
+      "Read(/.env)",
+      "Edit(/.env)",
+      "Read(~/.pgpass)",
+      "Edit(~/.pgpass)",
+      "Edit(/.claude/**)"
     ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false,
+    "filesystem": {
+      "denyRead": [".env", "~/.pgpass"],
+      "allowWrite": ["~/meetings"]
+    },
+    "credentials": {
+      "files": [
+        { "path": ".env", "mode": "deny" },
+        { "path": "~/.pgpass", "mode": "deny" }
+      ]
+    },
+    "network": {
+      "allowLocalBinding": true,
+      "allowedDomains": ["localhost", "127.0.0.1", "github.com", "api.github.com", "*.githubusercontent.com"]
+    }
   }
 }
