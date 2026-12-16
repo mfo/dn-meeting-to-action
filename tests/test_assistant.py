@@ -725,6 +725,11 @@ def test_a_shared_link_only_watches(dashboard):
     with pytest.raises(urllib.error.HTTPError) as refused:
         urllib.request.urlopen(urllib.request.Request(dashboard.url + "api/entries/e1", b'{"action": "pas_utile"}', guest))
     assert refused.value.code == 403 and by_id(dashboard, "e1")["status"] == "a_traiter"
+    for path in ("api/events", "api/events?type=model_call", "api/events/0"):  # the log holds every model call's input and output
+        with pytest.raises(urllib.error.HTTPError) as refused:
+            urllib.request.urlopen(urllib.request.Request(dashboard.url + path, headers=guest))
+        assert refused.value.code == 403
+    assert call(dashboard, "/api/events")[0] == 200 and call(dashboard, "/api/events/0")[0] == 200
     assert 'const GUEST = "" === "1"' in call(dashboard, "/", token=False)[1]  # this machine's page keeps every gesture
 
 

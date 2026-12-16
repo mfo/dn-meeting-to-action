@@ -182,6 +182,8 @@ class Handler(BaseHTTPRequestHandler):
         role = self.role(url)
         if not role:
             return self.reply(403, {"error": "forbidden"})
+        if role == "guest" and (url.path == "/api/events" or url.path.startswith("/api/events/")):
+            return self.reply(403, {"error": "forbidden"})  # the log carries every model call's full input and output
         query = parse_qs(url.query)
         try:
             if url.path == "/":

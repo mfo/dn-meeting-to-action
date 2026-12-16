@@ -963,6 +963,7 @@ $("seek").addEventListener("input", event => goTo(Number(event.target.value)));
 $("prev-line").addEventListener("click", () => stepLine(-1));
 $("next-line").addEventListener("click", () => stepLine(1));
 $("now").addEventListener("click", () => { ui.drawer = !drawerOpen(ui.raw || { entries: [] }); ui.drawerKey = ""; render(ui.raw); });
+$("open-journal").hidden = GUEST;  // the log is refused to a shared link
 $("open-journal").addEventListener("click", () => { $("journal").showModal(); loadEvents().catch(error => say(error.message)); });
 $("close-journal").addEventListener("click", () => $("journal").close());
 $("event-type").addEventListener("change", () => loadEvents());
