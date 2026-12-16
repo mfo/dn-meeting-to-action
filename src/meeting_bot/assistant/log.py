@@ -16,7 +16,7 @@ VERSION = 1
 FACTS = ("meeting", "segment", "capture", "order", "action", "speaker_named", "speakers_merged")
 DERIVED = ("utterance", "turn", "chunk", "model_call", "operation", "understood", "effect")
 # effects that leave the machine or depend on the moment: a replay never runs them
-OUTGOING = ("publish", "lookup", "clipboard", "notify")
+OUTGOING = ("publish", "lookup", "clipboard", "notify", "base_dev")
 
 
 class EventLog:
@@ -121,7 +121,7 @@ class ModelCalls:
 
 
 class Port:
-    """The only way out of the process: gh, the clipboard, the screen, notifications, and pi.
+    """The only way out of the process: gh, the clipboard, the screen, notifications, the database, and pi.
 
     Live, an effect runs and its result is recorded. In a replay, what leaves the machine or depends on
     the moment is never run: its recorded result is served again, or it is refused. pi is local and may run.

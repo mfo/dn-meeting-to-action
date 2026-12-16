@@ -51,4 +51,10 @@ LLM_NUM_CTX = int(os.environ.get("MEETING_LLM_NUM_CTX", "32768"))  # fixed, so t
 GH_REPO = os.environ.get("MEETING_GH_REPO", "demarche-numerique/demarche.numerique.gouv.fr")
 GRAPH_SETTING = os.environ.get("MEETING_GRAPH_SETTING", "actions")  # graph/settings/<name>.json
 DASHBOARD_PORT = int(os.environ.get("MEETING_PORT", "8765"))
+# the database `interroger` reads: a libpq connection string, ideally a read-only role on a copy, never production
+DB_URL = os.environ.get("MEETING_DB_URL", "")
+DB_TIMEOUT_S = int(os.environ.get("MEETING_DB_TIMEOUT_S", "10"))
+DB_MAX_COST = float(os.environ.get("MEETING_DB_MAX_COST", "5e7"))  # an EXPLAIN above this refuses the query
+DB_COPY_END = os.environ.get("MEETING_DB_COPY_END", "")  # the last day the copy holds, YYYY-MM-DD; empty if unknown
+QUERY_SETTING = os.environ.get("MEETING_QUERY_SETTING", "requetage-base")  # graph/settings/<name>.json
 WAKE_WORD = os.environ.get("MEETING_WAKE_WORD", "OK ordinateur")  # said on the user's track before a spoken order

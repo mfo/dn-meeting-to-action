@@ -1,0 +1,7 @@
+{
+  "prompt": "interroger-v1",
+  "model": "qwen4:35b-a3b",
+  "think": true,
+  "max_calls": 6,
+  "max_sql": 3
+}
