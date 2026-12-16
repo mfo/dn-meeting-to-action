@@ -238,6 +238,11 @@ def main():
     if args.command == "start":
         warning = capture.output_warning()
         meeting_dir = capture.start(args.name, assistant=not args.no_assistant)
+        from . import database
+
+        base = database.open_for_meeting(meeting_dir)
+        if base:
+            print(base)
         if warning:
             print(f"ATTENTION — {warning}")
             notify(warning)
@@ -247,7 +252,11 @@ def main():
     elif args.command == "stop":
         from .assistant import assist as assistant
 
+        from . import database
+
+        opened = capture.current() or {}
         meeting_dir, name, started_at = capture.stop()
+        database.close_access(opened.get("db_pid"), opened.get("db_program", ""))
         if assistant.STATE.exists() and not assistant.wait_finished(meeting_dir):
             print("L'assistant n'a pas fini d'analyser la réunion : le compte rendu part de ce qu'il a relevé jusqu'ici.")
         try:

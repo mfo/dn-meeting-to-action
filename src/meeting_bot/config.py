@@ -53,6 +53,7 @@ GRAPH_SETTING = os.environ.get("MEETING_GRAPH_SETTING", "actions")  # graph/sett
 DASHBOARD_PORT = int(os.environ.get("MEETING_PORT", "8765"))
 # the database `interroger` reads: a libpq connection string, ideally a read-only role on a copy, never production
 DB_URL = os.environ.get("MEETING_DB_URL", "")
+DB_TUNNEL = os.environ.get("MEETING_DB_TUNNEL", "")  # a shell command that opens the access, run by `meeting start`
 DB_TIMEOUT_S = int(os.environ.get("MEETING_DB_TIMEOUT_S", "10"))
 DB_MAX_COST = float(os.environ.get("MEETING_DB_MAX_COST", "5e7"))  # an EXPLAIN above this refuses the query
 DB_COPY_END = os.environ.get("MEETING_DB_COPY_END", "")  # the last day the copy holds, YYYY-MM-DD; empty if unknown
