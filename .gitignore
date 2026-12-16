@@ -10,3 +10,4 @@ pi/agent/auth.json
 pi/agent/models-store.json
 pi/agent/settings.json
 audio.wav*
+.env

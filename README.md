@@ -159,7 +159,9 @@ Le fichier `~/meetings/glossaire.md`, s'il existe, est lu avant chaque compte re
 terme de l'équipe, suivie de ses déformations connues (`- GraphQL — « Rafael », « graph QL »`). Le
 compte rendu et les brouillons écrivent alors le terme juste ; le transcript, lui, n'est pas corrigé.
 
-Réglages par variables d'environnement, avec leurs valeurs par défaut :
+Réglages par variables d'environnement, avec leurs valeurs par défaut. Ils peuvent aussi vivre dans
+un fichier `.env` à la racine du dépôt, ignoré par git : `cp .env.example .env`, puis décommentez
+ce que vous changez. Une variable déjà présente dans l'environnement l'emporte sur le fichier.
 
 | Variable | Défaut |
 |---|---|

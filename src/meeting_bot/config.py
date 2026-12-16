@@ -3,6 +3,21 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 
+
+def load_env(path):
+    """KEY=VALUE lines of a local file, kept out of git. The real environment wins over the file."""
+    if not path.is_file():
+        return
+    for line in path.read_text().splitlines():
+        key, sep, value = line.strip().removeprefix("export ").partition("=")
+        if sep and not key.startswith("#"):
+            os.environ.setdefault(key.strip(), value.strip().strip("'\""))
+
+
+ENV_FILE = os.environ.get("MEETING_ENV_FILE", str(REPO / ".env"))  # empty: no file, as in the tests
+if ENV_FILE:
+    load_env(Path(ENV_FILE))
+
 HOME = Path(os.environ.get("MEETING_HOME", "~/meetings")).expanduser()
 STATE = HOME / ".current.json"
 GLOSSARY = HOME / "glossaire.md"  # the team's jargon and how the transcription mangles it

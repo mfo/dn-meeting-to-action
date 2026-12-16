@@ -6,6 +6,18 @@ import soundfile as sf
 from meeting_bot import audio, cli
 
 
+def test_the_env_file_fills_only_what_the_environment_leaves_out(tmp_path, monkeypatch):
+    from meeting_bot import config
+
+    (tmp_path / ".env").write_text("# commentaire\nMEETING_ESSAI_A='un tunnel -N'\nexport MEETING_ESSAI_B=fichier\n\n")
+    monkeypatch.delenv("MEETING_ESSAI_A", raising=False)
+    monkeypatch.setenv("MEETING_ESSAI_B", "environnement")
+    config.load_env(tmp_path / ".env")
+    assert config.os.environ["MEETING_ESSAI_A"] == "un tunnel -N"
+    assert config.os.environ["MEETING_ESSAI_B"] == "environnement"
+    monkeypatch.delenv("MEETING_ESSAI_A")
+
+
 def test_the_sound_is_still_there_after_a_meeting_is_processed(tmp_path, monkeypatch):
     for track in ("others", "me"):
         (tmp_path / "audio" / track).mkdir(parents=True)
