@@ -203,6 +203,7 @@ def main():
     start = commands.add_parser("start", help="démarre la capture des deux pistes")
     start.add_argument("name", help="nom de la réunion")
     start.add_argument("--no-assistant", action="store_true", help="capture seule, sans analyse ni tableau de bord")
+    start.add_argument("--no-share", action="store_true", help="tableau de bord sur cette machine seulement, sans tunnel ngrok")
     commands.add_parser("stop", help="arrête la capture, transcrit et rédige le compte rendu")
     redo = commands.add_parser("notes", help="rédige à nouveau le compte rendu d'une réunion déjà transcrite")
     redo.add_argument("dir", type=Path, help="dossier de la réunion")
@@ -229,8 +230,6 @@ def main():
     imported.add_argument("--language", help="langue parlée, si ce n'est pas celle par défaut (fr, en…)")
     commands.add_parser("watch", help=argparse.SUPPRESS)
     commands.add_parser("status", help="indique si une capture est en cours")
-    share = commands.add_parser("share", help="donne un lien en lecture seule vers le tableau de bord, par un tunnel ngrok")
-    share.add_argument("url", nargs="?", help="adresse publique du tunnel, si ce n'est pas ngrok sur cette machine")
     args = parser.parse_args()
 
     config.HOME.mkdir(parents=True, exist_ok=True)
@@ -244,6 +243,11 @@ def main():
         if not args.no_assistant:
             print(f"Tableau de bord : http://127.0.0.1:{config.DASHBOARD_PORT}/ (prêt dès que le modèle de transcription est chargé)")
         print(f"Capture en cours dans {meeting_dir}\nPrévenez les participants que la réunion est transcrite et que le son est conservé dans ce dossier.")
+        if not args.no_assistant and not args.no_share:
+            try:
+                print(f"Lien invité, en lecture seule : {capture.share()}\nIl donne à voir toute la réunion : ne le passez qu'aux participants. `meeting stop` coupe le tunnel.")
+            except RuntimeError as error:
+                print(f"Pas de lien invité ({error}) : le tableau de bord reste sur cette machine.")
     elif args.command == "stop":
         from .assistant import assist as assistant
 
@@ -267,10 +271,6 @@ def main():
         reprocess_meeting(folder, args.setting, args.stage)
     elif args.command == "evaluate":
         evaluate_meeting(folder, args.setting)
-    elif args.command == "share":
-        from .assistant import assist as assistant
-
-        print(f"Lien invité, en lecture seule : {assistant.share_link(args.url)}\nIl donne à voir toute la réunion : ne le passez qu'aux participants, et coupez le tunnel après.")
     elif args.command == "dashboard":
         reopen_dashboard(folder)
     elif args.command == "assist":
@@ -287,6 +287,8 @@ def main():
         if state:
             minutes = int((datetime.now() - datetime.fromisoformat(state["started_at"])).total_seconds() // 60)
             print(f"Capture lancée il y a {minutes} min : {state['dir']}")
+            if state.get("link"):
+                print(f"Lien invité : {state['link']}")
             found = capture.problems(state)
             for problem in found:
                 print(f"ATTENTION — {problem}")

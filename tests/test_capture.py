@@ -43,6 +43,24 @@ def test_recent_silence_is_seen_even_after_a_good_start(tmp_path):
     assert not capture.others_are_silent(tmp_path, last_seconds=600)  # not that much has been recorded yet
 
 
+def test_start_shares_the_dashboard_through_the_tunnel_already_open_and_leaves_it_open(tmp_path, monkeypatch):
+    import json
+
+    from meeting_bot import config, tunnel
+
+    monkeypatch.setattr(config, "STATE", tmp_path / ".current.json")
+    config.STATE.write_text(json.dumps({"pid": 1, "dir": str(tmp_path), "name": "Essai", "started_at": "2026-12-16T10:00:00", "guest": "jeton-invite"}))
+    monkeypatch.setattr(tunnel, "public_url", lambda port: "https://abcd.ngrok-free.app")
+    closed = []
+    monkeypatch.setattr(tunnel, "close", closed.append)
+    monkeypatch.setattr(capture, "alive", lambda *args: False)
+
+    assert capture.share() == "https://abcd.ngrok-free.app/?invite=jeton-invite"
+    assert capture.current()["link"] == "https://abcd.ngrok-free.app/?invite=jeton-invite"
+    capture.stop()
+    assert closed == [None]  # not opened by `start`: not ours to close
+
+
 def test_the_terminal_agent_can_only_send_a_draft_as_an_issue_body():
     import re
     from pathlib import Path
