@@ -22,8 +22,12 @@ def ollama(path, payload=None):
 
 
 def served_context():
-    """The context length Ollama actually serves, read after loading the model the way pi does."""
-    ollama("/v1/chat/completions", {"model": config.LLM_MODEL, "max_tokens": 1, "messages": [{"role": "user", "content": "ok"}]})
+    """The context length Ollama serves pi, read after loading the model with meeting-bot's own size.
+
+    pi speaks Ollama's OpenAI API, which cannot ask for a context size: it gets the model already loaded.
+    So the model is loaded here with MEETING_LLM_NUM_CTX, the size the live assistant asks for too, and
+    one instance serves both instead of being reloaded at each turn."""
+    ollama("/api/generate", {"model": config.LLM_MODEL, "prompt": "", "options": {"num_ctx": config.LLM_NUM_CTX}})
     loaded = [model for model in ollama("/api/ps")["models"] if model["name"] == config.LLM_MODEL]
     if not loaded:
         raise SystemExit(f"Ollama n'a pas chargé {config.LLM_MODEL}.")
@@ -37,7 +41,8 @@ def check_context(transcript):
     if needed > served:
         raise SystemExit(
             f"Transcript trop long pour le contexte servi par Ollama : ~{needed} jetons nécessaires, {served} servis. "
-            "Augmentez OLLAMA_CONTEXT_LENGTH puis relancez `meeting notes`."
+            "Augmentez MEETING_LLM_NUM_CTX dans .env puis relancez `meeting notes` ; une réunion en cours garde "
+            "la valeur lue à son démarrage et recharge le modèle à cette taille."
         )
 
 
