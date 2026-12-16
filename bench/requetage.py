@@ -15,6 +15,7 @@ Writes bench/out/requetage-<name>.json and prints one line per question.
 """
 import argparse
 import csv
+import hashlib
 import io
 import json
 import os
@@ -162,7 +163,8 @@ def main():
     args = parser.parse_args()
     questions = [json.loads(line) for line in (DATA / "questions.jsonl").read_text().splitlines() if line]
     references = {r["id"]: r["sql"] for r in map(json.loads, (DATA / "claude.jsonl").read_text().splitlines())}
-    cache = OUT / "requetage-claude.json"
+    # the references' results belong to one base: another copy has other numbers (the name never shows the URL)
+    cache = OUT / f"requetage-claude-{hashlib.sha1(DB.encode()).hexdigest()[:8]}.json"
     expected = json.loads(cache.read_text()) if cache.exists() else {}
     for q in questions:
         if q["id"] not in expected:
