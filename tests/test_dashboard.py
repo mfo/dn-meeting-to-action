@@ -81,3 +81,15 @@ def test_a_name_shows_from_when_it_was_given_and_an_unsure_voice_says_so():
     assert run(f"speakerNames({json.dumps(voices)}, 50)") == {}
     assert run(f"speakerNames({json.dumps(voices)}, 250)") == {"spk-2": "Aurélie", "spk-4": "Aurélie"}
     assert run("labelOf('spk-3', {}, 0.3)") == "Locuteur 3 ?" and run("labelOf('spk-3', {}, 0.9)") == "Locuteur 3"
+
+
+def test_a_number_from_the_base_reads_in_one_line_and_never_shows_one_it_does_not_have():
+    answer = {"etat": "chiffre", "question": "q", "result": {"count": 1, "header": ["deposes"], "rows": [["21353"]]}}
+    assert run(f"numberLine({json.dumps(answer)})").replace(" ", " ") == "21 353 deposes"
+    two = {**answer, "result": {"count": 1, "header": ["decisions", "part_acceptes_pct"], "rows": [["86226", "81.6"]]}}
+    assert run(f"numberLine({json.dumps(two)})").replace(" ", " ") == "86 226 decisions · 81,6 part acceptes pct"
+    assert run("numberLine(null)") == "Recherche dans la base…"
+    assert run('numberLine({etat: "a_preciser", raison: "quelle démarche ?"})') == "À préciser : quelle démarche ?"
+    assert run('numberLine({etat: "sans_reponse", raison: "aucune base joignable"})') == "Pas de réponse : aucune base joignable"
+    assert run('numberLine({etat: "chiffre", result: {count: 3, header: ["x"], rows: []}})') == "3 lignes"
+    assert run('numberLine({etat: "chiffre", result: {count: 1, withheld: "résultat retenu : données personnelles"}})') == "résultat retenu : données personnelles"

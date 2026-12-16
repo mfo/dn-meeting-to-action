@@ -7,7 +7,7 @@
 <style>
   :root { --font: ui-monospace, "SF Mono", Menlo, Consolas, monospace; --bg: #050A06; --bar: #020403; --card: #08110B; --panel: #060D08;
     --back1: #0A1A0E; --back2: #0D2413; --line: #0F3319; --border: #1F5C32; --mborder: #2E7D45; --text: #B8FFC9; --text2: #86E8A0;
-    --muted: #5BB874; --accent: #39FF6A; --on-accent: #021006; --issue: #00E5FF; --mail: #FF3DDB; --head: #E6FFE9; --warn: #FFC56B; }
+    --muted: #5BB874; --accent: #39FF6A; --on-accent: #021006; --issue: #00E5FF; --mail: #FF3DDB; --head: #E6FFE9; --warn: #FFC56B; --chiffre: #F4FF3D; }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--font); }
@@ -46,9 +46,11 @@
   #seek { position: absolute; left: 0; right: 0; top: 24px; width: 100%; height: 18px; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
   .mark { position: absolute; top: 26px; width: 14px; height: 14px; margin-left: -7px; padding: 0; border: 2px solid var(--bar); border-radius: 50%; z-index: 2; }
   /* the colour always says what a card is; its fill says where it is: to do, done, not useful, on top */
-  .mark.issue { --kind: var(--issue); } .mark.mail { --kind: var(--mail); }
+  .mark.issue { --kind: var(--issue); } .mark.mail { --kind: var(--mail); } .mark.chiffre { --kind: var(--chiffre); }
   .mark { background: var(--kind); } .mark.done { opacity: .45; } .mark.dropped { background: var(--bar); box-shadow: inset 0 0 0 2px var(--kind); }
   .mark.front { background: var(--head); box-shadow: 0 0 0 2px var(--kind); }
+  /* a number still being looked up: hatched, like the part being analysed */
+  .mark.searching { background: repeating-linear-gradient(45deg, var(--kind) 0 2px, var(--bar) 2px 4px); }
   .head { position: absolute; top: 27px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--head); box-shadow: 0 0 0 3px var(--bar); pointer-events: none; z-index: 3; }
   .head.live { background: #FF8A80; }
   select { height: 28px; border: 1px solid var(--border); border-radius: 2px; background: var(--bg); font-size: 12px; }
@@ -71,7 +73,10 @@
   .side h3 { margin: 0 0 6px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
   .kind { font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; padding: 3px 10px; border-radius: 2px; color: var(--on-accent); }
-  .kind.issue { background: var(--issue); } .kind.mail { background: var(--mail); }
+  .kind.issue { background: var(--issue); } .kind.mail { background: var(--mail); } .kind.chiffre { background: var(--chiffre); }
+  .number { margin: 0; font-size: 22px; font-weight: 800; color: var(--head); } .number[aria-busy="true"] { color: var(--muted); }
+  .result { border-collapse: collapse; font-size: 13px; } .result th, .result td { padding: 2px 10px 2px 0; text-align: left; }
+  .result td.n { text-align: right; font-variant-numeric: tabular-nums; }
   .meta { font-size: 13px; color: var(--muted); }
   .quote { margin: 0; font-size: 13px; color: var(--text2); } .quote strong { color: var(--text); }
   .listen { min-height: 30px; padding: 0 12px; border-radius: 2px; border: 1px solid var(--border); background: transparent; color: var(--accent); font-size: 12px; font-weight: 700; margin-left: auto; }
@@ -111,7 +116,7 @@
   .naming input { width: 220px; }
   .tline .at { color: var(--muted); font-variant-numeric: tabular-nums; }
   .tag { font-size: 10px; font-weight: 800; text-transform: uppercase; padding: 2px 6px; border-radius: 2px; color: var(--on-accent); }
-  .tag.issue { background: var(--issue); } .tag.mail { background: var(--mail); }
+  .tag.issue { background: var(--issue); } .tag.mail { background: var(--mail); } .tag.chiffre { background: var(--chiffre); }
   .bar-row { display: flex; align-items: center; gap: 4px; margin: 0 -8px; border-top: 1px solid var(--line); }
   .arrow { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; }
   .now { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 8px 8px 2px; border: 0; background: transparent; text-align: left; }
@@ -261,7 +266,21 @@
 <script>
 const TOKEN = "__TOKEN__";
 const GUEST = "__GUEST__" === "1";  // opened from a shared link: the page only watches
-const DONE = ["issue_creee", "mail_ouvert", "pas_utile"];
+const DONE = ["issue_creee", "mail_ouvert", "garde", "pas_utile"];
+const KINDS = { issue: "Issue", mail: "Mail", chiffre: "Chiffre" };
+const kindLabel = kind => KINDS[kind] || kind;
+const numeric = value => /^-?\d+(\.\d+)?$/.test(value) ? Number(value).toLocaleString("fr-FR") : value;
+// a number from the base, in one line: what the card leads with, and what its mark says on the band
+function numberLine(answer) {
+  if (!answer) return "Recherche dans la base…";
+  if (answer.etat === "a_preciser") return `À préciser : ${answer.raison}`;
+  if (answer.etat === "hors_base") return `Hors de la base : ${answer.raison}`;
+  if (answer.etat !== "chiffre") return `Pas de réponse : ${answer.raison}`;
+  const result = answer.result;
+  if (result.withheld) return result.withheld;
+  if (result.count !== 1) return `${result.count} ligne${result.count > 1 ? "s" : ""}`;
+  return result.header.map((name, i) => `${numeric(result.rows[0][i])} ${name.replace(/_/g, " ")}`).join(" · ");
+}
 const YES = ["✅ APPROVED", "LGTM", "Let's ship to prod", "The velocity is vertical"];
 const IGNORE = ["Sorry for the confusion", "Don't touch this", "Won't do"];
 const LINES = ["let’s circle back", "we filed a ticket in june", "approved in three seconds", "velocity is vertical", "lgtm", "the checks are all green",
@@ -391,7 +410,7 @@ async function gesture(item, action, extra) {
   try {
     await api(`/api/entries/${item.entry.id}`, body);
     const done = { creer: "Issue en cours de création.", mail_ouvert: "Mail ouvert dans ta messagerie.", pas_utile: "Marquée pas utile.",
-      plus_tard: "Remise sous la pile.", annuler: "Geste annulé.", preparer: "Rédaction lancée.", reprendre: "Réécriture lancée." }[action];
+      plus_tard: "Remise sous la pile.", annuler: "Geste annulé.", garder: "Gardé au compte rendu.", preparer: "Rédaction lancée.", reprendre: "Réécriture lancée." }[action];
     if (done) say(done);
     if (["creer", "mail_ouvert", "pas_utile"].includes(action)) ui.last = { id: item.entry.id, action };
     if (action === "plus_tard") ui.last = { id: item.entry.id, action };
@@ -442,8 +461,10 @@ function renderBand(state) {
     const at = item.entry.passages[0] ? item.entry.passages[0].at : item.entry.at;
     const over = DONE.includes(item.status), front = item.entry.id === top;
     const fate = item.status === "pas_utile" ? " dropped" : over ? " done" : "";
-    return h("button", { class: `mark ${item.kind}${front ? " front" : fate}`, style: `left:${span(at, at, total).left}%`,
-      title: item.entry.text, "aria-label": `${item.kind === "issue" ? "Issue" : "Mail"} ${item.entry.id.slice(1)}, ${stamp(at)}${item.status === "pas_utile" ? ", pas utile" : over ? ", faite" : ""} : ${item.entry.text}`,
+    const searching = item.kind === "chiffre" && !item.entry.reponse ? " searching" : "";
+    const said = item.kind === "chiffre" ? numberLine(item.entry.reponse) : item.entry.text;
+    return h("button", { class: `mark ${item.kind}${front ? " front" : fate}${searching}`, style: `left:${span(at, at, total).left}%`,
+      title: said, "aria-label": `${kindLabel(item.kind)} ${item.entry.id.slice(1)}, ${stamp(at)}${item.status === "pas_utile" ? ", pas utile" : over ? ", faite" : ""} : ${said}`,
       on: { click: () => { if (!over) { ui.front = item.entry.id; ui.cardKey = ""; } goTo(at); } } });
   }));
   const alerts = [...(state.info.alerts || []), state.info.error].filter(Boolean).join(" · ");
@@ -478,7 +499,37 @@ function sidePassage(item, state) {
     lines.map(t => h("button", { class: `line${Math.abs(t.start - at) < 0.5 ? " here" : ""}`, on: { click: () => goTo(t.start) } },
       h("small", {}, h("strong", {}, labelOf(t.speaker, voiceNames(state), t.confidence)), ` ${stamp(t.start)}`), h("span", {}, t.text))));
 }
+function resultTable(result) {
+  return h("table", { class: "result" }, h("thead", {}, h("tr", {}, result.header.map(name => h("th", {}, name.replace(/_/g, " "))))),
+    h("tbody", {}, result.rows.map(row => h("tr", {}, row.map(cell => h("td", { class: numeric(cell) !== cell ? "n" : "" }, numeric(cell)))))));
+}
+function renderNumber(item, state, open) {
+  const answer = item.entry.reponse, at = item.entry.at, passage = item.entry.passages[0];
+  const can = action => !readOnly() && (item.gestures || []).includes(action);
+  const result = answer && answer.result || {};
+  const facts = answer ? [answer.copie && `copie de la base au ${answer.copie}`, answer.seconds && `${Math.round(answer.seconds)} s`,
+    answer.tries && answer.tries.length > 1 && `${answer.tries.length} requêtes essayées`].filter(Boolean).join(" · ") : "";
+  return h("div", { class: "wrap" },
+    h("div", { class: "stack" },
+      open > 2 && h("div", { class: "behind", "aria-hidden": "true" }), open > 1 && h("div", { class: "behind b2", "aria-hidden": "true" }),
+      h("article", { class: "card", "aria-labelledby": `card-${item.entry.id}` },
+        h("div", { class: "main-col" },
+          h("div", { class: "row" },
+            h("span", { class: "kind chiffre", id: `card-${item.entry.id}` }, `Chiffre ${item.entry.id.slice(1)}`),
+            facts && h("span", { class: "meta" }, facts),
+            passage && h("button", { class: "listen", "aria-label": `Écouter la question à ${stamp(at)}`, on: { click: () => listen(passage.at) } }, `▶ ${stamp(passage.at)}`)),
+          h("p", { class: "number", "aria-busy": answer ? "false" : "true" }, numberLine(answer)),
+          result.count > 1 && resultTable(result),
+          h("p", { class: "quote" }, h("strong", {}, "Question comprise : "), answer ? answer.question : item.entry.text),
+          passage && h("p", { class: "quote" }, h("strong", {}, labelOf(passage.speaker, voiceNames(state))), ` — « ${passage.text} »`),
+          answer && answer.sql && h("details", {}, h("summary", { class: "meta" }, "Requête"), h("pre", {}, answer.sql))))),
+    !readOnly() && h("div", { class: "actions", style: "margin-top: 18px" },
+      h("button", { class: "big no", disabled: !can("pas_utile"), on: { click: () => gesture(item, "pas_utile") } }, "✕  Pas utile"),
+      h("button", { class: "later", disabled: !can("plus_tard"), on: { click: () => gesture(item, "plus_tard") } }, "Plus tard"),
+      h("button", { class: "big yes", disabled: !can("garder"), on: { click: () => gesture(item, "garder") } }, "✓  Garder au compte rendu")));
+}
 function renderCard(item, state, open) {
+  if (item.kind === "chiffre") return renderNumber(item, state, open);
   const at = item.entry.passages[0] ? item.entry.passages[0].at : item.entry.at, passage = item.entry.passages[0];
   const yes = pick(YES, item.entry.id), ignore = pick(IGNORE, item.entry.id + "-ignore");
   const doneLabel = item.kind === "issue" ? "Créer l'issue" : "Ouvrir le mail pré-rempli";
@@ -500,7 +551,7 @@ function renderCard(item, state, open) {
       h("article", { class: "card", "aria-labelledby": `card-${item.entry.id}` },
         h("div", { class: "main-col" },
           h("div", { class: "row" },
-            h("span", { class: `kind ${item.kind}`, id: `card-${item.entry.id}` }, `${item.kind === "issue" ? "Issue" : "Mail"} ${item.entry.id.slice(1)}`),
+            h("span", { class: `kind ${item.kind}`, id: `card-${item.entry.id}` }, `${kindLabel(item.kind)} ${item.entry.id.slice(1)}`),
             h("span", { class: "meta" }, [who(item, state), item.entry.due].filter(Boolean).join(" · ")),
             h("button", { class: "listen", "aria-label": `Écouter le passage à ${stamp(at)}`, on: { click: () => listen(at) } }, `▶ ${stamp(at)}`),
             // one choice for every card, kept when the next one comes up
@@ -528,7 +579,7 @@ function renderDone(state, done) {
     h("p", { class: "meta" }, `${done.filter(i => i.status !== "pas_utile").length} faites, ${done.filter(i => i.status === "pas_utile").length} pas utiles. Le compte rendu ne reprend que les actions faites.`),
     done.map(item => h("details", { class: "recap" },
       h("summary", {}, h("span", { class: `tag ${item.kind}` }, item.kind), h("span", { style: "flex: 1" }, (item.fields && (item.fields.title || item.fields.subject)) || item.entry.text),
-        h("span", { class: "meta" }, item.status === "issue_creee" ? "issue créée" : item.status === "mail_ouvert" ? "mail ouvert" : "pas utile")),
+        h("span", { class: "meta" }, item.status === "issue_creee" ? "issue créée" : item.status === "mail_ouvert" ? "mail ouvert" : item.status === "garde" ? "gardé au compte rendu" : "pas utile")),
       item.entry.passages[0] && h("p", {}, `${labelOf(item.entry.passages[0].speaker, voiceNames(state))} à ${stamp(item.entry.passages[0].at)} — « ${item.entry.passages[0].text} »`),
       item.issue && item.issue.url && h("p", {}, h("a", { href: item.issue.url, target: "_blank", rel: "noreferrer" }, item.issue.url)),
       item.draft && h("p", {}, item.draft))),
@@ -539,7 +590,7 @@ function renderMain(state) {
   const cards = cardsOf(state), { open, done } = pile(cards, ui.front), top = open[0];
   if (ui.front && !open.some(item => item.entry.id === ui.front)) ui.front = null;
   // the card being handled is only drawn again when it changed on the server: typing is never lost to a refresh
-  const key = JSON.stringify([top && [top.entry.id, top.status, top.draft, top.error, top.busy, top.gestures, top.issue, top.entry.text, top.entry.due],
+  const key = JSON.stringify([top && [top.entry.id, top.status, top.draft, top.error, top.busy, top.gestures, top.issue, top.entry.text, top.entry.due, top.entry.reponse],
     ui.ctx, open.length, done.length, state.recap && state.recap.text, state.info.summarizing, !!ui.repo, state.mode]);
   if (key === ui.cardKey) return;
   const focused = document.activeElement && $("main").contains(document.activeElement) && document.activeElement.matches("input, textarea");
@@ -560,11 +611,11 @@ function lastGesture(state) {
   if (!item) return null;
   const undo = ui.last.action === "plus_tard" ? () => { ui.front = item.entry.id; ui.last = null; ui.cardKey = ""; render(ui.raw); }
     : (item.gestures || []).includes("annuler") ? () => { ui.front = item.entry.id; ui.last = null; gesture(item, "annuler"); } : null;
-  const what = { creer: "issue créée", mail_ouvert: "mail ouvert", pas_utile: "pas utile", plus_tard: "remise à plus tard" }[ui.last.action];
+  const what = { creer: "issue créée", mail_ouvert: "mail ouvert", garder: "gardé au compte rendu", pas_utile: "pas utile", plus_tard: "remise à plus tard" }[ui.last.action];
   if (ui.last.action === "creer" && item.issue && item.issue.url)  // the issue itself, rather than a question about it
     return h("p", { class: "meta" }, `Issue ${item.entry.id.slice(1)} créée : `, h("a", { href: item.issue.url, target: "_blank", rel: "noreferrer" }, item.issue.url));
   return undo ? h("button", { class: "linkish", on: { click: undo } }, `Annuler : ${what} « ${item.entry.text} »`)
-    : h("p", { class: "meta" }, `${item.kind === "issue" ? "Issue" : "Mail"} ${item.entry.id.slice(1)} : ${what}.`);
+    : h("p", { class: "meta" }, `${kindLabel(item.kind)} ${item.entry.id.slice(1)} : ${what}.`);
 }
 
 // ---- the bottom bar and its transcript
@@ -947,7 +998,7 @@ async function refresh() {
     if (state.turn_count < ui.turns.length) ui.turns = [];
     ui.turns.push(...state.turns);
     const ids = cardsOf(state).map(item => item.entry.id);
-    if (ui.seen) for (const item of cardsOf(state)) if (!ui.seen.has(item.entry.id)) say(`Nouvelle carte : ${item.kind === "issue" ? "issue" : "mail"}, ${item.entry.text}`);
+    if (ui.seen) for (const item of cardsOf(state)) if (!ui.seen.has(item.entry.id)) say(item.kind === "chiffre" ? `Chiffre : ${item.entry.text}` : `Nouvelle carte : ${item.kind}, ${item.entry.text}`);
     ui.seen = new Set(ids);
     if (!ui.raw && state.has_sound) {
       sound().src = `audio?token=${encodeURIComponent(TOKEN)}`;
