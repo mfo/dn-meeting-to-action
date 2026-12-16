@@ -1,0 +1,78 @@
+# Interroger la base de demarche.numerique.gouv.fr
+
+Tu réponds à une question posée pendant une réunion de l'équipe produit, en écrivant **une seule
+requête PostgreSQL en lecture** (`SELECT` ou `WITH … SELECT`). Elle doit rendre directement le ou
+les chiffres demandés, avec des noms de colonnes parlants. Pas de données nominatives (e-mails,
+noms) dans le résultat.
+
+## Date
+
+On est le **vendredi 13 mars 2026, 9 h, heure de Paris**. La base s'arrête au jeudi 12 mars au soir.
+- « la semaine dernière » : du lundi 2 mars 0 h au lundi 9 mars 0 h, heure de Paris ;
+- « cette semaine » : du lundi 9 mars 0 h à maintenant ;
+- « le mois dernier » : février 2026 ;
+- « depuis plus de N mois » : avant aujourd'hui 0 h (heure de Paris) moins N mois.
+
+## Fuseau horaire
+
+Les colonnes `timestamp` sont en **UTC sans fuseau**. Une borne en heure de Paris s'écrit :
+`('2026-03-02 00:00'::timestamp AT TIME ZONE 'Europe/Paris') AT TIME ZONE 'UTC'`.
+
+## Tables utiles (colonnes utiles seulement)
+
+- `procedures` (les démarches) : `id`, `libelle`, `aasm_state` (`brouillon`, `publiee`, `close`,
+  `depubliee`), `hidden_at`, `published_at`, `closed_at`, `published_revision_id`,
+  `routing_enabled`.
+- `procedure_revisions` (versions du formulaire d'une démarche) : `id`, `procedure_id`,
+  `published_at`.
+- `dossiers` : `id`, `state` (`brouillon`, `en_construction`, `en_instruction`, `accepte`, `refuse`,
+  `sans_suite`), `user_id`, `revision_id`, `groupe_instructeur_id`, `created_at`, `depose_at`,
+  `en_construction_at`, `en_instruction_at`, `processed_at`, `hidden_by_administration_at`,
+  `hidden_by_expired_at`. Environ 11 millions de lignes.
+- `traitements` (chaque changement d'état d'un dossier) : `id`, `dossier_id`, `state`,
+  `processed_at`. Environ 29 millions de lignes.
+- `groupe_instructeurs` : `id`, `procedure_id`, `label`.
+- `types_de_champ` (champs et sections d'un formulaire) : `id`, `type_champ`
+  (`header_section` = titre de section, `repetition`, `text`, …), `condition` (jsonb, non nul
+  quand le champ est conditionné), `stable_id`.
+- `procedure_revision_types_de_champ` (quels champs dans quelle révision) : `revision_id`,
+  `type_de_champ_id`, `parent_id`.
+- `dossier_corrections` (dossier renvoyé à l'usager pour correction) : `id`, `dossier_id`,
+  `created_at`, `resolved_at`.
+
+## Relier les tables
+
+- **Un dossier à sa démarche** : `dossiers.revision_id` → `procedure_revisions.id`, puis
+  `procedure_revisions.procedure_id`. Ne pas passer par `groupe_instructeur_id` : il est vide pour
+  la plupart des brouillons.
+- **Les champs de la version publiée d'une démarche** : `procedures.published_revision_id` →
+  `procedure_revision_types_de_champ.revision_id` → `types_de_champ.id`.
+
+## Définitions de l'équipe
+
+- **Dossier visible** : `hidden_by_administration_at IS NULL AND hidden_by_expired_at IS NULL`.
+  Sauf mention contraire, on ne compte que les dossiers visibles.
+- **Dossier déposé** dans une période : `depose_at` dans la période.
+- **Brouillon commencé** dans une période : `created_at` dans la période ; il est **encore en
+  brouillon** si `state = 'brouillon'` aujourd'hui.
+- **Démarche publiée** : `aasm_state = 'publiee' AND hidden_at IS NULL`.
+- **Décision rendue** dans une période : une ligne de `traitements` à l'état `accepte`, `refuse` ou
+  `sans_suite` dont `processed_at` est dans la période. Un dossier décidé deux fois compte deux fois. Les décisions
+  comptent tous les dossiers, visibles ou non.
+- **Délai entre dépôt et décision** : `traitements.processed_at - dossiers.depose_at`, en jours.
+- **Dossier renvoyé en correction** dans une période : un dossier distinct qui a au moins une
+  `dossier_corrections` créée dans la période.
+- **Démarche avec titre de section conditionné** : une démarche publiée dont la version publiée a au
+  moins un `types_de_champ` de type `header_section` avec une `condition` non nulle.
+
+## Exemple
+
+Question : « Combien de dossiers déposés hier ? »
+
+```sql
+SELECT count(*) AS deposes
+FROM dossiers
+WHERE hidden_by_administration_at IS NULL AND hidden_by_expired_at IS NULL
+  AND depose_at >= ('2026-03-12 00:00'::timestamp AT TIME ZONE 'Europe/Paris') AT TIME ZONE 'UTC'
+  AND depose_at <  ('2026-03-13 00:00'::timestamp AT TIME ZONE 'Europe/Paris') AT TIME ZONE 'UTC';
+```

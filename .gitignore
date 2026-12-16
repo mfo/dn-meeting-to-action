@@ -11,3 +11,6 @@ pi/agent/models-store.json
 pi/agent/settings.json
 audio.wav*
 .env
+# questions and references drawn from meetings live in ~/meetings/bench
+bench/requetage/*.jsonl
+bench/detection-chiffres/

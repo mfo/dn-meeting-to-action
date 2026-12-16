@@ -1,0 +1,73 @@
+# Banc : qwen local écrit-il la bonne requête ?
+
+Premier passage du goal `docs/goals/requetage-direct.md`, le 15 décembre 2026.
+
+## Montage
+
+- **Base** : `tps_development_reimport`, une copie locale complète (11,2 M de dossiers, 29 M de
+  traitements, 95 000 démarches). Les vraies données s'arrêtent le jeudi 12 mars 2026 : le banc
+  pose « on est le vendredi 13 mars 2026 ».
+- **Contexte commun** (`requetage/contexte.md`) : date, fuseau, extrait de schéma, jointures,
+  définitions de l'équipe reprises de la gazette, un exemple. Le même pour qwen et pour Claude.
+- **12 questions** (`~/meetings/bench/requetage/questions.jsonl`, hors du dépôt), dont plusieurs
+  tirées des réunions enregistrées.
+- **Référence** : les requêtes écrites par Claude depuis le même contexte
+  (`~/meetings/bench/requetage/claude.jsonl`).
+  **Elles ne sont pas encore validées par un humain.**
+- **Cage** : une seule instruction, `SELECT` ou `WITH`, liste de mots interdits, transaction
+  `READ ONLY`, `statement_timeout` de 30 s.
+- **Comparaison** : les nombres du résultat, ligne par ligne. Comptes exacts, taux à 0,1 près,
+  colonnes en plus permises.
+
+## Résultats
+
+| Réglage | Justes | Délai médian | P95 | Remarque |
+|---|---|---|---|---|
+| `qwen4:35b-a3b`, sans réflexion, un essai | 9 / 12 | 1,9 s | 3,0 s | |
+| `qwen4:35b-a3b`, réflexion, 2 essais de plus sur erreur | **12 / 12** | 5,8 s | 11,6 s | aucun nouvel essai utilisé |
+| idem, second passage | **12 / 12** | 5,7 s | 14,8 s | |
+| Claude (référence) | 12 / 12 | — | — | par construction |
+
+Le délai compte l'appel au modèle et l'exécution de la requête, pas la transcription. Les requêtes
+s'exécutent en 0 à 2 s sur la copie locale.
+
+### Ce que qwen rate sans réflexion
+
+- **Oublier une définition implicite** (q07, q12) : le filtre « dossier visible » quand la requête
+  ne part pas de `dossiers`. Avec la réflexion, il l'applique.
+- **Fuseau et heure d'été** (q09) : « depuis plus de six mois » calculé en retirant 6 mois après
+  la conversion en UTC. L'écart d'une heure à cause du passage à l'heure d'été change le compte
+  de 346 dossiers.
+
+### Ce que le banc a corrigé chez nous, pas chez qwen
+
+- Deux définitions ambiguës dans le contexte : les décisions comptent-elles les dossiers masqués ?
+  « Depuis plus de six mois », à partir de quelle heure ? qwen avec réflexion a pris l'autre
+  lecture, défendable. Les deux sont maintenant écrites dans `contexte.md`.
+- Une référence fausse (q08 filtrait les dossiers masqués, contre la définition) et un
+  comparateur qui appariait mal les lignes (q10).
+
+## Ce que ça ne prouve pas encore
+
+- **12 questions, pas 30**, et le contexte a été précisé après avoir vu les erreurs : risque de
+  l'avoir taillé pour ces questions. Il faut des questions nouvelles, que ni le contexte ni les
+  références n'ont vues.
+- **La référence est celle de Claude** : 12/12 pour Claude est vrai par construction. Pour
+  comparer vraiment qwen et Claude, il faut des références validées par un humain, puis noter
+  les deux.
+- **Les questions sont propres.** En réunion, elles arrivent déformées par la transcription, en
+  morceaux, avec la démarche désignée trois tours plus tôt. Le prochain banc doit partir des tours
+  du transcript, pas d'une question réécrite.
+- **Questions encore faciles** : une ou deux tables, pas de `champs` (environ 1 Md de lignes),
+  pas de valeurs saisies dans les formulaires, pas de conditions jsonb à interpréter.
+
+## Suite
+
+1. Porter le banc à 30 questions, dont 15 nouvelles écrites sans regarder ce contexte, avec leur
+   référence validée par un humain.
+2. Ajouter des questions dures : `champs`, conditions jsonb, révisions, comparaison à l'an dernier.
+3. Rejouer à partir des tours bruts du transcript, avec le sujet du chapitre en contexte.
+4. Garder `think: true` et le nouvel essai sur erreur comme réglage de départ du nœud `interroger`.
+
+Commande : `uv run python bench/requetage.py --think --retries 2 --name <nom>`. La base est
+`BENCH_DB` (une chaîne de connexion libpq), par défaut `dbname=tps_development_reimport`.
