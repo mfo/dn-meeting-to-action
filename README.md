@@ -108,8 +108,7 @@ le système demande de réduire les animations.
 
 `meeting start` ouvre un tunnel ngrok vers le tableau de bord et imprime le lien invité,
 `https://….ngrok-free.app/?invite=…` ; `meeting status` le redonne, `meeting stop` coupe le tunnel.
-Un tunnel déjà ouvert sur le port est repris, et laissé ouvert. `meeting start --no-share` garde le
-tableau de bord sur cette machine.
+Un tunnel déjà ouvert sur le port est repris, et laissé ouvert.
 
 Le lien ne fait que regarder : la page s'ouvre sans boutons, et le serveur refuse toute écriture
 qui ne vient pas de cette machine. Hors de 127.0.0.1, rien ne s'ouvre sans le jeton invité, et le

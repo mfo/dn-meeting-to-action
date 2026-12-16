@@ -203,7 +203,6 @@ def main():
     start = commands.add_parser("start", help="démarre la capture des deux pistes")
     start.add_argument("name", help="nom de la réunion")
     start.add_argument("--no-assistant", action="store_true", help="capture seule, sans analyse ni tableau de bord")
-    start.add_argument("--no-share", action="store_true", help="tableau de bord sur cette machine seulement, sans tunnel ngrok")
     commands.add_parser("stop", help="arrête la capture, transcrit et rédige le compte rendu")
     redo = commands.add_parser("notes", help="rédige à nouveau le compte rendu d'une réunion déjà transcrite")
     redo.add_argument("dir", type=Path, help="dossier de la réunion")
@@ -243,7 +242,7 @@ def main():
         if not args.no_assistant:
             print(f"Tableau de bord : http://127.0.0.1:{config.DASHBOARD_PORT}/ (prêt dès que le modèle de transcription est chargé)")
         print(f"Capture en cours dans {meeting_dir}\nPrévenez les participants que la réunion est transcrite et que le son est conservé dans ce dossier.")
-        if not args.no_assistant and not args.no_share:
+        if not args.no_assistant:
             try:
                 print(f"Lien invité, en lecture seule : {capture.share()}\nIl donne à voir toute la réunion : ne le passez qu'aux participants. `meeting stop` coupe le tunnel.")
             except RuntimeError as error:
