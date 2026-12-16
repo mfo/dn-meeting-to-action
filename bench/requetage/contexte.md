@@ -32,11 +32,14 @@ Les colonnes `timestamp` sont en **UTC sans fuseau**. Une borne en heure de Pari
 - `traitements` (chaque changement d'état d'un dossier) : `id`, `dossier_id`, `state`,
   `processed_at`. Environ 29 millions de lignes.
 - `groupe_instructeurs` : `id`, `procedure_id`, `label`.
-- `types_de_champ` (champs et sections d'un formulaire) : `id`, `type_champ`
-  (`header_section` = titre de section, `repetition`, `text`, …), `condition` (jsonb, non nul
-  quand le champ est conditionné), `stable_id`.
-- `procedure_revision_types_de_champ` (quels champs dans quelle révision) : `revision_id`,
-  `type_de_champ_id`, `parent_id`.
+- `types_de_champ` (champs et sections d'un formulaire) : `id`, `procedure_id`, `type_champ`
+  (`header_section` = titre de section, `repetition`, `text`, …), `libelle`, `mandatory`,
+  `private` (annotation privée des instructeurs), `condition` (jsonb, non nul quand le champ est
+  conditionné), `stable_id`.
+- `procedure_revisions.type_de_champ_tree` (jsonb) : l'arbre des champs d'une révision.
+  `public_children` liste les champs du formulaire de l'usager, `private_children` les annotations
+  privées ; chaque nœud porte `type_de_champ_id`, `stable_id` et `children` (les champs d'une
+  répétition). Il n'y a pas de table qui relie une révision à ses champs.
 - `dossier_corrections` (dossier renvoyé à l'usager pour correction) : `id`, `dossier_id`,
   `created_at`, `resolved_at`.
 
@@ -46,7 +49,22 @@ Les colonnes `timestamp` sont en **UTC sans fuseau**. Une borne en heure de Pari
   `procedure_revisions.procedure_id`. Ne pas passer par `groupe_instructeur_id` : il est vide pour
   la plupart des brouillons.
 - **Les champs de la version publiée d'une démarche** : `procedures.published_revision_id` →
-  `procedure_revision_types_de_champ.revision_id` → `types_de_champ.id`.
+  `procedure_revisions.type_de_champ_tree`, parcouru avec une requête récursive, puis
+  `(noeud ->> 'type_de_champ_id')::bigint` → `types_de_champ.id` :
+
+  ```sql
+  WITH RECURSIVE noeuds AS (
+    SELECT p.id AS procedure_id, n AS noeud
+    FROM procedures p
+    JOIN procedure_revisions r ON r.id = p.published_revision_id
+    CROSS JOIN LATERAL jsonb_array_elements(r.type_de_champ_tree -> 'public_children') n
+    UNION ALL
+    SELECT procedure_id, c FROM noeuds CROSS JOIN LATERAL jsonb_array_elements(noeud -> 'children') c
+  )
+  SELECT … FROM noeuds n JOIN types_de_champ t ON t.id = (n.noeud ->> 'type_de_champ_id')::bigint
+  ```
+
+  Pour compter aussi les annotations privées, concaténer `private_children` à `public_children`.
 
 ## Définitions de l'équipe
 
