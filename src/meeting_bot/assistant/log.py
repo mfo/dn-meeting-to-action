@@ -129,6 +129,7 @@ class Port:
 
     def __init__(self, emit, recorded=()):
         self.emit, self.replaying = emit, False
+        self.may_run = ()  # outgoing effects a replay may still run when they have no recorded result: reads only
         self.recorded = defaultdict(deque)
         for event in recorded:
             self.recorded[(event["name"], json.dumps(event["key"], ensure_ascii=False))].append(event)
@@ -142,7 +143,7 @@ class Port:
                 if "error" in event:
                     raise next((f for f in failures if f.__name__ == event["failure"]), RuntimeError)(event["error"])
                 return event["result"]
-            if name in OUTGOING:
+            if name in OUTGOING and name not in self.may_run:
                 raise Blocked(f"Rejeu : « {name} » n'est pas exécuté et n'a pas de résultat enregistré.")
         try:
             result = run()

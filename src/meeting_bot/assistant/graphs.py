@@ -18,7 +18,7 @@ ACTION_TYPES = ["issue", "mail"]  # what the meeting leaves to do, from analyse-
 ALL_TYPES = TYPES + ACTION_TYPES
 ISSUE_TYPES = ("action", "ticket", "issue")
 OPERATIONS = ["creer", "preciser", "fermer", "fusionner", "retirer"]
-COMMANDS = ["valider", "ecarter", "completer", "preparer_issue", "nouveau_sujet", "ajouter_lien", "capturer_ecran", "inconnue"]
+COMMANDS = ["valider", "ecarter", "completer", "preparer_issue", "nouveau_sujet", "ajouter_lien", "capturer_ecran", "interroger_base", "inconnue"]
 REFERENCE = re.compile(r"\b(?:PR|pull request|issue|ticket)\s*(?:numéro|n°|#)?\s*(\d{3,6})\b", re.IGNORECASE)
 SENTENCE_END = re.compile(r"(?<=[.!?…])\s+")
 SAME_ENTRY_RATIO = 0.82
@@ -344,20 +344,27 @@ def build_meeting_graph(deps, checkpointer):
 
 
 MAIL_TYPES = ("mail",)
-GESTURES = ("preparer", "reprendre", "editer", "creer", "mail_ouvert", "pas_utile", "plus_tard", "annuler")
+GESTURES = ("preparer", "reprendre", "editer", "creer", "mail_ouvert", "garder", "pas_utile", "plus_tard", "annuler")
+DRAFTED = ("issue", "mail")  # the cards pi writes a draft for
 
 
 def card_kind(entry_type):
-    """What an entry leaves to do: an issue to create, a mail to send, or nothing (a decision, a question)."""
+    """What an entry leaves to do: an issue to create, a mail to send, a number from the base to keep or
+    drop, or nothing (a decision, a question)."""
+    if entry_type == "chiffre":
+        return "chiffre"
     return "issue" if entry_type in ISSUE_TYPES else "mail" if entry_type in MAIL_TYPES else None
 
 
 def gestures(kind, status, has_draft):
-    """What a person may do with a card in this state. The graph follows; the page shows only these."""
+    """What a person may do with a card in this state. The graph follows; the page shows only these.
+    A number still being looked up has none: Run.allowed says so, from the entry."""
     if kind is None or status in ("redaction", "issue_creee"):
         return ()
-    if status in ("pas_utile", "mail_ouvert"):
+    if status in ("pas_utile", "mail_ouvert", "garde"):
         return ("annuler",)
+    if kind == "chiffre":
+        return ("garder", "pas_utile", "plus_tard")
     done = ("creer",) if kind == "issue" else ("mail_ouvert",)
     return ("preparer", "reprendre", "editer", "pas_utile", "plus_tard") + (done if has_draft else ())
 
@@ -376,7 +383,7 @@ def build_entry_graph(deps, checkpointer):
         if action not in gestures(kind, state.get("status"), bool(state.get("draft") or state["request"].get("draft"))):
             return "attendre"
         return {"preparer": "annoncer", "reprendre": "annoncer", "editer": "enregistrer_brouillon", "creer": "verifier_publication",
-                "mail_ouvert": "ouvrir_mail", "pas_utile": "ecarter", "plus_tard": "remettre", "annuler": "annuler"}[action]  # fmt: skip
+                "mail_ouvert": "ouvrir_mail", "garder": "garder", "pas_utile": "ecarter", "plus_tard": "remettre", "annuler": "annuler"}[action]  # fmt: skip
 
     def annoncer(state):
         return {"status": "redaction", "previous": state.get("status", "a_traiter"), "error": ""}
@@ -399,6 +406,10 @@ def build_entry_graph(deps, checkpointer):
 
     def ecarter(state):
         return {"status": "pas_utile", "previous": state.get("status")}
+
+    def garder(state):
+        """A number kept for the minutes: it goes to notes.md, under « Chiffres cités »."""
+        return {"status": "garde", "previous": state.get("status")}
 
     def remettre(state):
         return {"later": state.get("later", 0) + 1}
@@ -437,15 +448,15 @@ def build_entry_graph(deps, checkpointer):
     def apres_creation(state):
         return END if state["issue"].get("url") else "attendre"
 
-    nodes = (attendre, annoncer, rediger, enregistrer_brouillon, ouvrir_mail, ecarter, remettre, annuler, verifier_publication, creer_issue)
+    nodes = (attendre, annoncer, rediger, enregistrer_brouillon, ouvrir_mail, garder, ecarter, remettre, annuler, verifier_publication, creer_issue)
     graph = StateGraph(EntryState)
     for node in nodes:
         graph.add_node(node.__name__, node)
     graph.add_edge(START, "attendre")
     graph.add_conditional_edges("attendre", apres_geste, {name: name for name in (
-        "attendre", "annoncer", "enregistrer_brouillon", "verifier_publication", "ouvrir_mail", "ecarter", "remettre", "annuler")})  # fmt: skip
+        "attendre", "annoncer", "enregistrer_brouillon", "verifier_publication", "ouvrir_mail", "garder", "ecarter", "remettre", "annuler")})  # fmt: skip
     graph.add_edge("annoncer", "rediger")
-    for node in ("rediger", "enregistrer_brouillon", "ouvrir_mail", "ecarter", "remettre", "annuler"):
+    for node in ("rediger", "enregistrer_brouillon", "ouvrir_mail", "garder", "ecarter", "remettre", "annuler"):
         graph.add_edge(node, "attendre")
     graph.add_conditional_edges("verifier_publication", apres_verification, {"attendre": "attendre", "creer_issue": "creer_issue"})
     graph.add_conditional_edges("creer_issue", apres_creation, {"attendre": "attendre", END: END})

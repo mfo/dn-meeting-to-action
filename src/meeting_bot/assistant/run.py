@@ -7,22 +7,24 @@ import hashlib
 import queue
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from datetime import date
 from typing import Callable
 
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import Command
 
 from .. import config, speakers
-from . import events, graphs
+from . import events, graphs, requete
 from .log import Blocked, EventLog, ModelCalls, Port
 
 MEETING_THREAD = {"configurable": {"thread_id": "reunion"}}
 COMPLETE_SECONDS = 45  # « complète avec ce que je viens de dire » : how far back that reaches
+QUESTION_TURNS = 6  # the last turns a question to the base is read with
 LOG_NAME = "journal.jsonl"
 GESTURES = graphs.GESTURES
 LEGACY = {"ecarter": "pas_utile"}  # what older logs called a gesture of today; « valider » only froze the entry
-TAKEN = ("editer", "creer", "mail_ouvert", "pas_utile")  # a person took the card: the model no longer touches it
+TAKEN = ("editer", "creer", "mail_ouvert", "garder", "pas_utile")  # a person took the card: the model no longer touches it
 INNER = ("model_call", "effect", "operation", "understood")  # written even inside an event already written
 DEFERRED = ("auto", "suivi")  # gestures the code made in the background, never replayed as a person's
 
@@ -46,7 +48,7 @@ def entry_thread(entry_id):
 
 
 class Run:
-    """actions: lookup, draft, publish, clipboard — what the port may run when live."""
+    """actions: lookup, draft, publish, clipboard, base — what the port may run when live (base: a requete.Database)."""
 
     def __init__(self, directory, setting, effects=False, chat=None, header=None, simulated=False, known_calls=(), **actions):
         self.directory = directory
@@ -67,6 +69,8 @@ class Run:
         self.recap = None  # the summary asked for, or written at the end of the meeting
         self.calls = ModelCalls(self.emit, self.log.of("model_call"), borrowed=known_calls, **({"chat": chat} if chat else {}))
         self.port = Port(self.emit, self.log.of("effect"))
+        # a reprocessing asks the base again, read only: a question reworded is another query. A rebuild never asks
+        self.port.may_run = ("base_dev",)
         glossary = config.GLOSSARY.read_text() if config.GLOSSARY.is_file() else ""
         self.deps = Deps(
             calls=self.calls, setting=setting, glossary=glossary, effects=effects, entry=self.content, ready=self.ready,
@@ -228,7 +232,7 @@ class Run:
             thread = entry_thread(entry["id"])
             if not self.entries.get_state(thread).values:
                 self.entries.invoke({"entry_id": entry["id"], "status": "a_traiter"}, thread)
-                if self.follow_drafts and self.recording and graphs.card_kind(entry["type"]):
+                if self.follow_drafts and self.recording and graphs.card_kind(entry["type"]) in graphs.DRAFTED:
                     self.in_background(lambda entry_id=entry["id"]: self.resume(entry_id, {"action": "preparer", "by": "auto"}))
 
     def in_background(self, job):
@@ -284,7 +288,10 @@ class Run:
         state = self.entries.get_state(entry_thread(entry_id))
         if entry_id in self.busy or not state.next:
             return ()
-        return graphs.gestures(graphs.card_kind(self.content(entry_id)["type"]), state.values.get("status"), bool(state.values.get("draft")))
+        content = self.content(entry_id)
+        if content["type"] == "chiffre" and not content.get("reponse"):
+            return ()  # still looking it up
+        return graphs.gestures(graphs.card_kind(content["type"]), state.values.get("status"), bool(state.values.get("draft")))
 
     def resume(self, entry_id, payload):
         thread = entry_thread(entry_id)
@@ -358,6 +365,10 @@ class Run:
             return self.change_entry(entry_id, lambda e: e.update(attachments=e["attachments"] + [{"kind": kind, "value": value}]))
         if kind == "couper_chapitre":
             return self.change(lambda entries, chapters: split_chapter(entries, chapters, float(params["at"]), params.get("title", "")))
+        if kind == "demander":
+            return self.change(lambda entries, chapters: new_question(entries, chapters, turns, params["question"], float(params["at"]), pos))
+        if kind == "reponse":  # what the base answered, kept in the log: a rebuild or the film never asks again
+            return self.change_entry(entry_id, lambda e: e.update(reponse=params["answer"]))
         raise KeyError(kind)
 
     # --- the summary: never during the analysis, only when asked or once the meeting is over
@@ -414,6 +425,11 @@ class Run:
         if command == "nouveau_sujet":
             self.edit("couper_chapitre", at=at, title=text)
             return "Nouveau sujet ouvert."
+        if command == "interroger_base":
+            if not text.strip():
+                raise ValueError("aucune question entendue")
+            entry_id = self.ask_base(text, at)
+            return f"Question posée à la base : carte {entry_id[1:]}."
         if command == "inconnue" or not entry_id:
             return "Ordre non compris : rien n'a été fait."
         number = entry_id[1:]
@@ -440,6 +456,35 @@ class Run:
         if command == "capturer_ecran":  # still understood by commande-v1; screenshots are no longer kept
             return "Les captures d'écran ne sont plus gérées : rien n'a été fait."
         raise KeyError(command)
+
+    # --- the base: a number asked by voice, looked up in the background
+
+    def ask_base(self, question, at):
+        """A « chiffre » card at once, looking its number up; the node answers later, off the analysis' path."""
+        entry_id = self.edit("demander", question=question.strip(), at=at)
+        self.open_entries()
+        if self.recording and not self.rebuilding:
+            self.in_background(lambda: self.look_up(entry_id, at))
+        return entry_id
+
+    def look_up(self, entry_id, at):
+        entry = self.content(entry_id)
+        values = self.values()
+        chapter = next((c for c in values.get("chapters", []) if c["id"] == entry["chapter"]), None)
+        names = self.deps.names()
+        recent = [t for t in self.turns() if t["start"] < at][-QUESTION_TURNS:]
+        contexte = "\n".join(
+            ([f"Sujet en cours : {chapter['title']}"] if chapter else [])
+            + (["Derniers échanges :"] + [f"- {speakers.label(t['speaker'], names)} : {t['text']}" for t in recent] if recent else [])
+        )
+        copy_end = date.fromisoformat(config.DB_COPY_END) if config.DB_COPY_END else None
+        try:
+            answer = asdict(requete.interroger(entry["text"], contexte, calls=self.calls, setting=requete.load_setting(config.QUERY_SETTING),
+                                               port=self.port, db=self.actions.get("base"), copy_end=copy_end))  # fmt: skip
+        except Exception as error:  # Blocked in a replay, Ollama gone: the card says so, and makes up nothing
+            answer = asdict(requete.Answer("sans_reponse", entry["text"], raison=str(error)))
+        answer["copie"] = config.DB_COPY_END
+        self.edit("reponse", entry_id, answer=answer, by="auto")
 
     # --- reading
 
@@ -477,6 +522,21 @@ class Run:
             "speakers": speakers.names(self.log.events),
             "header": self.log.header(),
         }
+
+
+def new_question(entries, chapters, turns, question, at, pos):
+    """A « chiffre » card for a question asked by voice, in the chapter it was asked in. Its id is returned.
+    The model never touches it: it is born taken."""
+    chapter = next((c for c in reversed(chapters) if c["start"] <= at), chapters[0] if chapters else None)
+    said = [t for t in turns if t["start"] <= at][-1:]
+    passages = [{"at": t["start"], "speaker": t["speaker"], "text": t["text"][:400], "found": True, "by": "voix"} for t in said]
+    entry = {
+        "id": f"e{len(entries) + 1}", "chapter": chapter["id"] if chapter else "c1", "type": "chiffre", "text": question,
+        "confidence": 1.0, "at": at, "born": pos, "state": "ouverte", "frozen": True, "passages": passages, "attachments": [],
+        "due": "", "versions": [{"text": question, "at": at, "pos": pos, "by": "voix", "why": "question dictée"}],
+    }  # fmt: skip
+    entries.append(entry)
+    return entry["id"]
 
 
 def split_chapter(entries, chapters, at, title):

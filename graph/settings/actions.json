@@ -7,5 +7,6 @@
   "min_confidence": 0.6,
   "types": ["issue", "mail"],
   "summary": false,
-  "due": true
+  "due": true,
+  "command_prompt": "commande-v2"
 }

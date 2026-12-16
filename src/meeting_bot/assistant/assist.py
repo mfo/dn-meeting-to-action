@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .. import capture, config, diarize, live, speakers
-from . import actions, drafts, events, graphs, process, settings
+from . import actions, drafts, events, graphs, process, requete, settings
 from .run import Run
 from .server import Dashboard
 
@@ -24,6 +24,8 @@ def wire(run, parent):
     """Give a run what its port may reach. Drafts go under parent/propositions."""
     run.drafts_dir = parent / "propositions"
     run.actions.update(lookup=actions.lookup, publish=actions.publish, clipboard=actions.clipboard, draft=actions.drafter(run, run.drafts_dir))
+    if config.DB_URL:  # without it, a question to the base gets a card that says no base is reachable
+        run.actions["base"] = requete.Database(config.DB_URL, config.DB_TIMEOUT_S, config.DB_MAX_COST)
     run.deps.lookup = run.lookup
     run.follow_drafts = True
     return run

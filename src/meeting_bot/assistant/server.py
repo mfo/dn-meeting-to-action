@@ -35,7 +35,7 @@ class Dashboard:
     def sound(self):
         return audio.listening_file(self.meeting_dir) if self.meeting_dir else None
 
-    def state(self, turns_from=0):
+    def state(self, turns_from=0, guest=False):
         snapshot = self.run.snapshot()
         info = snapshot["info"]
         snapshot["turn_count"] = len(snapshot["turns"])
@@ -46,6 +46,10 @@ class Dashboard:
         for entry in snapshot["entries"]:
             entry["error"] = self.errors.get(entry["entry"]["id"]) or entry.get("error")
             entry["fields"] = drafts.fields(entry["kind"], entry.get("draft") or "")
+            if guest and entry["kind"] == "chiffre":  # a shared link sees the number and the question, not the query nor who said it
+                answer = entry["entry"].get("reponse")
+                entry["entry"] = {**entry["entry"], "passages": [], "versions": [],
+                                  "reponse": answer and {key: answer[key] for key in ("etat", "question", "result", "raison", "copie") if key in answer}}  # fmt: skip
         # a spoken order shows where it was said: only the live meeting has a « last one heard »
         snapshot["orders"] = [{key: e.get(key) for key in ("pos", "heard", "commande", "entree", "done")} for e in self.run.log.of("understood")]
         if self.mode != "direct":
@@ -193,7 +197,7 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/audio":
                 return self.send_sound()
             if url.path == "/api/state":
-                return self.reply(200, self.dashboard.state(int(query.get("from", ["0"])[0])))
+                return self.reply(200, self.dashboard.state(int(query.get("from", ["0"])[0]), guest=role == "guest"))
             if url.path == "/api/events":
                 return self.reply(200, self.dashboard.events(query))
             if url.path.startswith("/api/events/"):

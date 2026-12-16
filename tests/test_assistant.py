@@ -33,7 +33,7 @@ class Model:
     def __call__(self, model, think, system, user, schema):
         self.calls += 1
         answer = self.answers.pop(0) if self.answers else {}
-        if "commande" in answer:
+        if "commande" in answer or "outil" in answer:
             return json.dumps(answer)
         return json.dumps({"sujet": {"change": answer.get("change", False), "titre": answer.get("title", "Export PDF")},
                            "operations": answer.get("ops", []), "resume": f"résumé {self.calls}"})  # fmt: skip
@@ -488,6 +488,72 @@ def test_a_spoken_order_does_what_a_click_would(tmp_path):
     assert [c["title"] for c in run.snapshot()["chapters"]] == ["Export PDF", "Recette"]
     assert "non compris" in run.command("fais-moi un café", at=70)["done"]
     assert run.turns_done == 2  # an order is not meeting content: the chunk counter did not move
+
+
+class Base:
+    """The database, as interroger sees it: one result per query, and a count of what reached it."""
+
+    def __init__(self, *results):
+        self.results, self.ran = list(results), []
+
+    def run(self, sql):
+        self.ran.append(sql)
+        return self.results.pop(0)
+
+
+def test_a_number_asked_by_voice_is_looked_up_in_the_base_and_comes_back_from_the_log(tmp_path):
+    base = Base({"count": 1, "header": ["deposes"], "rows": [["21353"]]})
+    run = run_with(tmp_path, CREATE, {"commande": "interroger_base", "entree": "", "texte": "combien de dossiers déposés en février sur la médaille ?"},
+                   {"outil": "sql", "argument": "SELECT count(*) AS deposes FROM dossiers"}, base=base)  # fmt: skip
+    heard(run, turn(0, "spk-2", "Il faut passer en asynchrone."), turn(30, "spk-1", "On parle de la médaille."))
+    run.feed(FIRST)
+    run.jobs = __import__("queue").Queue()  # held: the card is seen while the base is being asked
+    done = run.command("OK ordinateur, combien de dossiers déposés en février sur la médaille ?", at=40)["done"]
+    assert done == "Question posée à la base : carte 3."
+    card = run.entry("e3")
+    assert card["kind"] == "chiffre" and card["gestures"] == [] and card["entry"]["frozen"] and card["entry"]["chapter"] == "c1"
+    assert card["entry"]["passages"][0]["text"] == "On parle de la médaille."
+    job = run.jobs.get()
+    job()
+    answer = run.content("e3")["reponse"]
+    assert answer["etat"] == "chiffre" and answer["result"]["rows"] == [["21353"]] and len(base.ran) == 1
+    assert run.entry("e3")["gestures"] == ["garder", "pas_utile", "plus_tard"]
+    run.resume("e3", {"action": "garder"})
+    assert run.entry("e3")["status"] == "garde" and run.entry("e3")["gestures"] == ["annuler"]
+    asked = [e for e in run.log.of("model_call") if e["node"] == "interroger"][0]["input"]
+    assert "Sujet en cours : Export PDF" in asked and "On parle de la médaille." in asked  # the chapter and the last turns
+
+    again = Run(tmp_path, SETTING, chat=Forbidden())  # neither the model nor the base: the log answers
+    assert again.content("e3")["reponse"] == answer and again.entry("e3")["status"] == "garde"
+
+
+def test_no_base_gives_a_card_that_says_so_and_no_number(tmp_path):
+    run = run_with(tmp_path, CREATE, {"commande": "interroger_base", "entree": "", "texte": "combien de démarches publiées ?"})
+    run.feed(FIRST)
+    run.command("OK ordinateur, combien de démarches publiées ?", at=20)
+    run.jobs.join()
+    answer = run.content("e3")["reponse"]
+    assert answer["etat"] == "sans_reponse" and answer["raison"] == "aucune base joignable" and not answer["result"]
+
+
+def test_a_shared_link_sees_the_number_but_not_the_query_nor_who_asked(tmp_path):
+    from meeting_bot.assistant.server import Dashboard
+
+    base = Base({"count": 1, "header": ["n"], "rows": [["7"]]})
+    run = run_with(tmp_path, CREATE, {"commande": "interroger_base", "entree": "", "texte": "combien ?"}, {"outil": "sql", "argument": "SELECT 7 AS n"}, base=base)
+    heard(run, turn(0, "spk-2", "Il faut passer en asynchrone."))
+    run.feed(FIRST)
+    run.command("OK ordinateur, combien ?", at=20)
+    run.jobs.join()
+    board = Dashboard(run, "Essai", "direct", port=0)
+    try:
+        owner = next(e for e in board.state()["entries"] if e["kind"] == "chiffre")["entry"]
+        guest = next(e for e in board.state(guest=True)["entries"] if e["kind"] == "chiffre")["entry"]
+    finally:
+        board.server.server_close()
+    assert owner["reponse"]["sql"] and owner["passages"]
+    assert guest["reponse"]["result"]["rows"] == [["7"]] and "sql" not in guest["reponse"] and "tries" not in guest["reponse"]
+    assert guest["passages"] == [] and guest["versions"] == []
 
 
 # --- turns and chunks
