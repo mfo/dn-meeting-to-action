@@ -175,7 +175,10 @@ def write_entries(meeting_dir):
     return path
 
 
-DONE = {"issue_creee": "faites", "mail_ouvert": "faites", "pas_utile": "pas utiles"}
+DONE = {"issue_creee": "faites", "mail_ouvert": "faites", "garde": "gardés", "pas_utile": "pas utiles"}
+
+
+LABELS = {"issue": "Issue", "mail": "Mail", "chiffre": "Chiffre"}
 
 
 def entries_text(snapshot):
@@ -194,13 +197,23 @@ def entries_text(snapshot):
             result = f" — issue créée : {item['issue']['url']}"
         elif done and item["status"] == "mail_ouvert":
             result = f" — mail ouvert, à : {shown.get('to') or 'à préciser'}"
-        return f"- {'Issue' if kind == 'issue' else 'Mail'} : {what} — {who}{due}{result} [{graphs.stamp(entry['at'])}]"
+        return f"- {LABELS[kind]} : {what} — {who}{due}{result} [{graphs.stamp(entry['at'])}]"
+
+    def number(item):
+        """A kept number with what makes it checkable: the question, the copy it comes from, the query."""
+        answer = item["entry"].get("reponse") or {}
+        copy = f" — copie de la base au {answer['copie']}" if answer.get("copie") else ""
+        lines = [f"- {requete.sentence(answer)} — question : {answer.get('question') or item['entry']['text']}{copy} [{graphs.stamp(item['entry']['at'])}]"]
+        if answer.get("sql"):
+            lines += ["", "  ```sql", *[f"  {row}" for row in answer["sql"].splitlines()], "  ```", ""]
+        return "\n".join(lines)
 
     lines = ["# Ce que la réunion laisse à faire", "", "Chapitres : " + " ; ".join(titles.values()) + "."]
     if snapshot.get("recap"):
         lines += ["", "## Résumé écrit pendant la réunion", "", snapshot["recap"]["text"]]
     lines += ["", "## Faites"]
     done = [item for item in cards if DONE.get(item["status"]) == "faites"]
+    kept = [item for item in cards if item["status"] == "garde"]
     for chapter_id, title in titles.items():
         inside = [item for item in done if item["entry"]["chapter"] == chapter_id]
         if inside:
@@ -210,4 +223,5 @@ def entries_text(snapshot):
     for heading, keep in (("Pas utiles", lambda item: item["status"] == "pas_utile"), ("Non traitées", lambda item: item["status"] not in DONE)):
         lines += ["", f"## {heading}", ""]
         lines += [line(item) for item in cards if keep(item)] or ["Rien."]
+    lines += ["", "## Chiffres cités", "", *([number(item) for item in kept] or ["Rien."])]
     return "\n".join(lines) + "\n"

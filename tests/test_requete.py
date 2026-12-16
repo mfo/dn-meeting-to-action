@@ -133,3 +133,11 @@ def test_the_periods_are_computed_by_the_code():
     assert "du lundi 2 mars 2026 0 h au lundi 9 mars 2026 0 h" in text
     assert "« le mois dernier » : février 2026" in text and "jeudi 12 mars 2026 au soir" in text
     assert "décembre 2025" in requete.dates(date(2026, 1, 5))
+
+
+def test_a_number_is_said_in_one_line_and_never_made_up():
+    answer = {"etat": "chiffre", "result": {"count": 1, "header": ["decisions", "part_acceptes"], "rows": [["86226", "81.6"]]}}
+    assert requete.sentence(answer) == "86\u202f226 decisions · 81,6 part acceptes"
+    assert requete.sentence({"etat": "sans_reponse", "raison": "aucune base joignable"}) == "pas de réponse : aucune base joignable"
+    assert requete.sentence({"etat": "chiffre", "result": {"count": 1, "withheld": "résultat retenu : données personnelles"}}) == "résultat retenu : données personnelles"
+    assert requete.sentence(None) == "recherche en cours"

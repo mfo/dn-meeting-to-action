@@ -983,6 +983,30 @@ def test_the_notes_get_the_done_cards_by_chapter_and_the_rest_apart(tmp_path):
     assert "## Non traitées\n\n- Issue : Rust" in rest and "moi" not in text.lower().split()
 
 
+def test_the_notes_get_the_kept_numbers_with_their_query_and_the_others_apart(tmp_path, monkeypatch):
+    from meeting_bot.assistant import assist
+
+    monkeypatch.setattr("meeting_bot.config.DB_COPY_END", "2026-03-12")
+    base = Base({"count": 1, "header": ["deposes"], "rows": [["21353"]]}, {"count": 1, "header": ["n"], "rows": [["7"]]})
+    run = run_with(tmp_path, CREATE, {"commande": "interroger_base", "entree": "", "texte": "combien de dossiers déposés en février ?"},
+                   {"outil": "sql", "argument": "SELECT count(*) AS deposes\nFROM dossiers"},
+                   {"commande": "interroger_base", "entree": "", "texte": "combien de démarches ?"},
+                   {"outil": "sql", "argument": "SELECT 7 AS n"}, base=base)  # fmt: skip
+    heard(run, turn(0, "spk-2", "Il faut passer en asynchrone."))
+    run.feed(FIRST)
+    run.command("combien de dossiers déposés en février ?", at=20)
+    run.jobs.join()
+    run.command("combien de démarches ?", at=30)
+    run.jobs.join()
+    run.resume("e3", {"action": "garder"})
+
+    text = assist.entries_text(run.snapshot())
+    cited = text.split("## Chiffres cités")[1]
+    assert "- 21\u202f353 deposes — question : combien de dossiers déposés en février ? — copie de la base au 2026-03-12 [00:00:20]" in cited
+    assert "  ```sql\n  SELECT count(*) AS deposes\n  FROM dossiers\n  ```" in cited and "combien de démarches" not in cited
+    assert "- Chiffre : combien de démarches ? —" in text.split("## Non traitées")[1].split("## Chiffres cités")[0]
+
+
 def test_a_card_shows_its_fields_and_saves_them_back_into_its_draft(dashboard):
     call(dashboard, "/api/entries/e1", {"action": "preparer"})
     drafted = wait_for(dashboard, "e1", lambda e: e.get("draft") and not e["busy"])

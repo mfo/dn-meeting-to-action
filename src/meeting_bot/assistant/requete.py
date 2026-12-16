@@ -191,6 +191,35 @@ class Answer:
     seconds: float = 0.0
 
 
+def numeric(value):
+    """A number as French writes it: 21 353, 81,6. Anything else as it is."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return value
+    if number.is_integer() and "." not in str(value):
+        return f"{int(number):,}".replace(",", "\u202f")
+    return f"{number:,}".replace(",", "\u202f").replace(".", ",")
+
+
+def sentence(answer):
+    """The number in one line, as the card leads with it; never one the base did not give."""
+    if not answer:
+        return "recherche en cours"
+    if answer["etat"] == "a_preciser":
+        return f"à préciser : {answer['raison']}"
+    if answer["etat"] == "hors_base":
+        return f"hors de la base : {answer['raison']}"
+    if answer["etat"] != "chiffre":
+        return f"pas de réponse : {answer['raison']}"
+    result = answer["result"]
+    if result.get("withheld"):
+        return result["withheld"]
+    if result["count"] != 1:
+        return f"{result['count']} lignes"
+    return " · ".join(f"{numeric(value)} {name.replace('_', ' ')}" for name, value in zip(result["header"], result["rows"][0]))
+
+
 def loop_input(question, contexte, today, copy_end, history):
     parts = [f"## Date\n\n{dates(today, copy_end)}"]
     if contexte:

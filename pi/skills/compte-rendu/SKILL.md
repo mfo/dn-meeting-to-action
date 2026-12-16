@@ -31,6 +31,9 @@ nommée. Un numéro de locuteur désigne une voix, pas une personne sûre : la r
   « mail ouvert ». Les actions « pas utiles » et « non traitées » sont listées à part, sous leurs
   propres titres, sans en inventer d'autres. S'il contient un résumé écrit pendant la réunion,
   appuie-toi dessus pour le tien.
+- La section « Chiffres cités » d'`entrees.md` liste les chiffres tirés de la base et gardés pendant
+  la réunion. Recopie-la telle quelle dans `notes.md` : le chiffre, la question, la date de la copie
+  et la requête. Ne recalcule rien, n'arrondis rien, n'ajoute aucun chiffre qui n'y est pas.
 - Sans `entrees.md`, relève les actions dans le transcript : elles sont toutes « non traitées ».
 - Si le transcript porte une ligne « Attention » sous son titre, recopie-la telle quelle juste sous
   le titre de `notes.md` : le lecteur doit savoir que le compte rendu repose sur un seul côté.
@@ -70,6 +73,14 @@ nommée. Un numéro de locuteur désigne une voix, pas une personne sûre : la r
 ## Questions ouvertes
 
 - <question restée sans réponse> [hh:mm:ss]
+
+## Chiffres cités
+
+- <chiffre> — question : <question> — copie de la base au <date> [hh:mm:ss]
+
+  ```sql
+  <requête>
+  ```
 ```
 
 ## Format de `actions.md`
