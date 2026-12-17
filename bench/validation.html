@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Validation du banc</title>
-<meta name="claude:search" content="Outil de validation d'un banc d'essai : on charge un fichier local, puis on valide une à une des requêtes SQL de référence et on trie des passages de réunion en positif, négatif ou douteux. Une bande de cases colorées montre l'avancement. Les décisions se copient en JSON. Ressemble à un outil d'annotation ou de relecture.">
+<meta name="claude:search" content="Outil de validation d'un banc d'essai : on charge un fichier local, puis on valide une à une des requêtes SQL de référence et on trie des passages de réunion en positif, négatif ou douteux. Une bande de cases colorées montre l'avancement. Les décisions se copient dans une commande à coller dans un terminal. Ressemble à un outil d'annotation ou de relecture.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -108,11 +108,9 @@ kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:12px}
 
   <section id="viewE" class="hidden">
     <h2>Exporter les décisions</h2>
-    <p>Copiez, puis dans le dépôt :</p>
-    <pre>pbpaste &gt; ~/meetings/bench/decisions.json
-uv run python bench/valider.py appliquer ~/meetings/bench/decisions.json</pre>
-    <div class="acts"><button id="copy">Copier les décisions</button><button id="reload">Charger un autre paquet</button><span id="copied" class="meta"></span></div>
-    <textarea id="out" readonly aria-label="Décisions en JSON"></textarea>
+    <p>Un seul copier-coller : le bouton copie une commande qui contient vos décisions. Collez-la dans un terminal, à la racine du dépôt.</p>
+    <div class="acts"><button id="copy">Copier la commande</button><button id="reload">Charger un autre paquet</button><span id="copied" class="meta"></span></div>
+    <textarea id="out" readonly aria-label="Commande avec les décisions"></textarea>
   </section>
 </main>
 
@@ -146,7 +144,7 @@ function show(t) {
   if (!pack) return;
   if (t === 'Q') renderQ();
   if (t === 'P') renderP();
-  if (t === 'E') $('out').value = JSON.stringify(dec, null, 1);
+  if (t === 'E') $('out').value = `uv run python bench/valider.py appliquer - <<'FIN_DECISIONS'\n${JSON.stringify(dec)}\nFIN_DECISIONS\n`;
   counts();
 }
 
@@ -247,7 +245,7 @@ $('file').onchange = async e => {
 };
 $('reload').onclick = () => { pack = null; localStorage.removeItem?.('banc-paquet'); show('Q'); };
 $('copy').onclick = async () => {
-  try { await navigator.clipboard.writeText($('out').value); $('copied').textContent = 'Copié.'; }
+  try { await navigator.clipboard.writeText($('out').value); $('out').select(); $('copied').textContent = 'Copié.'; }
   catch { $('out').select(); $('copied').textContent = 'Copie refusée : sélectionnez le texte et copiez-le.'; }
 };
 $('stripQ').onclick = e => { const b = e.target.closest('button'); if (b) { qi = +b.dataset.i; renderQ(); } };

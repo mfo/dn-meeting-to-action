@@ -5,7 +5,7 @@
         base and the node's answers, and the candidate passages with a second opinion if one
         exists. The validation page reads this file in the browser; nothing leaves the machine.
 
-    python bench/valider.py appliquer <decisions.json>
+    python bench/valider.py appliquer <decisions.json | ->
         Writes the decisions copied from the page back into claude.jsonl and candidats.jsonl.
 
 The meeting data stays in ~/meetings/bench/, outside the repository.
@@ -82,7 +82,12 @@ def paquet():
 
 
 def appliquer(path):
-    decisions = json.loads(Path(path).read_text())
+    text = sys.stdin.read() if path == "-" else Path(path).read_text()
+    try:
+        decisions = json.loads(text)
+    except json.JSONDecodeError:
+        sys.exit(f"Ce ne sont pas les décisions de la page : le texte commence par {text[:60]!r}.\n"
+                 "Copiez la commande depuis l'onglet Exporter de la page, puis collez-la ici.")
     references = lines(REFERENCES)
     for r in references:
         d = decisions.get("questions", {}).get(r["id"])
