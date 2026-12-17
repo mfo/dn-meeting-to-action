@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Validation du banc</title>
+<meta name="claude:search" content="Outil de validation d'un banc d'essai : on charge un fichier local, puis on valide une à une des requêtes SQL de référence et on trie des passages de réunion en positif, négatif ou douteux. Une bande de cases colorées montre l'avancement. Les décisions se copient en JSON. Ressemble à un outil d'annotation ou de relecture.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#07130d);--ink:light-dark(#0b0b10,#e8f3ec);--soft:light-dark(#5b6168,#9fb3a8);--green:#00a862;--mist:light-dark(#eafaf2,#0e2419);--line:light-dark(#d9e2dd,#1f3a2c);--neg:light-dark(#c2362b,#ff7a6e);--doubt:light-dark(#9a6b00,#f0c24b);--code:light-dark(#f4f7f5,#0b1d14)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Space Grotesk",Inter,sans-serif;font-weight:500;line-height:1.05;margin:0}
+h1{font-size:clamp(28px,4vw,40px)}
+h2{font-size:clamp(22px,3vw,30px)}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+header.band{background:var(--green);color:#04140b;display:flex;flex-wrap:wrap;gap:16px 32px;align-items:end;justify-content:space-between}
+header p{margin:6px 0 0;max-width:60ch}
+.big{font-size:clamp(40px,7vw,72px);font-weight:700}
+nav{display:flex;gap:8px;flex-wrap:wrap}
+button{font:inherit;font-size:16px;min-height:44px;padding:0 16px;border-radius:8px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--green);outline-offset:2px}
+header button{border-color:#04140b;background:transparent;color:#04140b}
+header button[aria-pressed=true]{background:#04140b;color:#fff}
+.strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(26px,1fr));gap:4px;margin-top:14px}
+.strip button{min-height:30px;padding:0;font-size:13px;border-radius:4px;border:1.5px solid var(--line);background:var(--bg);color:var(--soft)}
+.strip button.on{outline:3px solid var(--ink);outline-offset:1px}
+.s-valide,.s-positif{background:var(--green)!important;color:#04140b!important;border-color:var(--green)!important}
+.s-negatif{background:var(--neg)!important;color:#fff!important;border-color:var(--neg)!important}
+.s-douteux{background:var(--doubt)!important;color:#000!important;border-color:var(--doubt)!important}
+.p-positif{border-bottom:4px solid var(--green)!important}.p-negatif{border-bottom:4px solid var(--neg)!important}.p-douteux{border-bottom:4px solid var(--doubt)!important}.off{font-weight:700;color:var(--ink)!important}
+.s-ecarte,.s-a_corriger{background:var(--soft)!important;color:var(--bg)!important}
+main{max-width:1240px;margin:0 auto}
+.card{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:28px}
+@media(max-width:820px){.card{grid-template-columns:minmax(0,1fr)}}
+.meta{color:var(--soft);font-size:14px}
+blockquote{margin:12px 0;padding:16px 20px;background:var(--mist);border-radius:10px;font-size:19px;line-height:1.45}
+pre{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:12px;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;font-size:14px;margin:6px 0}
+td,th{border-bottom:1px solid var(--line);padding:4px 10px;text-align:start}
+th{font-weight:600}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:600}
+.ok{background:var(--green);color:#04140b}.ko{background:var(--neg);color:#fff}
+.avis{border:1.5px solid var(--line);border-radius:10px;padding:12px 14px;margin:12px 0}
+.avis.off{border-color:var(--doubt);background:color-mix(in srgb,var(--doubt) 12%,transparent)}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.acts button.pos{border-color:var(--green)}.acts button.neg{border-color:var(--neg)}.acts button.dou{border-color:var(--doubt)}
+.acts button[aria-pressed=true]{outline:3px solid var(--ink)}
+textarea{width:100%;font:inherit;font-size:16px;padding:10px;border-radius:8px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+label{font-size:14px;color:var(--soft);display:block;margin-top:12px}
+.drop{border:2px dashed var(--green);border-radius:16px;padding:clamp(24px,5vw,56px);text-align:center;background:var(--mist)}
+.drop code{font-size:15px}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+select{font:inherit;font-size:16px;min-height:44px;border-radius:8px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px}
+.keys{font-size:13px;color:var(--soft)}
+kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:12px}
+#out{min-height:140px;font-family:ui-monospace,monospace;font-size:13px}
+.hidden{display:none}
+@media(prefers-reduced-motion:no-preference){.strip button{transition:background .15s}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div>
+    <h1>Validation du banc</h1>
+    <p id="sub">Les 12 références de requêtage, puis les 70 passages candidats.</p>
+  </div>
+  <div><div class="big" id="count">0 / 0</div><div id="countLabel">décidés</div></div>
+  <nav>
+    <button id="tabQ" aria-pressed="true">Les 12 références</button>
+    <button id="tabP" aria-pressed="false">Les passages</button>
+    <button id="tabE" aria-pressed="false">Exporter</button>
+  </nav>
+</header>
+
+<main class="band">
+  <section id="empty" class="drop">
+    <h2>Charger le paquet de validation</h2>
+    <p>Les données des réunions restent sur votre machine : la page lit le fichier dans le navigateur, rien n'est envoyé.</p>
+    <p>Dans le dépôt : <code>uv run python bench/valider.py paquet</code><br>puis choisissez <code>~/meetings/bench/validation.json</code>.</p>
+    <input type="file" id="file" accept=".json,application/json">
+  </section>
+
+  <section id="viewQ" class="hidden">
+    <div class="strip" id="stripQ"></div>
+    <div id="cardQ" style="margin-top:24px"></div>
+  </section>
+
+  <section id="viewP" class="hidden">
+    <div class="filters">
+      <select id="filter" aria-label="Filtrer les passages">
+        <option value="all">Tous les passages</option>
+        <option value="todo">À trier</option>
+        <option value="off">Désaccords avec le second avis</option>
+        <option value="positif">Proposés positifs</option>
+        <option value="negatif">Proposés négatifs</option>
+        <option value="douteux">Proposés douteux</option>
+      </select>
+      <span class="keys">Souligné : label proposé ; en gras : le second avis n’est pas d’accord. <kbd>1</kbd> positif <kbd>2</kbd> négatif <kbd>3</kbd> douteux <kbd>0</kbd> écarter <kbd>Entrée</kbd> garder le label proposé <kbd>←</kbd><kbd>→</kbd> naviguer</span>
+    </div>
+    <div class="strip" id="stripP"></div>
+    <div id="cardP" style="margin-top:24px"></div>
+  </section>
+
+  <section id="viewE" class="hidden">
+    <h2>Exporter les décisions</h2>
+    <p>Copiez, puis dans le dépôt :</p>
+    <pre>pbpaste &gt; ~/meetings/bench/decisions.json
+uv run python bench/valider.py appliquer ~/meetings/bench/decisions.json</pre>
+    <div class="acts"><button id="copy">Copier les décisions</button><button id="reload">Charger un autre paquet</button><span id="copied" class="meta"></span></div>
+    <textarea id="out" readonly aria-label="Décisions en JSON"></textarea>
+  </section>
+</main>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const store = {get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}}, set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+let pack = store.get('banc-paquet');
+let dec = store.get('banc-decisions') || {questions:{}, passages:{}};
+let tab = 'Q', qi = 0, pi = 0;
+const LABELS = {positif:'positif', negatif:'négatif', douteux:'douteux'};
+
+const save = () => { store.set('banc-decisions', dec); counts(); };
+const dataRows = rows => (rows || []).slice(1).map(r => r.join('|')).join('\n');
+const table = rows => !rows ? '<p class="meta">Pas de résultat.</p>' :
+  `<div class="scroll"><table><thead><tr>${rows[0].map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.slice(1, 11).map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+
+function counts() {
+  if (!pack) return;
+  const n = tab === 'P' ? Object.keys(dec.passages).length : Object.keys(dec.questions).length;
+  const t = tab === 'P' ? pack.passages.length : pack.questions.length;
+  $('count').textContent = tab === 'E' ? `${Object.keys(dec.questions).length + Object.keys(dec.passages).length}` : `${n} / ${t}`;
+  $('countLabel').textContent = tab === 'P' ? 'passages triés' : tab === 'Q' ? 'références décidées' : 'décisions à exporter';
+}
+
+function show(t) {
+  tab = t;
+  for (const k of 'QPE') { $('tab' + k).setAttribute('aria-pressed', k === t); $('view' + k).classList.toggle('hidden', !pack || k !== t); }
+  $('empty').classList.toggle('hidden', !!pack);
+  if (!pack) return;
+  if (t === 'Q') renderQ();
+  if (t === 'P') renderP();
+  if (t === 'E') $('out').value = JSON.stringify(dec, null, 1);
+  counts();
+}
+
+/* ---- references ---- */
+function renderQ() {
+  $('stripQ').innerHTML = pack.questions.map((q, i) => {
+    const s = dec.questions[q.id]?.statut || (q.statut !== 'a_valider' ? q.statut : '');
+    return `<button data-i="${i}" class="${s ? 's-' + esc(s) : ''} ${i === qi ? 'on' : ''}" aria-label="${esc(q.id)}">${i + 1}</button>`;
+  }).join('');
+  const q = pack.questions[qi], d = dec.questions[q.id] || {};
+  const same = (a, ref) => ref && a.rows && dataRows(a.rows) === dataRows(ref);
+  $('cardQ').innerHTML = `<div class="card"><div>
+    <p class="meta">${esc(q.id)}${q.contexte ? ' · ' + esc(q.contexte) : ''}</p>
+    <h2>${esc(q.question)}</h2>
+    <label for="sqlQ">Requête de référence (modifiable)</label>
+    <textarea id="sqlQ" rows="7" spellcheck="false" style="font-family:ui-monospace,monospace;font-size:13px">${esc(d.sql ?? q.sql)}</textarea>
+    <div class="card" style="gap:16px;margin-top:8px"><div><b>Base locale</b>${table(q.local)}</div><div><b>web1</b>${table(q.web1)}</div></div>
+    <div class="acts">
+      <button class="pos" id="qOk" aria-pressed="${d.statut === 'valide'}">Référence juste</button>
+      <button class="neg" id="qKo" aria-pressed="${d.statut === 'a_corriger'}">À corriger</button>
+      <button id="qPrev">Précédente</button><button id="qNext">Suivante</button>
+    </div>
+    <label for="noteQ">Note (définition retenue, correction attendue)</label>
+    <textarea id="noteQ" rows="2">${esc(d.note ?? q.note)}</textarea>
+  </div><div>
+    <h2 style="font-size:20px">Ce que le nœud a répondu</h2>
+    ${q.answers.length ? q.answers.map(a => {
+      const ref = a.run.includes('web1') ? q.web1 : q.local, m = same(a, ref);
+      return `<div class="avis"><span class="pill ${m ? 'ok' : 'ko'}">${m ? 'même chiffre' : 'chiffre différent'}</span> <span class="meta">${esc(a.run)} · ${esc(a.etat)}</span>
+        ${table(a.rows)}${a.raison ? `<p class="meta">${esc(a.raison)}</p>` : ''}<details><summary>Sa requête</summary><pre>${esc(a.sql)}</pre></details></div>`;
+    }).join('') : '<p class="meta">Pas encore de run du nœud.</p>'}
+  </div></div>`;
+}
+function decideQ(statut) {
+  const q = pack.questions[qi];
+  const sql = $('sqlQ').value.trim(), note = $('noteQ').value.trim();
+  dec.questions[q.id] = {statut, note, ...(sql !== q.sql ? {sql} : {})};
+  save(); if (statut === 'valide' && qi < pack.questions.length - 1) qi++; renderQ();
+}
+
+/* ---- passages ---- */
+function visible() {
+  const f = $('filter').value;
+  return pack.passages.filter(p => f === 'all' || (f === 'todo' && !dec.passages[p.n]) ||
+    (f === 'off' && p.avis && !p.avis.accord) || p.label === f).map(p => p.n);
+}
+function renderP() {
+  const ids = visible();
+  if (!ids.includes(pi)) pi = ids[0] ?? 0;
+  $('stripP').innerHTML = ids.map(n => {
+    const d = dec.passages[n], p = pack.passages[n - 1];
+    const cls = d ? (d.statut === 'ecarte' ? 's-ecarte' : 's-' + d.label) : 'p-' + p.label + (p.avis && !p.avis.accord ? ' off' : '');
+    return `<button data-n="${n}" class="${cls} ${n === pi ? 'on' : ''}" aria-label="passage ${n}" title="${esc(LABELS[p.label] || p.label)}">${n}</button>`;
+  }).join('');
+  if (!ids.length) { $('cardP').innerHTML = '<p class="meta">Aucun passage dans ce filtre.</p>'; return; }
+  const p = pack.passages[pi - 1], d = dec.passages[pi] || {}, a = p.avis;
+  const chosen = d.statut === 'ecarte' ? 'ecarte' : d.label;
+  $('cardP').innerHTML = `<div class="card"><div>
+    <p class="meta">n° ${p.n} · ${esc(p.reunion)} · ${esc(p.horodatage)} · ${esc(p.locuteur)}</p>
+    <blockquote>${esc(p.extrait)}</blockquote>
+    <p class="meta">${esc(p.contexte)}</p>
+    <p>Proposé : <b>${esc(LABELS[p.label] || p.label)}</b>, forme <b>${esc(p.forme)}</b>${p.valeur_dite ? ` · valeur dite : <b>${esc(p.valeur_dite)}</b>` : ''}</p>
+    ${a ? `<div class="avis ${a.accord ? '' : 'off'}"><b>Second avis : ${a.accord ? 'd’accord' : 'plutôt ' + esc(LABELS[a.label] || a.label)}</b><br>${esc(a.raison)}${a.question ? `<br><span class="meta">Question proposée : ${esc(a.question)}</span>` : ''}</div>` : ''}
+    <div class="acts">
+      <button class="pos" data-l="positif" aria-pressed="${chosen === 'positif'}">Positif</button>
+      <button class="neg" data-l="negatif" aria-pressed="${chosen === 'negatif'}">Négatif</button>
+      <button class="dou" data-l="douteux" aria-pressed="${chosen === 'douteux'}">Douteux</button>
+      <button data-l="ecarte" aria-pressed="${chosen === 'ecarte'}">Écarter</button>
+    </div>
+  </div><div>
+    <label for="qP">Question autonome</label>
+    <textarea id="qP" rows="3">${esc(d.question_autonome ?? (p.question_autonome || a?.question || ''))}</textarea>
+    <label for="noteP">Note</label>
+    <textarea id="noteP" rows="2">${esc(d.note || '')}</textarea>
+    ${p.sql_propose ? `<details><summary>Requête proposée et résultat</summary><pre>${esc(p.sql_propose)}</pre><p class="meta">${esc(p.resultat)}</p></details>` : ''}
+  </div></div>`;
+}
+function decideP(l) {
+  const p = pack.passages[pi - 1];
+  const entry = {statut: l === 'ecarte' ? 'ecarte' : 'valide', label: l === 'ecarte' ? p.label : l,
+    question_autonome: $('qP').value.trim(), note: $('noteP').value.trim()};
+  dec.passages[pi] = entry; save();
+  const ids = visible(), at = ids.indexOf(pi);
+  if (at >= 0 && at < ids.length - 1) pi = ids[at + 1];
+  renderP();
+}
+function step(k) {
+  if (tab === 'Q') { qi = Math.max(0, Math.min(pack.questions.length - 1, qi + k)); renderQ(); }
+  if (tab === 'P') { const ids = visible(), at = ids.indexOf(pi); pi = ids[Math.max(0, Math.min(ids.length - 1, at + k))] ?? pi; renderP(); }
+}
+
+/* ---- events ---- */
+$('tabQ').onclick = () => show('Q'); $('tabP').onclick = () => show('P'); $('tabE').onclick = () => show('E');
+$('file').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { pack = JSON.parse(await f.text()); store.set('banc-paquet', pack); qi = 0; pi = 1; show('Q'); }
+  catch { $('empty').querySelector('p').textContent = 'Ce fichier n’est pas un paquet de validation lisible.'; }
+};
+$('reload').onclick = () => { pack = null; localStorage.removeItem?.('banc-paquet'); show('Q'); };
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('out').value); $('copied').textContent = 'Copié.'; }
+  catch { $('out').select(); $('copied').textContent = 'Copie refusée : sélectionnez le texte et copiez-le.'; }
+};
+$('stripQ').onclick = e => { const b = e.target.closest('button'); if (b) { qi = +b.dataset.i; renderQ(); } };
+$('stripP').onclick = e => { const b = e.target.closest('button'); if (b) { pi = +b.dataset.n; renderP(); } };
+$('cardQ').onclick = e => { const id = e.target.id;
+  if (id === 'qOk') decideQ('valide'); if (id === 'qKo') decideQ('a_corriger');
+  if (id === 'qPrev') step(-1); if (id === 'qNext') step(1); };
+$('cardP').onclick = e => { const b = e.target.closest('button[data-l]'); if (b) decideP(b.dataset.l); };
+$('filter').onchange = renderP;
+addEventListener('keydown', e => {
+  if (!pack || /TEXTAREA|SELECT|INPUT/.test(e.target.tagName)) return;
+  if (e.key === 'ArrowRight') step(1);
+  if (e.key === 'ArrowLeft') step(-1);
+  if (tab !== 'P') return;
+  const m = {'1':'positif','2':'negatif','3':'douteux','0':'ecarte'}[e.key];
+  if (m) decideP(m);
+  if (e.key === 'Enter') decideP(pack.passages[pi - 1].label);
+});
+if (pack) pi = pack.passages[0]?.n ?? 1;
+show('Q');
+}
+</script>
+</body>
+</html>
