@@ -91,6 +91,7 @@ def reprocess(meeting_dir, setting_name):
     from meeting_bot.assistant.run import Run
 
     setting = settings.load(setting_name)
+    stages.reconstruct(meeting_dir, setting)  # a meeting recorded before the log had one: its turns from transcript.md
     directory = meeting_dir / "replays" / f"banc-{setting_name}"
     done = directory / "banc.json"
     if not done.is_file():
