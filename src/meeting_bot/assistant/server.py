@@ -20,9 +20,9 @@ HEAVY = ("input", "output", "chunk")  # left out of the event list, shown when o
 class Dashboard:
     """mode: « direct » (the meeting is on), « rejeu » (a reprocessing being explored), « film » (the original log, read only)."""
 
-    def __init__(self, run, title, mode, port=None, meeting_dir=None):
+    def __init__(self, run, title, mode, port=None, meeting_dir=None, guest_token=None):
         self.run, self.title, self.mode, self.meeting_dir = run, title, mode, meeting_dir
-        self.token, self.guest_token = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
+        self.token, self.guest_token = secrets.token_urlsafe(24), guest_token or secrets.token_urlsafe(24)
         self.errors, self.cursor_lock = {}, threading.Lock()
         handler = type("Handler", (Handler,), {"dashboard": self})
         self.server = ThreadingHTTPServer(("127.0.0.1", config.DASHBOARD_PORT if port is None else port), handler)

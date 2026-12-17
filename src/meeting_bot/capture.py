@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import secrets
 import signal
 import subprocess
 import sys
@@ -10,7 +11,7 @@ import unicodedata
 from datetime import datetime
 from pathlib import Path
 
-from . import config
+from . import config, tunnel
 
 
 def slugify(name):
@@ -125,7 +126,9 @@ def start(name, assistant=False):
     identity = {"name": name, "started_at": now.isoformat()}
     # kept in the folder itself, so that `meeting transcribe` can finish the job if `stop` fails halfway
     (meeting_dir / "meeting.json").write_text(json.dumps(identity))
-    config.STATE.write_text(json.dumps({"pid": process.pid, "dir": str(meeting_dir), **identity}))
+    # the guest token is chosen here, so that `start` prints the link before the assistant is up
+    guest = {"guest": secrets.token_urlsafe(24)} if assistant else {}
+    config.STATE.write_text(json.dumps({"pid": process.pid, "dir": str(meeting_dir), **identity, **guest}))
     # `watch` keeps checking that the capture is healthy; `assist` is the live assistant (see cli.py)
     for command in ["watch"] + (["assist"] if assistant else []):
         with (meeting_dir / f".{command}.log").open("w") as command_log:
@@ -134,6 +137,15 @@ def start(name, assistant=False):
                 stdin=subprocess.DEVNULL, stdout=command_log, stderr=command_log, start_new_session=True,
             )  # fmt: skip
     return meeting_dir
+
+
+def share():
+    """The guest link of the running capture's dashboard, through a tunnel that `stop` closes if it opened here."""
+    state = current()
+    url, pid = tunnel.open_tunnel(config.DASHBOARD_PORT, Path(state["dir"]) / ".ngrok.log")
+    state.update(link=f"{url.rstrip('/')}/?invite={state['guest']}", tunnel=pid)
+    config.STATE.write_text(json.dumps(state))
+    return state["link"]
 
 
 def import_audio(source, name, language=None, mine=None):
@@ -177,5 +189,6 @@ def stop():
             time.sleep(0.2)
         if alive(pid):
             os.kill(pid, signal.SIGKILL)
+    tunnel.close(state.get("tunnel"))
     config.STATE.unlink()
     return Path(state["dir"]), state["name"], datetime.fromisoformat(state["started_at"])
