@@ -517,6 +517,8 @@ class Run:
         except Exception as error:  # Blocked in a replay, Ollama gone: the card says so, and makes up nothing
             answer = asdict(requete.Answer("sans_reponse", entry["text"], raison=str(error)))
         answer["copie"] = config.DB_COPY_END
+        if answer["etat"] == "chiffre":
+            answer["avertissement"] = requete.beyond_copy(answer["sql"], copy_end, date.today())
         self.edit("reponse", entry_id, answer=answer, by="auto")
 
     # --- reading

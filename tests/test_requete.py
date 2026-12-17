@@ -163,3 +163,14 @@ def test_a_psql_failure_tells_the_error_and_the_hint_not_the_caret():
 
 def test_an_unknown_psql_failure_keeps_its_last_line():
     assert requete.psql_error("could not connect\n") == "could not connect"
+
+
+def test_a_query_past_the_copy_says_its_number_is_short():
+    end, today = date(2026, 12, 15), date(2026, 12, 17)
+    inside = "SELECT count(*) FROM dossiers WHERE depose_at >= '2026-12-07 00:00' AND depose_at < '2026-12-14 00:00'"
+    up_to_the_end = "SELECT count(*) FROM dossiers WHERE depose_at < '2026-12-16 00:00'"
+    past = "SELECT count(*) FROM dossiers WHERE depose_at >= '2026-12-14 00:00' AND depose_at < '2026-12-21 00:00'"
+    assert requete.beyond_copy(inside, end, today) == "" and requete.beyond_copy(up_to_the_end, end, today) == ""
+    assert requete.beyond_copy(past, end, today).startswith("La copie s'arrête au mardi 15 décembre 2026")
+    assert requete.beyond_copy("SELECT count(*) FROM dossiers WHERE depose_at > now() - interval '7 days'", end, today)
+    assert requete.beyond_copy(past, None, today) == ""

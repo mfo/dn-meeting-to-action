@@ -203,6 +203,7 @@ def entries_text(snapshot):
         """A kept number with what makes it checkable: the question, the copy it comes from, the query."""
         answer = item["entry"].get("reponse") or {}
         copy = f" — copie de la base au {answer['copie']}" if answer.get("copie") else ""
+        copy += f" — {answer['avertissement']}" if answer.get("avertissement") else ""
         lines = [f"- {requete.sentence(answer)} — question : {answer.get('question') or item['entry']['text']}{copy} [{graphs.stamp(item['entry']['at'])}]"]
         if answer.get("sql"):
             lines += ["", "  ```sql", *[f"  {row}" for row in answer["sql"].splitlines()], "  ```", ""]

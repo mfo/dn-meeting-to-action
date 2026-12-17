@@ -49,7 +49,7 @@ class Dashboard:
             if guest and entry["kind"] == "chiffre":  # a shared link sees the number and the question, not the query nor who said it
                 answer = entry["entry"].get("reponse")
                 entry["entry"] = {**entry["entry"], "passages": [], "versions": [],
-                                  "reponse": answer and {key: answer[key] for key in ("etat", "question", "result", "raison", "copie") if key in answer}}  # fmt: skip
+                                  "reponse": answer and {key: answer[key] for key in ("etat", "question", "result", "raison", "copie", "avertissement") if key in answer}}  # fmt: skip
         # a spoken order shows where it was said: only the live meeting has a « last one heard »
         snapshot["orders"] = [{key: e.get(key) for key in ("pos", "heard", "commande", "entree", "done")} for e in self.run.log.of("understood")]
         if self.mode != "direct":

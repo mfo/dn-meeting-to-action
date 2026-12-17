@@ -193,6 +193,17 @@ def dates(today, copy_end=None):
     return "\n".join(lines)
 
 
+def beyond_copy(sql, copy_end, today):
+    """A warning when the query reaches past the last day the copy holds: the number would be short."""
+    if not copy_end or not sql:
+        return ""
+    days = [date.fromisoformat(d) for d in re.findall(r"'(\d{4}-\d{2}-\d{2})", sql)]
+    clock = re.search(r"\b(now\s*\(|current_date\b|current_timestamp\b|localtimestamp\b)", sql, re.I)
+    if (days and max(days) > copy_end + timedelta(days=1)) or (clock and today > copy_end):
+        return f"La copie s'arrête au {spoken(copy_end)} : la période demandée va au-delà, le chiffre est incomplet."
+    return ""
+
+
 @dataclass
 class Answer:
     """What the loop found. etat: chiffre, a_preciser, hors_base or sans_reponse."""
