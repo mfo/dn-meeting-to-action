@@ -29,6 +29,7 @@ Premier passage du goal `docs/goals/requetage-direct.md`, le 15 décembre 2026.
 | Claude (référence) | 12 / 12 | — | — | par construction |
 | nœud `interroger` (`requetage-base`), 16 décembre | 11 / 12 | 5,5 s | 8,1 s | un appel par question ; rate q09 (heure d'été) |
 | nœud `interroger` (`interroger-v2`), copie distante anonymisée, 17 décembre | 11 / 12 | 5,7 s | 9,7 s | un appel par question ; base 0,3 à 2,4 s, modèle 0,9 à 8,7 s ; rate q09 (heure d'été) |
+| idem avec la règle de l'heure d'été, copie locale, 17 décembre | **12 / 12** | 6,3 s | 21,9 s | un appel par question ; q09 juste ; q04 passe 18 s dans la base |
 
 Le délai compte l'appel au modèle et l'exécution de la requête, pas la transcription. Les requêtes
 s'exécutent en 0 à 2 s sur la copie locale.
