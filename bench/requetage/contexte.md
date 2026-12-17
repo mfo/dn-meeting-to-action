@@ -18,6 +18,10 @@ On est le **vendredi 13 mars 2026, 9 h, heure de Paris**. La base s'arrête au j
 Les colonnes `timestamp` sont en **UTC sans fuseau**. Une borne en heure de Paris s'écrit :
 `('2026-03-02 00:00'::timestamp AT TIME ZONE 'Europe/Paris') AT TIME ZONE 'UTC'`.
 
+Une borne qui recule de N mois ou N jours se calcule **en heure de Paris, avant la conversion**,
+sinon le passage à l'heure d'été ou d'hiver la décale d'une heure :
+`(('2026-07-15 00:00'::timestamp - interval '3 months') AT TIME ZONE 'Europe/Paris') AT TIME ZONE 'UTC'`.
+
 ## Tables utiles (colonnes utiles seulement)
 
 - `procedures` (les démarches) : `id`, `libelle`, `aasm_state` (`brouillon`, `publiee`, `close`,

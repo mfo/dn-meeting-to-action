@@ -38,6 +38,10 @@ taux se lit avec sa base. Un premier passage y avait raté q06 parce que la cage
 de la requête récursive sur l'arbre des champs (coût estimé 1,1 × 10⁹, exécution en 2 s) : la cage
 ne refuse plus qu'au-delà de 10¹⁰, et le timeout borne la durée.
 
+Après ce passage, le contexte a gagné une règle : une borne qui recule de N mois se calcule en
+heure de Paris avant la conversion en UTC. Elle vise l'échec de q09 : un 12 / 12 qui suivrait se
+lit comme un réglage fait sur le banc lui-même, pas comme une preuve.
+
 ### Ce que qwen rate sans réflexion
 
 - **Oublier une définition implicite** (q07, q12) : le filtre « dossier visible » quand la requête
