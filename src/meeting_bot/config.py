@@ -55,7 +55,10 @@ DASHBOARD_PORT = int(os.environ.get("MEETING_PORT", "8765"))
 DB_URL = os.environ.get("MEETING_DB_URL", "")
 DB_TUNNEL = os.environ.get("MEETING_DB_TUNNEL", "")  # a shell command that opens the access, run by `meeting start`
 DB_TIMEOUT_S = int(os.environ.get("MEETING_DB_TIMEOUT_S", "10"))
-DB_MAX_COST = float(os.environ.get("MEETING_DB_MAX_COST", "5e7"))  # an EXPLAIN above this refuses the query
+# an EXPLAIN above this refuses the query. The estimate does not predict time (a walk of the field
+# tree is estimated at 9e8 and runs in 0.6 s): statement_timeout bounds the time, this only stops
+# the absurd ones
+DB_MAX_COST = float(os.environ.get("MEETING_DB_MAX_COST", "1e10"))
 DB_COPY_END = os.environ.get("MEETING_DB_COPY_END", "")  # the last day the copy holds, YYYY-MM-DD; empty if unknown
 QUERY_SETTING = os.environ.get("MEETING_QUERY_SETTING", "requetage-base")  # graph/settings/<name>.json
 WAKE_WORD = os.environ.get("MEETING_WAKE_WORD", "OK ordinateur")  # said on the user's track before a spoken order
