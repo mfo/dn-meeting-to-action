@@ -125,11 +125,40 @@ accepte un autre tunnel que ngrok.
 Dites le mot d'appel puis un ordre : « OK ordinateur, écarte la une ». Tout participant peut donner
 un ordre ; l'ordre garde qui l'a dit. Le mot d'appel se règle avec `MEETING_WAKE_WORD`. Les ordres
 compris : retenir une carte, la marquer pas utile, la compléter avec ce qui vient d'être dit,
-préparer son brouillon, ouvrir un nouveau sujet, lui joindre le lien du presse-papiers. Rien ne quitte la machine à la voix : créer une issue ou ouvrir un mail reste un
+préparer son brouillon, ouvrir un nouveau sujet, lui joindre le lien du presse-papiers, interroger
+la base (ci-dessous). Rien ne se publie à la voix : créer une issue ou ouvrir un mail reste un
 clic.
 
 L'ordre est reconnu dans le transcript : comptez une dizaine de secondes entre la phrase et son
 effet. Ce qui est dit avant le mot d'appel, dans la même phrase, est analysé comme le reste.
+
+### Des chiffres de la base
+
+« OK ordinateur, interroge la base : combien de dossiers renvoyés en correction le mois dernier ? »
+pose une carte « chiffre » dans la pile, et une pastille jaune sur la barre, hachurée tant que la
+requête tourne. Le modèle local écrit la requête SQL, la corrige s'il le faut, puis la carte montre
+le chiffre en une phrase, la question comprise, la date de la copie et la requête. Elle avertit
+quand la période demandée dépasse la fin de la copie. Ses gestes : garder au compte rendu, pas
+utile, plus tard. Les chiffres gardés sont cités dans `notes.md`, avec leur question et leur requête.
+
+Avec le réglage `chiffres` (`MEETING_GRAPH_SETTING=chiffres`), l'analyse repère aussi seule les
+phrases qu'un chiffre trancherait : une question, une estimation, une hypothèse ou une tâche. Le
+code écarte ce qui est hors de la base, un chiffre déjà cité avec sa source, une confiance sous 0,7,
+et plafonne à 3 chiffres par chapitre et un par tranche de 3 minutes. Deux cartes chiffre de suite
+marquées pas utiles relèvent le seuil.
+
+La base doit être une copie, jamais la production. Chaque requête passe une cage : une seule
+instruction `SELECT` ou `WITH`, aucune colonne qui désigne une personne ou un secret (nom, e-mail,
+adresse, jeton, sexe, lieu de naissance…), au plus 200 lignes, une transaction en lecture seule
+coupée après `MEETING_DB_TIMEOUT_S` secondes. `meeting start` ouvre l'accès par la commande de
+`MEETING_DB_TUNNEL` s'il le faut, `meeting stop` le referme. Sans `MEETING_DB_URL`, la carte dit
+qu'aucune base n'est joignable. Par le lien invité, une carte chiffre montre le chiffre et la
+question, pas la requête ni qui l'a dit, et le journal reste fermé.
+
+Deux bancs mesurent ces choix, sur des données qui restent dans `~/meetings/bench/`, hors du
+dépôt : `bench/requetage.py --node` (le SQL écrit par le nœud, rapport dans `bench/requetage.md`)
+et `bench/detection_chiffres.py` (les phrases repérées, contre des passages annotés à la main).
+`bench/valider.py` prépare et relit la validation humaine des références et des passages.
 
 Tout est sauvegardé à chaque pas : si l'assistant s'arrête, `meeting dashboard <dossier>` retrouve
 les cartes, les gestes et les brouillons. À `meeting stop`, l'assistant finit d'analyser la fin de
@@ -177,6 +206,12 @@ ce que vous changez. Une variable déjà présente dans l'environnement l'emport
 | `MEETING_WAKE_WORD` | `OK ordinateur` |
 | `MEETING_DIARIZATION` | `on` : la voix dit qui parle ; `off` : un locuteur par piste |
 | `MEETING_DIARIZATION_MODEL` | `mlx-community/diar_streaming_sortformer_4spk-v2.1-fp16` |
+| `MEETING_DB_URL` | vide : l'URL de la copie de la base, pour `psql` ; vide pour aucune base |
+| `MEETING_DB_TUNNEL` | vide : la commande qui ouvre l'accès à la base, lancée par `meeting start` |
+| `MEETING_DB_TIMEOUT_S` | `10` : au-delà, une requête est coupée |
+| `MEETING_DB_MAX_COST` | `1e10` : un plan estimé plus cher est refusé (l'estimation ne prédit pas la durée) |
+| `MEETING_DB_COPY_END` | vide : le dernier jour que la copie contient, `AAAA-MM-JJ` |
+| `MEETING_QUERY_SETTING` | `requetage-base` : prompt et bornes du nœud `interroger` |
 
 Les noms de périphériques sont ceux de `ffmpeg -f avfoundation -list_devices true -i ""`.
 
