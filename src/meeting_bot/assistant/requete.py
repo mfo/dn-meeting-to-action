@@ -29,6 +29,8 @@ FORBIDDEN = re.compile(
 PERSONAL_PARTS = {
     "email", "mail", "nom", "prenom", "name", "adresse", "address", "telephone", "phone", "siret", "siren", "nir", "iban",
     "birthdate", "birthday", "naissance", "ip", "value", "data", "token", "password", "secret", "encrypted", "key", "otp",
+    # what still points at a person once the name is gone: sex, place of birth, addresses, logins, free contact text
+    "gender", "birthplace", "birthcountry", "ips", "networks", "particulier", "login", "contact",
 }
 IDENTIFIER = re.compile(r"[a-z_][a-z0-9_]*", re.IGNORECASE)
 
