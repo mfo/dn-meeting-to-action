@@ -73,7 +73,9 @@ Les colonnes `timestamp` sont en **UTC sans fuseau**. Une borne en heure de Pari
   SELECT … FROM noeuds n JOIN types_de_champ t ON t.id = (n.noeud ->> 'type_de_champ_id')::bigint
   ```
 
-  Pour compter aussi les annotations privées, concaténer `private_children` à `public_children`.
+  Dans l'équipe, « les champs » d'une démarche sont les champs publics, ceux du formulaire de
+  l'usager : `public_children` seulement. On dit « annotations privées » pour `private_children` ;
+  ne les compter que si la question les nomme.
 
 ## Définitions de l'équipe
 
