@@ -28,9 +28,15 @@ Premier passage du goal `docs/goals/requetage-direct.md`, le 15 décembre 2026.
 | idem, second passage | **12 / 12** | 5,7 s | 14,8 s | |
 | Claude (référence) | 12 / 12 | — | — | par construction |
 | nœud `interroger` (`requetage-base`), 16 décembre | 11 / 12 | 5,5 s | 8,1 s | un appel par question ; rate q09 (heure d'été) |
+| nœud `interroger` (`interroger-v2`), copie distante anonymisée, 17 décembre | 11 / 12 | 5,7 s | 9,7 s | un appel par question ; base 0,3 à 2,4 s, modèle 0,9 à 8,7 s ; rate q09 (heure d'été) |
 
 Le délai compte l'appel au modèle et l'exécution de la requête, pas la transcription. Les requêtes
 s'exécutent en 0 à 2 s sur la copie locale.
+
+Sur la copie distante, les références donnent d'autres chiffres que sur la copie locale : chaque
+taux se lit avec sa base. Un premier passage y avait raté q06 parce que la cage refusait le plan
+de la requête récursive sur l'arbre des champs (coût estimé 1,1 × 10⁹, exécution en 2 s) : la cage
+ne refuse plus qu'au-delà de 10¹⁰, et le timeout borne la durée.
 
 ### Ce que qwen rate sans réflexion
 
