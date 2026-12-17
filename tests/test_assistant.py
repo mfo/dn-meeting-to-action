@@ -1008,6 +1008,7 @@ def test_a_number_the_model_sees_is_routed_by_the_code_and_looked_up_in_the_back
     assert numbers_seen(run) == [("e1", True, None), (None, False, "hors base"), (None, False, "chiffre déjà donné avec sa source"),
                                  (None, False, "confiance 0.50 sous le seuil des chiffres de 0.70")]  # fmt: skip
     assert [e["forme"] for e in run.log.of("chiffre_detecte")] == ["hypothese", "hors_base", "deja_source", "question"]
+    assert [e["type_entree"] for e in run.log.of("operation")][:4] == ["chiffre"] * 4  # still « operation » events
     run.jobs.join()
     assert run.content("e1")["reponse"]["result"]["rows"] == [["1522"]] and run.entry("e1")["gestures"] == ["garder", "pas_utile", "plus_tard"]
 
@@ -1145,3 +1146,8 @@ def test_live_the_playhead_is_now(tmp_path):
     run = run_with(tmp_path)
     run.clock = lambda: 42.5
     assert run.snapshot()["info"]["position"] == 42.5
+
+
+def test_an_event_cannot_have_its_type_replaced(tmp_path):
+    with pytest.raises(ValueError):
+        log.EventLog(tmp_path / "journal.jsonl").append("operation", 0.0, type="chiffre")

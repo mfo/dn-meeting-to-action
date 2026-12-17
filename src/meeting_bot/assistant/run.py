@@ -220,7 +220,8 @@ class Run:
                 "touched": values["touched"], "outcomes": values["outcomes"],
             }  # fmt: skip
             for outcome in values["outcomes"]:
-                self.emit("operation", values["ready"], call=values.get("call"), **outcome)
+                # the card's kind is not the event's: renamed, or it would overwrite the event type
+                self.emit("operation", values["ready"], call=values.get("call"), **{("type_entree" if k == "type" else k): v for k, v in outcome.items()})
                 if outcome.get("type") == "chiffre" and outcome["op"] == "creer":
                     self.emit("chiffre_detecte", values["ready"], entree=outcome["entry"], forme=outcome["forme"], confiance=outcome["confidence"], texte=outcome["text"])
                     self.emit("chiffre_route", values["ready"], entree=outcome["entry"], envoye=outcome["applied"], motif=None if outcome["applied"] else outcome["reason"])

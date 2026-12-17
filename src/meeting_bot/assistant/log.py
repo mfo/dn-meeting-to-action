@@ -34,6 +34,8 @@ class EventLog:
                     continue  # a line cut short by a crash is lost, the rest of the log is not
 
     def append(self, kind, pos, /, **data):
+        if "type" in data:
+            raise ValueError(f"an event's data cannot carry « type », it would replace « {kind} »")
         with self.lock:
             event = {"v": VERSION, "n": len(self.events), "type": kind, "at": time.time(), "pos": round(float(pos), 3), **data}
             self.path.parent.mkdir(parents=True, exist_ok=True)
