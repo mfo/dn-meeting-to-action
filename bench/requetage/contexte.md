@@ -46,6 +46,25 @@ sinon le passage à l'heure d'été ou d'hiver la décale d'une heure :
   répétition). Il n'y a pas de table qui relie une révision à ses champs.
 - `dossier_corrections` (dossier renvoyé à l'usager pour correction) : `id`, `dossier_id`,
   `created_at`, `resolved_at`.
+- `administrateurs` : `id`, `user_id`, `created_at`. `administrateurs_procedures` relie un
+  administrateur à une démarche : `administrateur_id`, `procedure_id`, `created_at`, `manager`.
+- `instructeurs` : `id`, `user_id`, `created_at`. `assign_tos` relie un instructeur à un groupe
+  d'instructeurs : `instructeur_id`, `groupe_instructeur_id`, `manager`, `created_at`.
+- `services` (l'administration qui porte une démarche, par `procedures.service_id`) : `id`,
+  `type_organisme` (`autre`, `service_deconcentre_de_l_etat`, `administration_centrale`,
+  `collectivite_territoriale`, `etablissement_enseignement`, `operateur_d_etat`, `association`),
+  `organisme`, `departement` (numéro, texte). Son nom n'est pas lisible.
+- `api_tokens` (jetons d'API des administrateurs) : `id`, `administrateur_id`, `created_at`,
+  `expires_at`, `write_access`, `allowed_procedure_ids` (tableau ; vide = toutes les démarches de
+  l'administrateur), `last_v1_authenticated_at`, `last_v2_authenticated_at` (dernier usage ; les deux
+  nuls = jamais utilisé).
+- `france_connect_informations` (un compte usager relié à FranceConnect) : `id`, `user_id`,
+  `created_at`. Une ligne par liaison : compter `DISTINCT user_id`. On ne sait pas quand l'usager
+  se connecte, seulement quand le compte a été relié.
+- `dossier_notifications` (les badges des instructeurs sur un dossier) : `id`, `instructeur_id`,
+  `dossier_id`, `notification_type` (`dossier_depose`, `dossier_expirant`, `message`,
+  `annotation_instructeur`, `dossier_modifie`, `avis_externe`, `attente_avis`, `dossier_suppression`,
+  `attente_correction`, `attente_reponse`), `display_at`, `created_at`. Environ 15 millions de lignes.
 
 ## Relier les tables
 
