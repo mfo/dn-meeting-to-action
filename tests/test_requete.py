@@ -146,3 +146,20 @@ def test_a_number_is_said_in_one_line_and_never_made_up():
     assert requete.sentence({"etat": "sans_reponse", "raison": "aucune base joignable"}) == "pas de réponse : aucune base joignable"
     assert requete.sentence({"etat": "chiffre", "result": {"count": 1, "withheld": "résultat retenu : données personnelles"}}) == "résultat retenu : données personnelles"
     assert requete.sentence(None) == "recherche en cours"
+
+
+def test_a_psql_failure_tells_the_error_and_the_hint_not_the_caret():
+    stderr = (
+        "psql:<stdin>:3: ERROR:  recursive reference to query \"noeuds\" must not appear within its non-recursive term\n"
+        "LINE 18:   FROM noeuds\n"
+        "                ^\n"
+        "HINT:  Use WITH RECURSIVE, or re-order the WITH items to remove forward references.\n"
+    )
+    message = requete.psql_error(stderr)
+    assert message.startswith("ERROR:  recursive reference")
+    assert message.endswith("remove forward references.")
+    assert "^" not in message
+
+
+def test_an_unknown_psql_failure_keeps_its_last_line():
+    assert requete.psql_error("could not connect\n") == "could not connect"

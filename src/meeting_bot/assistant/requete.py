@@ -90,6 +90,13 @@ def reduce(rows):
     return {"count": len(body), "header": header, "rows": body[:SHOWN_ROWS]}
 
 
+def psql_error(stderr):
+    """What the model needs from a psql failure: the ERROR, DETAIL and HINT lines, not the caret."""
+    kept = [re.sub(r"^psql:\S*: ", "", line) for line in stderr.strip().splitlines()]
+    kept = [line for line in kept if line.startswith(("ERROR", "DETAIL", "HINT"))]
+    return " ".join(kept) or (stderr.strip().splitlines() or ["échec de psql"])[-1]
+
+
 @dataclass
 class Database:
     """A libpq connection string, reached with psql. Every query runs in a READ ONLY transaction,
@@ -97,7 +104,7 @@ class Database:
 
     url: str
     timeout_s: int = 10
-    max_cost: float = 5e7
+    max_cost: float = 1e10
 
     def psql(self, sql):
         script = f"BEGIN READ ONLY;\nSET LOCAL statement_timeout = '{self.timeout_s}s';\n{sql};\nROLLBACK;\n"
@@ -107,8 +114,7 @@ class Database:
         except (OSError, subprocess.TimeoutExpired) as error:
             raise DatabaseError(f"base injoignable : {error}") from error
         if done.returncode:
-            lines = done.stderr.strip().splitlines()
-            raise DatabaseError(lines[-1] if lines else "échec de psql")
+            raise DatabaseError(psql_error(done.stderr))
         return list(csv.reader(io.StringIO(done.stdout)))
 
     def cost(self, sql):
