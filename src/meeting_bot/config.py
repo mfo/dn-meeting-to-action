@@ -49,7 +49,7 @@ LLM_SEED = int(os.environ.get("MEETING_LLM_SEED", "42"))  # with temperature 0, 
 LLM_NUM_CTX = int(os.environ.get("MEETING_LLM_NUM_CTX", "32768"))  # fixed, so that Ollama never truncates in silence
 # where the issues go, and where the numbers cited in the meeting are looked up; empty for neither
 GH_REPO = os.environ.get("MEETING_GH_REPO", "demarche-numerique/demarche.numerique.gouv.fr")
-GRAPH_SETTING = os.environ.get("MEETING_GRAPH_SETTING", "actions")  # graph/settings/<name>.json
+GRAPH_SETTING = "chiffres"  # graph/settings/<name>.json: the live meeting does everything; the other settings are for the benches
 DASHBOARD_PORT = int(os.environ.get("MEETING_PORT", "8765"))
 # the database `interroger` reads: a libpq connection string, ideally a read-only role on a copy, never production
 DB_URL = os.environ.get("MEETING_DB_URL", "")

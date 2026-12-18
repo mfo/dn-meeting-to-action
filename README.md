@@ -136,7 +136,7 @@ le chiffre en une phrase, la question comprise, la date de la copie et la requê
 quand la période demandée dépasse la fin de la copie. Ses gestes : garder au compte rendu, pas
 utile, plus tard. Les chiffres gardés sont cités dans `notes.md`, avec leur question et leur requête.
 
-Avec le réglage `chiffres` (`MEETING_GRAPH_SETTING=chiffres`), l'analyse repère aussi seule les
+L'analyse repère aussi seule les
 phrases qu'un chiffre trancherait : une question, une estimation, une hypothèse ou une tâche. Le
 code écarte ce qui est hors de la base, un chiffre déjà cité avec sa source, une confiance sous 0,7,
 et plafonne à 3 chiffres par chapitre et un par tranche de 3 minutes. Deux cartes chiffre de suite
@@ -196,7 +196,6 @@ ce que vous changez. Une variable déjà présente dans l'environnement l'emport
 | `MEETING_ASR_MODEL` | `mlx-community/cohere-transcribe-2.0-bf16` |
 | `MEETING_LLM_MODEL` | `qwen4:35b-a3b` |
 | `MEETING_GH_REPO` | `demarche-numerique/demarche.numerique.gouv.fr` : le dépôt des issues, et celui où les numéros cités sont cherchés (seul le numéro sort) ; vide pour aucun des deux |
-| `MEETING_GRAPH_SETTING` | `actions` (issues et mails, `analyse-v6`) ; `base` garde l'analyse d'avant |
 | `MEETING_PORT` | `8765` |
 | `MEETING_WAKE_WORD` | `OK ordinateur` |
 | `MEETING_DIARIZATION` | `on` : la voix dit qui parle ; `off` : un locuteur par piste |
